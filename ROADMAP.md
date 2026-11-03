@@ -23,6 +23,15 @@ current review clears.
   mass, down from 9.64%. Five characters Korea uses that English
   Wiktionary never gave a Korean section (垣, 羔, 羲 among them) now have
   cards from Unihan, and 衰 carries its school level.
+- **A native word above its reading list, and helper verbs.** Both
+  layouts are option A of the mockups. Selecting 말, 일 or 집 used to
+  show only the hanja read that way. The native card now sits above the
+  list, and 난 opens 나 (나 + 는). Verbs written together with a helper
+  open both cards under one note: 보여주고 → 보이다 + 주다, where it showed
+  驪州 before, and 해봐 → 하다 + 보다, where it showed nothing. Measured on
+  the subtitle tokens: nothing found for 3.72% of the token mass, down
+  from 4.00%. Six native entries that held hanja senses ("亂: revolt"
+  under 난) lost them.
 - **Listing counts for the next release** (both listings' WHAT IS INSIDE):
   9,423 characters, 3,917 variant mappings, 9,137 decompositions with the
   sound part marked on 7,161, Korean definitions for 3,985 characters.
@@ -622,18 +631,14 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
   scored against Wiktionary's tags in the same pinned test as recall,
   and the note line already has the slot. A settings toggle was
   considered and rejected: it would not lower the cost of the table.
-- **Native cards beside a reading list.** A selected syllable that is
-  both a hanja reading and a native word (말, 일, 눈) still shows only the
-  reading list. Where the native card goes beside it is a mockup
-  question.
-- **What the second pass leaves.** The particle and contraction pass
-  and the bound-noun claim shipped (see Since 1.4). Still unresolved:
-  verbs with a helper verb written without a space (살아있는, 들어봐요,
-  보여주고 finds 驪州, 말해주지 海州; 왔다갔다), one-syllable hanja nouns
-  before a particle (전에, 문을, 차를), the bound noun 리 (그럴리가),
-  which names like 빌리가 make unsafe, names spelled with Sino syllables
-  only (헤일리 finds 一理, 라이언 俚言), and a rare hanja word at the start
-  beating a common native word (우리회사 shows 牛李 first).
+- **What the second pass leaves.** The particle and contraction pass,
+  the bound-noun claim, one-syllable hanja nouns before a particle and
+  helper verbs have shipped. Still unresolved: 왔다갔다, the bound noun
+  리 (그럴리가), which names like 빌리가 make unsafe, names spelled with
+  Sino syllables only (헤일리 finds 一理, 라이언 俚言), a rare hanja word at
+  the start beating a common native word (우리회사 shows 牛李 first),
+  해보고 (read as 해, the sun, plus the particle 보고), and 도와드릴까요
+  (드리다 is missing from the native table).
 - **Keyboard shortcut for the current selection.** Mocked 2026-10-26:
   A, a key that opens the popup for the selection, plus a choice to open
   the popup only with that key; B, a key that searches the selection in
@@ -651,9 +656,8 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
   list; and whether words on the not-rare override list should keep
   leading over the native homograph now that lessCommon handles the
   marker (today they do).
-- **Per-site disable**, and a hover mode with its own toggle (hover mode
-  itself is further out). Each is one settings schema entry plus its
-  feature code.
+- **A hover mode** with its own toggle, further out (per-site off shipped
+  in 1.5). One settings schema entry plus its feature code.
 - Selection support inside `<textarea>`/`<input>`; `all_frames` for
   iframes.
 - **대법원 인명용 badge** ("usable in given names", ~8,000 chars from the

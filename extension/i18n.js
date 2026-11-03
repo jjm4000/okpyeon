@@ -68,6 +68,8 @@
     "hedge_lessCommon_note": "Usually the native word. This hanja spelling is a homograph.",
     "form_note": "form of $LEMMA$",
     "aria_formOf": "$FORM$, form of $LEMMA$",
+    "form_helper": "$LEMMA$ + $HELPER$",
+    "aria_helperOf": "$FORM$, $LEMMA$ plus $HELPER$",
     "hint_nativeInAll_one": "$COUNT$ native word in All words",
     "hint_nativeInAll_other": "$COUNT$ native words in All words",
     "interp_keyboard": "(keyboard)",

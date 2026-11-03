@@ -170,6 +170,31 @@
       }
     }
   },
+  "form_helper": {
+    "message": "$LEMMA$ + $HELPER$",
+    "placeholders": {
+      "lemma": {
+        "content": "$1"
+      },
+      "helper": {
+        "content": "$2"
+      }
+    }
+  },
+  "aria_helperOf": {
+    "message": "$FORM$, $LEMMA$ plus $HELPER$",
+    "placeholders": {
+      "form": {
+        "content": "$1"
+      },
+      "lemma": {
+        "content": "$2"
+      },
+      "helper": {
+        "content": "$3"
+      }
+    }
+  },
   "hint_nativeInAll_one": {
     "message": "$COUNT$ native word in All words",
     "placeholders": {

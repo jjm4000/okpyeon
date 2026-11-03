@@ -4317,9 +4317,9 @@ test("buildNativeMatches tolerates junk and keeps the 2-syllable floor", () => {
     { kind: "native", word: "하늘", pos: "noun", glosses: ["sky"] },
   ]);
   // One syllable is the reading-browse channel (rule 3c) when some hanja is
-  // read that way; the native pass keeps its 2-syllable floor there. Lone
-  // syllables ADDENDUM (2026-11-03): a syllable no hanja is read as (no 물
-  // in this table) answers natively.
+  // read that way. Lone syllables ADDENDUM (2026-11-03): a syllable no hanja
+  // is read as (no 물 in this table) answers natively. Reading-and-word
+  // ADDENDUM: one that is a reading answers with its native word too.
   const single = {
     ...data,
     native: { version: 1, maxLen: 3, words: {
@@ -4330,7 +4330,9 @@ test("buildNativeMatches tolerates junk and keeps the 2-syllable floor", () => {
   assert.deepEqual(buildNativeMatches("물", single), [
     { kind: "native", word: "물", pos: "noun", glosses: ["water"] },
   ]);
-  assert.deepEqual(buildNativeMatches("국", single), [], "國 is read 국: the reading list owns it");
+  assert.deepEqual(buildNativeMatches("국", single), [
+    { kind: "native", word: "국", pos: "noun", glosses: ["soup"] },
+  ], "國 is read 국, and the native word joins its reading list");
 });
 
 test("flagged omnibox: native rows sit between non-rare and rare hanja", () => {
@@ -6262,11 +6264,12 @@ await testAsync("lone syllables, fused particles and one-syllable hanja nouns (r
   assert.deepEqual(say("돼").forms, ["돼"]);
   assert.deepEqual(say("될").native, ["되다"], "될 is a verb form, not 되 + 를");
   assert.deepEqual(say("큰").native, ["크다"]);
-  // A particle alone is no word; a syllable that is a hanja reading keeps
-  // its reading list alone (mockups pending).
+  // A particle alone is no verb form (는 is not 늘다's).
   assert.deepEqual(say("는"), { hanja: [], readings: [], native: [], forms: [] });
+  // Reading-and-word ADDENDUM: a syllable that is a hanja reading keeps its
+  // reading list and gains its native words (mockup A).
   assert.deepEqual(say("말").readings, ["말"]);
-  assert.deepEqual(say("말").native, []);
+  assert.deepEqual(say("말").native, ["말"]);
   // SPEC "Contracted particles": a fused 는 or 를 on a longer run.
   assert.deepEqual(say("자넨").native, ["자네"]);
   assert.deepEqual(say("소릴").native, ["소리"]);
@@ -6287,6 +6290,88 @@ await testAsync("lone syllables, fused particles and one-syllable hanja nouns (r
   // Unflagged lookups are untouched.
   assert.deepEqual(say("좀", false).native, []);
   assert.deepEqual(say("전에", false).readings, []);
+});
+
+await testAsync("a reading syllable's native words, and helper verbs (real data)", async () => {
+  let bundle;
+  try {
+    const rd = async (n) => JSON.parse(await readFile(join(dataDir, n), "utf8"));
+    bundle = { hanja: await rd("hanja.json"), words: await rd("words.json"),
+               variants: await rd("variants.json"), native: await rd("native.json") };
+  } catch (err) {
+    console.log(`      (skipped: data unreadable: ${err.code || err.name})`);
+    return;
+  }
+  const say = (t, options = { native: true }) => {
+    const r = lookup(t, bundle, options);
+    return {
+      hanja: (r.matches || []).filter((m) => m.kind === "word").map((m) => m.canonical),
+      readings: (r.matches || []).filter((m) => m.kind === "reading").map((m) => m.eum),
+      native: [...new Set((r.nativeMatches || []).map((m) => m.word))],
+      helpers: [...new Set((r.nativeMatches || []).filter((m) => m.helper).map((m) => m.helper))],
+      forms: [...new Set((r.nativeMatches || []).filter((m) => m.form).map((m) => m.form))],
+    };
+  };
+  // SPEC "A native word above its reading list": the words the lone-syllable
+  // rule finds, beside the list.
+  for (const w of ["말", "일", "수", "집"]) {
+    assert.deepEqual(say(w).readings, [w], w);
+    assert.deepEqual(say(w).native, [w], w);
+  }
+  // A fused particle on a base speech fuses: 난 and 전 are 나 and 저 + 는.
+  assert.deepEqual(say("난").native, ["나"]);
+  assert.deepEqual(say("전").native, ["저"]);
+  assert.deepEqual(say("날").native, ["나", "날"]);
+  // ...never on 이 (인, 일 are no contractions) or 제 (젤 is not 제 + 를).
+  assert.ok(!say("인").native.includes("이"));
+  assert.ok(!say("일").native.includes("이"));
+  assert.ok(!say("젤").native.includes("저"));
+  // A particle that is a headword keeps it; no verb form beside a list.
+  assert.deepEqual(say("나").native, ["나"]);
+  assert.deepEqual(say("산").native, [], "산 is never 살다's form beside the 山 list");
+  assert.deepEqual(say("산").forms, []);
+  // The six Sino senses left native.json: 난 has no card of its own.
+  assert.equal(bundle.native.words["난"], undefined);
+
+  // SPEC "Helper verbs": the main verb's -어 form plus a helper.
+  const helped = [
+    ["보여주고", ["보이다", "주다"]],
+    ["해봐", ["하다", "보다"]],
+    ["해주세요", ["하다", "주다"]],
+    ["죽어가는", ["죽다", "가다"]],
+    ["살아있는", ["살다", "있다"]],
+    ["말해봐", ["말하다", "보다"]],
+  ];
+  for (const [w, lemmas] of helped) {
+    const r = say(w);
+    assert.deepEqual(r.native, lemmas, w);
+    assert.deepEqual(r.helpers, [lemmas[1]], w);
+    assert.deepEqual(r.forms, [w], w);
+    assert.deepEqual(r.hanja, [], `${w}: no hanja fragment (驪州, 海州, 御街)`);
+  }
+  // Two main lemmas, the helper last.
+  const deureo = say("들어봐");
+  assert.deepEqual([...deureo.native].sort(), ["듣다", "들다", "보다"]);
+  assert.equal(deureo.native[deureo.native.length - 1], "보다");
+  // A main lemma that is the helper itself is one card.
+  assert.deepEqual(say("봐봐").native, ["보다"]);
+  assert.deepEqual(say("봐봐").helpers, ["보다"]);
+  // Only the -어 form: 보여 is 보이다, never 보다.
+  assert.ok(!say("보여줘").native.slice(0, 1).includes("보다"));
+  // A particle where it stands, a pronoun, or a whole word keeps the split out.
+  for (const w of ["내가", "우리가", "차가", "나보고", "나봐", "매주", "자주", "도와줘"]) {
+    assert.deepEqual(say(w).helpers, [], w);
+  }
+  assert.deepEqual(say("내가").native, ["나"]);
+  assert.deepEqual(say("차가").readings, ["차"]);
+  assert.ok(say("매주").hanja.includes("每週"));
+  assert.deepEqual(say("도와줘").native, ["도와주다"], "the headword claims first");
+  // Unflagged lookups are untouched.
+  assert.deepEqual(say("해봐", {}).native, []);
+  // The romanized collapse counts a helper claim whole.
+  const typed = lookup("haebwa", bundle, { interpret: true, native: true });
+  assert.ok((typed.nativeMatches || []).some((m) => m.word === "하다" && m.helper === "보다"),
+    JSON.stringify((typed.interpretations || []).map((i) => i.to)));
 });
 
 await testAsync("word parts: a tie goes to the word plus a suffix, except after a bound prefix (real data)", async () => {
@@ -6871,6 +6956,8 @@ test("messages.json: Chrome-valid names, declared placeholders, and ko covers en
     "link_wiktionary", "tooltip_sino_both", "tooltip_sino_ja", "tooltip_sino_zh",
     "wordmark", "link_github", "input_placeholder", "saved_anki", "saved_csv",
     "language_en", "language_ko",
+    // Two lemmas and a plus sign read the same in either language.
+    "form_helper",
     // Deliberately bilingual: a user stuck in the wrong language must still
     // find the way out.
     "group_language",

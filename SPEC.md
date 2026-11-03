@@ -4162,6 +4162,103 @@ no hanja is read as has no reading list either. Jesse: fix them.
   its guards, 垣 羔 衰); the build verifies 垣 and 羔 and 衰's level (195
   checks).
 
+## A native word above its reading list, and helper verbs (ADDENDUM 2026-11-03, design settled by mockups)
+
+Two layouts drawn into the real popup; Jesse chose option A on each. A
+data fix found while measuring the first rides along.
+
+- A SYLLABLE THAT IS A READING AND A WORD (말, 일, 수, 집): a selected
+  syllable that some hanja is read as now also answers natively, flagged
+  path only, with the words the lone-syllable rule finds: the word under
+  a fused particle, then the syllable's own headword (말; 날 the day,
+  after 나 for 나를). Verb forms stay out here: 산 is far more often 山
+  than a form of 살다, and 간 than 가다's.
+- FUSED PARTICLES ON ONE SYLLABLE, revised: the base must be one speech
+  fuses 는 or 를 into, a short grammar list: 나 너 저 걔 얘 쟤 and the
+  contraction bases 거 (것) and 뭐 (무엇). So 난 날 넌 널 전 절 걘 얜 쟨 건
+  걸 뭔 뭘 fuse. 이 and 그 do not (인 and 일 are no contractions), nor do
+  내 제 네, which change shape only before 가 (젤 is not 제 + 를).
+- A PARTICLE SELECTED ALONE, revised: it is still never a verb form (는
+  is not 늘다's), but a particle that is also a headword keeps it (나 the
+  pronoun, 이 this).
+- Rendering (option A): in a view of one group whose matches are reading
+  lists and nothing else, the native cards render above the list. The
+  view's key and crumb stay the syllable ("reading:말"). A view of two
+  interpretations keeps today's order, the native cards last. Recent
+  lookups record the native card that now leads (말), as they record any
+  native lead; a reading list alone is still not recorded.
+- Measured: 287 of the 20,000 most frequent subtitle tokens are lone
+  syllables some hanja is read as, 12.32% of the token mass, and 191 of
+  them (10.90%) gain a native card.
+- NATIVE SENSES WRITTEN AS HANJA: six native.json entries list a
+  Sino-Korean sense as a hanja and a colon (난's "亂: revolt", 작's "作: a
+  work by"). The build drops such a sense, since the hanja's own card
+  holds it, and an entry left with no sense leaves the table: 난 균 작 허
+  go, 척 keeps "pretense" and 환 keeps its two native senses. 난's
+  Korean entry (naan bread, a mismatch) goes with it.
+- HELPER VERBS (보여주고 is 보이다 + 주다, 해봐 is 하다 + 보다): Korean
+  writes a helper verb after the main verb's -어 form, often with no
+  space. A run the conjugated-form claim cannot take whole is tried as a
+  main part in its -어 form plus a helper part, after the bound noun and
+  before the run minus one syllable:
+  - The main part is an -어 form: its last syllable is open with the
+    vowel the ending leaves (ㅏ ㅓ ㅕ ㅘ ㅝ ㅐ ㅙ ㅔ ㅒ: 가, 먹어, 보여, 도와,
+    줘, 해, 돼), and the generator's new infinitiveLemmas proposes the
+    lemma, reading the part only as that form (보여 is 보이다, never
+    보다). The dictionary keeps a lemma with a verb or adjective entry;
+    얘기 expands to 이야기 as elsewhere. A native pronoun is never a main
+    part (나봐 is 나 + 봐).
+  - The helper part deconjugates to one of 주다 드리다 보다 가다 오다
+    버리다 놓다 두다 내다 대다 치우다 있다 보이다. 지다 and 하다 are left
+    out: their glosses do not say what they do as helpers, and the
+    common compounds (만들어지다, 좋아하다) are headwords.
+  - Split points are tried from the longest main part down. The main
+    part is at most native.json's longest headword (an -어 form is no
+    longer than its lemma) and the helper part at most six syllables
+    (주시겠습니까), which keeps the romanized path's 256 candidates of a
+    garbage query inside its budget. A word that explains the whole run
+    blocks the split, as it blocks the whole-run form (매주 is 每週). A helper part that is also a particle where it
+    stands (가 and 와 after any word, 보고 after one syllable, 보다) is
+    left to the particle split: 내가 is 나 + 가, 차가 is 차 + 가, 나보고
+    is 나 + 보고.
+  - Lexicalized compounds are headwords and claim first (도와주다,
+    알아보다, 들어가다); this rule only reaches the ones the dictionary
+    lacks.
+- Wire: every match of a helper claim carries `form` (the run) and
+  `helper` (the helper's lemma). The main lemma's verb and adjective
+  entries come first, ordered as joinForm orders them, then the helper's
+  verb entries. A main lemma that is the helper itself (봐봐) is one
+  card.
+- Rendering (option A): the first native card in the view whose entries
+  carry `helper` draws one note, "보여주고 → 보이다 + 주다"
+  (t("form.helper", {LEMMA, HELPER}) after the bold form and the arrow),
+  and every later card of the same form draws none, so the helper's card
+  sits under the main verb's with no note of its own. aria-label
+  t("aria.helperOf", {FORM, LEMMA, HELPER}). With two main lemmas
+  (들어봐: 듣다, 들다) the note names the first.
+- Copy (binding):
+
+  | key | English | 한국어 |
+  |---|---|---|
+  | form.helper | $LEMMA$ + $HELPER$ | $LEMMA$ + $HELPER$ |
+  | aria.helperOf | $FORM$, $LEMMA$ plus $HELPER$ | $FORM$, $LEMMA$와 $HELPER$ |
+
+  Every lemma ends in 다, so 와 is always the right particle.
+- Measured over the same 20,000 tokens: 294 (0.56% of the token mass)
+  are helper claims. 150 of them found nothing before (해봐, 해줘, 살아있는),
+  and 144 replace a fragment (보여주고 was 驪州, 해주세요 海州, 죽어가는 御街)
+  or one verb without its helper (말해봐 was 말하다 alone, 보여줘 보다 and
+  보이다). Nothing found overall: 3.72% of the token mass (was 4.00%).
+- Left: 해보고 stays 해 (the sun) + 보고, since 보고 is a particle after one
+  syllable; 해 and 할 show no verb form beside their lists; 드리다 is not
+  in the native table, so 도와드릴까요 finds no helper.
+- Tests: node (infinitiveLemmas; 말 with its card and its list; 난 with
+  나; 산 with no verb form; 보여주고, 해봐, 해주세요, 죽어가는, 들어봐 and
+  봐봐 as helper claims; 내가, 차가, 나보고, 나봐 and 매주 never; the
+  romanized collapse counts a helper claim whole); harness (말 renders the
+  native card above the list; 보여주고 renders one note and both cards;
+  Korean copy); build verify (난 has no native entry, 척 keeps pretense).
+
 ## Verification expectations
 
 - A: after build, spot-check in the output: 國 has eumhun 나라/국 and compounds;

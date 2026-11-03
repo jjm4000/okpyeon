@@ -303,6 +303,11 @@ RE_SKIP_GLOSS = re.compile(
     r"^(romanization|romanisation|alternative form|alternative spelling|"
     r"synonym|obsolete form|archaic form|misspelling) of\b", re.I)
 RE_PARENED = re.compile(r"^([^()]+)\((.+)\)$")
+# A Sino-Korean sense filed under a native headword, written as the hanja
+# and a colon (난's "亂: revolt", 작's "作: a work by"): the hanja's own card
+# holds it (SPEC "A native word above its reading list").
+RE_SINO_SENSE = re.compile(
+    "^[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f]+\\s*:")
 
 
 def clean_char_gloss(text) -> str:
@@ -1104,7 +1109,8 @@ def collect_native(o, hangul):
         # gl[-1] is the most specific level of a nested gloss, as in
         # handle_word_entry above.
         below_bar = (not gl or tags & NATIVE_SKIP_SENSE or s.get("alt_of")
-                     or s.get("form_of") or RE_SKIP_GLOSS.match(gl[-1] or ""))
+                     or s.get("form_of") or RE_SKIP_GLOSS.match(gl[-1] or "")
+                     or RE_SINO_SENSE.match(gl[-1] or ""))
         if gl and is_inflected_stub(gl[-1]):
             stub_sense_count += 1
             # Only a sense the quality bar would have admitted is the
@@ -2377,6 +2383,18 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
             json.dumps(nw.get("먹다"), ensure_ascii=False))
         add("native: 국민 absent (sino)", "국민" not in nw,
             json.dumps(nw.get("국민"), ensure_ascii=False))
+        # SPEC "A native word above its reading list": a sense written as a
+        # hanja and a colon is Sino-Korean and leaves the table, and an entry
+        # with nothing else goes with it.
+        sino_senses = [h for h, rows in nw.items() for e in rows
+                       for g in e["glosses"] if RE_SINO_SENSE.match(g)]
+        add("native: no sense written as a hanja and a colon (full scan)",
+            not sino_senses, " ".join(sino_senses[:5]))
+        add("native: 난 absent (its senses were 亂 欄 難)", "난" not in nw,
+            json.dumps(nw.get("난"), ensure_ascii=False))
+        add("native: 척 keeps its pretense sense",
+            any(re.search(r"\bpretense\b", g) for g in ngloss("척")),
+            json.dumps(nw.get("척"), ensure_ascii=False))
         # Inflected stubs (SPEC "INFLECTED STUBS LEAVE native.json"): the
         # SPEC's anchors, 어떻게 keeping its senses beyond the dropped
         # "adverbial form of 어떻다", and a scan of every emitted gloss

@@ -1014,6 +1014,8 @@
   // Chars swallowed by a native-led group: its hanja spellings' components
   // must not surface as top-level cards beside the native card.
   var nativeOwnedChars = null;
+  // Helper verbs ADDENDUM: the forms whose one note this render has drawn.
+  var helperNotesDrawn = Object.create(null);
 
   function ensureHost() {
     if (host && host.isConnected) return;
@@ -1616,7 +1618,9 @@
           gloss: charRowGloss(m, hasHun(m), firstGloss(m.glosses))
         };
       }
-      return null;   // a reading list leads: nothing to record
+      // A reading list leads: nothing to record, unless the syllable's native
+      // card now leads above it (reading-and-word ADDENDUM: 말).
+      if (!readingsOnly(list) || !nativeRenderOn()) return null;
     }
     return nativeRecentEntry(asArray(view.native)[0]);
   }
@@ -1691,6 +1695,10 @@
       // through (먹었어 on the 먹다 match). A direct match carries none.
       var form = nonEmptyString(e.form);
       if (form) entry.form = form;
+      // Helper verbs ADDENDUM: the helper's lemma on a helper split's matches
+      // (보여주고 is 보이다 + 주다); it means nothing without a form.
+      var helper = nonEmptyString(e.helper);
+      if (form && helper) entry.helper = helper;
       out.push(entry);
     });
     return out;
@@ -1701,6 +1709,13 @@
   function nativeFormOf(entries) {
     var first = asArray(entries)[0];
     return first ? nonEmptyString(first.form) || null : null;
+  }
+
+  // Helper verbs ADDENDUM: the helper a native group was reached through,
+  // read off its first entry like the form, else null.
+  function nativeHelperOf(entries) {
+    var first = asArray(entries)[0];
+    return first && nonEmptyString(first.form) ? nonEmptyString(first.helper) || null : null;
   }
 
   // One part is {hanja?, hangul, native?, glosses?, ko?}: `hanja` on a Sino
@@ -3098,19 +3113,33 @@
    * mixed spelling and chips, and a direct match (no `form`) renders no
    * element at all. Self-contained: this function, its one call site in
    * buildNativeCard, and the .formnote rules in the stylesheet.
+   *
+   * Helper verbs ADDENDUM (2026-11-03): a helper split (`helper` on the
+   * entries) draws one note for the whole split, on the first card of the
+   * form: "보여주고 → 보이다 + 주다". The cards after it, the helper's among
+   * them, draw none.
    * -------------------------------------------------------------------- */
 
   function appendFormNote(card, word, entries) {
     var form = nativeFormOf(entries);
     if (form === null) return;
+    var helper = nativeHelperOf(entries);
+    if (helper !== null) {
+      if (helperNotesDrawn[form]) return;
+      helperNotesDrawn[form] = true;
+    }
     var note = el("div", "formnote");
     note.appendChild(bold(form));
     note.appendChild(document.createTextNode(" "));
     note.appendChild(el("span", "formnote-arrow", "→"));
     note.appendChild(document.createTextNode(" "));
-    note.appendChild(document.createTextNode(t("form.note", { LEMMA: word })));
+    note.appendChild(document.createTextNode(helper !== null
+      ? t("form.helper", { LEMMA: word, HELPER: helper })
+      : t("form.note", { LEMMA: word })));
     card.appendChild(note);
-    card.setAttribute("aria-label", t("aria.formOf", { FORM: form, LEMMA: word }));
+    card.setAttribute("aria-label", helper !== null
+      ? t("aria.helperOf", { FORM: form, LEMMA: word, HELPER: helper })
+      : t("aria.formOf", { FORM: form, LEMMA: word }));
   }
 
   /* ---- Hybrid parts: the mixed spelling and COMPONENT WORDS -------------- *
@@ -4853,6 +4882,7 @@
     hybridCharCards = Object.create(null);
     viewNativeGroups = nativeGroupsFor(view);
     nativeOwnedChars = Object.create(null);
+    helperNotesDrawn = Object.create(null);
     var count = 0;
 
     // A pushed native view (Same sound drill, or a whole-lookup native lead)
@@ -4872,6 +4902,11 @@
     var groups = (view.groups && view.groups.length)
       ? view.groups
       : [{ interpretation: null, matches: view.matches }];
+    // Reading-and-word ADDENDUM (2026-11-03): a view that is reading lists and
+    // nothing else (말 selected) shows the syllable's native cards above them.
+    if (groups.length === 1 && readingsOnly(groups[0].matches)) {
+      count += appendUnclaimedNative();
+    }
     groups.forEach(function (group) {
       if (groups.length > 1 && group.interpretation) {
         var divider = buildGroupDivider(group.interpretation);
@@ -4885,12 +4920,7 @@
 
     // Native entries no word group claimed: standalone native cards, which is
     // how 하늘 renders where today nothing renders at all.
-    viewNativeGroups.forEach(function (group) {
-      if (group.claimed) return;
-      group.claimed = true;
-      viewRoot.appendChild(buildNativeCard(group.word, group.entries, []));
-      count++;
-    });
+    count += appendUnclaimedNative();
 
     // Embed, hanja scope: the cross-scope hint rides at the end of the root
     // view (alone under the shell's empty seal when nothing else rendered).
@@ -4919,6 +4949,24 @@
     // Deferred: the panel may not have layout yet (see applyPendingScroll).
     pendingScrollTop = view.scrollTop || 0;
     return count;
+  }
+
+  // The native groups nothing has claimed, as standalone cards in group order.
+  function appendUnclaimedNative() {
+    var count = 0;
+    viewNativeGroups.forEach(function (group) {
+      if (group.claimed) return;
+      group.claimed = true;
+      viewRoot.appendChild(buildNativeCard(group.word, group.entries, []));
+      count++;
+    });
+    return count;
+  }
+
+  // True when a match list holds reading lists and nothing else.
+  function readingsOnly(matches) {
+    var list = usableMatches(matches);
+    return list.length > 0 && list.every(function (m) { return m.kind === "reading"; });
   }
 
   function goToDepth(index) {

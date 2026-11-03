@@ -10,7 +10,7 @@
 
 import { qwertyToHangul } from "./dubeolsik.js";
 import { deromanize } from "./deromanize.js";
-import { deconjugate } from "./deconjugate.js";
+import { deconjugate, infinitiveLemmas } from "./deconjugate.js";
 
 /** Rule 1: cap the input at 20 relevant (Han + Hangul) characters. */
 export const MAX_RELEVANT_CHARS = 20;
@@ -820,6 +820,13 @@ function readingMatch(eum, bundle) {
  */
 const FALLBACK_SKIPS = new Set(["나", "야"]);
 
+/**
+ * The one-syllable bases speech fuses 는 or 를 into, and the word each is:
+ * 난 날 넌 널 전 절 걘 얜 쟨, 건 걸 뭔 뭘. 이 and 그 are not among them (인 and
+ * 일 are no contractions), nor 내 제 네, which change shape only before 가.
+ */
+const FUSING_BASES = { 나: "나", 너: "너", 저: "저", 걔: "걔", 얘: "얘", 쟤: "쟤", 거: "것", 뭐: "무엇" };
+
 /** True when some hanja is read as this syllable. */
 function hasReading(eum, bundle) {
   const candidates = resolveReadingIndex(bundle)[eum];
@@ -844,33 +851,31 @@ function withoutFusedParticle(run) {
 }
 
 /**
- * Lone syllables ADDENDUM (2026-11-03): what a selection of one syllable that
- * no hanja is read as answers with. A fused particle's word first (넌 is 너),
- * then the syllable's own headword (좀, 밤; 널 the plank), and a verb form
- * (돼 is 되다) only when neither exists.
+ * Lone syllables ADDENDUM (2026-11-03): what a selection of one syllable
+ * answers with natively. A fused particle's word first (넌 is 너), then the
+ * syllable's own headword (좀, 밤; 널 the plank), and a verb form (돼 is
+ * 되다) only when neither exists. The caller drops the verb forms of a
+ * syllable some hanja is read as (reading-and-word ADDENDUM).
  * @returns {{words: Array<{word:string, pos:Set|null}>, lemmas: string[]}}
  */
 function loneSyllableAnswer(syllable, bundle) {
   const nativeWords = (bundle.native && bundle.native.words) || {};
   const words = [];
-  // A particle selected alone (는, 를) is no word to look up.
-  if (SECOND_PASS_PARTICLES.includes(syllable)) return { words, lemmas: [] };
-  // On one syllable a fused particle is a pronoun's (넌, 널, 뭘): 될 and 큰 are
-  // verb forms, not 되 and 크 with a particle.
+  // On one syllable a fused particle is one of FUSING_BASES' (넌, 널, 뭘): 될
+  // and 큰 are verb forms, not 되 and 크 with a particle.
   const bare = withoutFusedParticle(syllable);
-  if (bare !== "") {
-    const full = hasOwn(BASE_CONTRACTIONS, bare) ? BASE_CONTRACTIONS[bare] : bare;
-    if (hasOwn(BASE_CONTRACTIONS, bare) ||
-        entriesWithPos(nativeWords, full, new Set(["pron"])).length > 0) {
-      if (entriesWithPos(nativeWords, full, SECOND_PASS_SINGLE_POS).length > 0) {
-        words.push({ word: full, pos: SECOND_PASS_SINGLE_POS });
-      }
+  if (bare !== "" && hasOwn(FUSING_BASES, bare)) {
+    const full = FUSING_BASES[bare];
+    if (entriesWithPos(nativeWords, full, SECOND_PASS_SINGLE_POS).length > 0) {
+      words.push({ word: full, pos: SECOND_PASS_SINGLE_POS });
     }
   }
   if (usableNativeEntries(nativeWords, syllable).length > 0) {
     words.push({ word: syllable, pos: null });
   }
-  const lemmas = words.length > 0 ? []
+  // A particle selected alone is no verb form (는 is not 늘다's); a particle
+  // that is also a headword (나 the pronoun, 이 this) keeps that headword.
+  const lemmas = words.length > 0 || SECOND_PASS_PARTICLES.includes(syllable) ? []
     : dictionaryLemmas(deconjugate(syllable, { minSyllables: 1 }), nativeWords);
   return { words, lemmas };
 }
@@ -1012,8 +1017,9 @@ function deconjugateMemoized(form) {
  *
  * @param {string[]} chars one hangul run
  * @param {object} bundle parsed data bundle (`native` and `words` consulted)
- * @returns {{length:number, lemmas:string[]}} the claim; length 0 and no
- *          lemmas when nothing conjugated explains the run
+ * @returns {{length:number, lemmas:string[], helper?:string}} the claim;
+ *          length 0 and no lemmas when nothing conjugated explains the run,
+ *          and `helper` the helper verb's lemma on a helper split
  */
 function deconjugatedClaim(chars, bundle) {
   const none = { length: 0, lemmas: [] };
@@ -1056,6 +1062,11 @@ function deconjugatedClaim(chars, bundle) {
   }
   const bound = boundNounClaim(chars, nativeWords, blocked);
   if (bound !== null) return bound;
+  // Helper verbs ADDENDUM: the run as a main verb's -어 form plus a helper.
+  if (chars.length > blocked) {
+    const helper = helperClaim(chars, nativeWords, nativeMaxLenOf(bundle.native));
+    if (helper !== null) return helper;
+  }
   if (chars.length - 1 >= MIN_HANGUL_WORD_LEN && chars.length - 1 > blocked) {
     const shorter = tryForm(chars.length - 1);
     if (shorter !== null) return shorter;
@@ -1096,6 +1107,56 @@ function boundNounClaim(chars, nativeWords, blocked) {
       const lemmas = dictionaryLemmas(deconjugate(prefix, { minSyllables: 1 }), nativeWords);
       if (lemmas.length > 0) return { length: chars.length, lemmas };
     }
+  }
+  return null;
+}
+
+/**
+ * Helper verbs ADDENDUM (2026-11-03): Korean writes a helper verb after the
+ * main verb's -어 form, often with no space: 보여주고 is 보이다 + 주다, 해봐
+ * is 하다 + 보다, 죽어가는 is 죽다 + 가다. The compounds the dictionary holds
+ * (도와주다, 알아보다) are headwords and claim first; this reaches the rest.
+ * 지다 and 하다 are left out: their glosses do not say what they do as
+ * helpers, and the common compounds (만들어지다, 좋아하다) are headwords.
+ */
+const HELPER_VERBS = new Set([
+  "주다", "드리다", "보다", "가다", "오다", "버리다", "놓다", "두다", "내다", "대다",
+  "치우다", "있다", "보이다",
+]);
+
+/** The helper's own entries: it joins as the verb it is. */
+const HELPER_POS = new Set(["verb"]);
+
+/** A main part that is a pronoun is the pronoun (나봐 is 나 + 봐). */
+const PRONOUN_POS = new Set(["pron"]);
+
+/** The longest helper form tried, in syllables: 주시겠습니까. */
+const HELPER_FORM_MAX = 6;
+
+/**
+ * The helper split of a whole run, or null. Split points go from the longest
+ * main part down; the main part must be an -어 form of a dictionary verb or
+ * adjective and no pronoun, and the rest must deconjugate to a helper. A rest
+ * that is a particle where it stands (내가, 차가, 나보고) is left to the
+ * particle split. An -어 form is no longer than its lemma, so the main part
+ * is at most `maxMain` syllables (native.json's longest headword), and the
+ * helper part at most HELPER_FORM_MAX: the romanized path offers up to
+ * RESOLVE_CAP candidates per query, and a long garbage run tries no cut.
+ */
+function helperClaim(chars, nativeWords, maxMain) {
+  const lowest = Math.max(1, chars.length - HELPER_FORM_MAX);
+  for (let cut = Math.min(chars.length - 1, maxMain); cut >= lowest; cut -= 1) {
+    const main = chars.slice(0, cut).join("");
+    const rest = chars.slice(cut).join("");
+    if (SECOND_PASS_PARTICLES.includes(rest) && particleFits(rest, main)) continue;
+    if (entriesWithPos(nativeWords, main, PRONOUN_POS).length > 0) continue;
+    const lemmas = dictionaryLemmas(infinitiveLemmas(main), nativeWords);
+    if (lemmas.length === 0) continue;
+    const proposals = deconjugate(rest, { minSyllables: 1 });
+    if (rest.endsWith("다")) proposals.unshift(rest);
+    const helper = proposals.find((lemma) => HELPER_VERBS.has(lemma) &&
+      entriesWithPos(nativeWords, lemma, HELPER_POS).length > 0);
+    if (helper !== undefined) return { length: chars.length, lemmas, helper };
   }
   return null;
 }
@@ -1170,6 +1231,13 @@ function endsInCoda(text) {
   return cp >= 0 && cp < 11172 && cp % 28 !== 0;
 }
 
+/** True when `particle` may follow `rest`: 라면 after a vowel, 보고 after one syllable. */
+function particleFits(particle, rest) {
+  if (AFTER_VOWEL_ONLY.has(particle) && endsInCoda(rest)) return false;
+  if (AFTER_ONE_SYLLABLE_ONLY.has(particle) && [...rest].length !== 1) return false;
+  return true;
+}
+
 /** Whole-run contractions: the run is the full form plus a fused particle. */
 const WHOLE_CONTRACTIONS = {
   그건: "그것", 그걸: "그것", 이건: "이것", 이걸: "이것", 저건: "저것", 저걸: "저것",
@@ -1233,8 +1301,7 @@ function secondPass(chars, bundle) {
   for (const particle of SECOND_PASS_PARTICLES) {
     if (!run.endsWith(particle) || run.length <= particle.length) continue;
     const rest = run.slice(0, run.length - particle.length);
-    if (AFTER_VOWEL_ONLY.has(particle) && endsInCoda(rest)) continue;
-    if (AFTER_ONE_SYLLABLE_ONLY.has(particle) && [...rest].length !== 1) continue;
+    if (!particleFits(particle, rest)) continue;
     if (hasOwn(BASE_CONTRACTIONS, rest) &&
         usableNativeEntries(nativeWords, BASE_CONTRACTIONS[rest]).length > 0) {
       return { word: BASE_CONTRACTIONS[rest], pos: SECOND_PASS_SINGLE_POS };
@@ -1535,13 +1602,18 @@ export function buildNativeMatches(text, data) {
   // Deconjugation ADDENDUM: `form` is the claimed surface a lemma was reached
   // through (먹었어 on the 먹다 match), absent on a direct match. Dedupe by
   // (word, pos) is unchanged, and a lemma reached directly keeps the direct
-  // match without `form` whichever order the two arrive in.
-  const joinEntries = (word, entries, form) => {
+  // match without `form` whichever order the two arrive in. Helper verbs
+  // ADDENDUM: `helper` is the helper's lemma on every match of a helper
+  // split (보여주고 is 보이다 + 주다), and it goes wherever `form` goes.
+  const joinEntries = (word, entries, form, helper) => {
     for (const entry of entries) {
       const key = `${word}|${entry.pos}`;
       const existing = seen.get(key);
       if (existing !== undefined) {
-        if (form === null && existing.form !== undefined) delete existing.form;
+        if (form === null && existing.form !== undefined) {
+          delete existing.form;
+          delete existing.helper;
+        }
         continue;
       }
       const match = nativeEntryMatch(word, entry);
@@ -1551,7 +1623,10 @@ export function buildNativeMatches(text, data) {
       if (parts !== null) match.parts = parts;
       // The form is minted from the run's own syllables, so the check is
       // the wire rule stated once: a non-empty hangul string, or no field.
-      if (form !== null && isHangulString(form)) match.form = form;
+      if (form !== null && isHangulString(form)) {
+        match.form = form;
+        if (typeof helper === "string" && isHangulString(helper)) match.helper = helper;
+      }
       seen.set(key, match);
       out.push(match);
     }
@@ -1561,13 +1636,17 @@ export function buildNativeMatches(text, data) {
 
   // The lemmas a conjugated form resolved to, verb and adj entries only,
   // ordered by lemma frequency (absent last) and then by the generator's
-  // order, which Array.prototype.sort keeps for ties.
-  const joinForm = (form, lemmas) => {
+  // order, which Array.prototype.sort keeps for ties. A helper split's
+  // helper follows them, its verb entries only.
+  const joinForm = (form, lemmas, helper) => {
     const ranked = lemmas
       .map((lemma, index) => ({ lemma, index, f: lemmaFrequency(nativeWords, lemma) }))
       .sort((a, b) => (a.f === b.f ? a.index - b.index : a.f - b.f));
     for (const { lemma } of ranked) {
-      joinEntries(lemma, conjugatingEntries(nativeWords, lemma), form);
+      joinEntries(lemma, conjugatingEntries(nativeWords, lemma), form, helper);
+    }
+    if (typeof helper === "string") {
+      joinEntries(helper, entriesWithPos(nativeWords, helper, HELPER_POS), form, helper);
     }
   };
 
@@ -1583,17 +1662,18 @@ export function buildNativeMatches(text, data) {
   };
 
   // Lone syllables ADDENDUM: a selection of one syllable that no hanja is
-  // read as (좀, 밤, 넌, 돼) answers natively. One that is a hanja reading
-  // keeps its reading list alone, as before.
+  // read as (좀, 밤, 넌, 돼) answers natively. Reading-and-word ADDENDUM: one
+  // that is a hanja reading answers with its native words too (말; 난 is
+  // 나), beside its reading list, but never with a verb form: 산 is 山 far
+  // more often than a form of 살다.
   const allRuns = extractRuns(text);
   if (allRuns.length === 1 && allRuns[0].script === "hangul" && allRuns[0].chars.length === 1) {
     const syllable = allRuns[0].chars[0];
-    if (hasReading(syllable, bundle)) return out;
     const lone = loneSyllableAnswer(syllable, bundle);
     for (const { word, pos } of lone.words) {
       joinEntries(word, pos === null ? entriesOf(word) : entriesWithPos(nativeWords, word, pos), null);
     }
-    if (lone.lemmas.length > 0) joinForm(syllable, lone.lemmas);
+    if (lone.lemmas.length > 0 && !hasReading(syllable, bundle)) joinForm(syllable, lone.lemmas);
     return out;
   }
 
@@ -1624,7 +1704,7 @@ export function buildNativeMatches(text, data) {
         const claim = deconjugatedClaim(run.chars, bundle);
         if (claim.length > 0) {
           claimed = claim.length;
-          joinForm(run.chars.slice(0, claimed).join(""), claim.lemmas);
+          joinForm(run.chars.slice(0, claimed).join(""), claim.lemmas, claim.helper);
         }
       }
       let rest = claimed > 0 ? run.chars.slice(claimed) : run.chars;

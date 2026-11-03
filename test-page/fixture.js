@@ -195,6 +195,9 @@
     ]),
     "革": C("가죽", "혁", "leather; hide"),
     "人": C("사람", "인", "person; human being"),
+    // Reading-and-word ADDENDUM (2026-11-03): 말 is a hanja reading (末) and
+    // a native word (NATIVE below). The eum is new, so no pinned list moves.
+    "末": C("끝", "말", "the end; last"),
 
     // Single-page compounds rule (SPEC): 又's curated inline list is empty
     // while its cw index holds three rare words, so its card must render the
@@ -245,7 +248,7 @@
     "活": "m", "會": "m", "者": "m", "海": "m", "水": "m", "手": "m",
     "女": "m", "數": "m", "首": "m", "樹": "h", "修": "h", "秀": "h",
     "法": "h", "局": "h", "詐": "h", "資": "h", "義": "h", "寺": "h",
-    "沙": "h", "舍": "h", "加": "m", "工": "m",
+    "沙": "h", "舍": "h", "加": "m", "工": "m", "末": "m",
     "菊": "a", "欺": "a", "衝": "a", "人": "a",
     "鞠": "r", "麴": "r", "廊": "r", "革": "r", "靴": "r"
     // 朞: intentionally absent — see above.
@@ -465,7 +468,12 @@
     "좋다": [{ pos: "adj", glosses: ["to be good"], origin: "native", f: 1 }],
     "살다": [{ pos: "verb", glosses: ["to live"], origin: "native", f: 2 }],
     "사다": [{ pos: "verb", glosses: ["to buy"], origin: "native", f: 3 }],
-    "남다": [{ pos: "verb", glosses: ["to remain"], origin: "native", f: 4 }]
+    "남다": [{ pos: "verb", glosses: ["to remain"], origin: "native", f: 4 }],
+    // Helper verbs (SPEC ADDENDUM 2026-11-03): 보여주고 is 보이다 in its -어
+    // form plus the helper 주다. 말 is the native word beside 末's reading.
+    "보이다": [{ pos: "verb", glosses: ["to be seen"], origin: "native", f: 2 }],
+    "주다": [{ pos: "verb", glosses: ["to give", "for someone"], origin: "native", f: 2 }],
+    "말": [{ pos: "noun", glosses: ["speech; language"], origin: "native" }]
   };
   var nativeReads = 0;
 

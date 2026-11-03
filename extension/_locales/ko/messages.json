@@ -154,6 +154,31 @@
       }
     }
   },
+  "form_helper": {
+    "message": "$LEMMA$ + $HELPER$",
+    "placeholders": {
+      "lemma": {
+        "content": "$1"
+      },
+      "helper": {
+        "content": "$2"
+      }
+    }
+  },
+  "aria_helperOf": {
+    "message": "$FORM$, $LEMMA$와 $HELPER$",
+    "placeholders": {
+      "form": {
+        "content": "$1"
+      },
+      "lemma": {
+        "content": "$2"
+      },
+      "helper": {
+        "content": "$3"
+      }
+    }
+  },
   "hint_nativeInAll": {
     "message": "전체 단어에 고유어 $COUNT$개",
     "placeholders": {

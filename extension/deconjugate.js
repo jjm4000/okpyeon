@@ -36,8 +36,9 @@
  * { minSyllables: 1 }) or containing anything that is not a precomposed
  * hangul syllable.
  *
- * Exported surface: deconjugate, DECONJUGATE_CAP. No chrome.* usage, no
- * data files, no imports.
+ * Exported surface: deconjugate, DECONJUGATE_CAP, infinitiveLemmas (the
+ * -어 form a helper verb follows). No chrome.* usage, no data files, no
+ * imports.
  */
 
 // ------------------------------------------------------------------ jamo
@@ -343,4 +344,43 @@ export function deconjugate(surface, opts) {
     return (a[1].rest - b[1].rest) || (b[1].passes - a[1].passes);
   });
   return found.slice(0, DECONJUGATE_CAP).map(([lemma]) => lemma);
+}
+
+// The vowels an -어 form's open last syllable can carry: 가 먹어 보여 도와 줘
+// 해 돼 세 (the stem's own vowel, or the one the ending fused into).
+const INFINITIVE_VOWELS = "ㅏㅓㅕㅘㅝㅐㅙㅔㅒ";
+
+/**
+ * Helper verbs ADDENDUM (2026-11-03): the lemmas `surface` can be the -어
+ * form of, the form a helper verb follows (보여주고 is 보여 + 주고). Only
+ * that one ending is read, so 보여 is 보이다 and never 보다 + 여, and a closed
+ * last syllable is no -어 form at all (안 is not 안아). Generous like
+ * deconjugate, ordered by restoration cost then generation order; the
+ * caller's dictionary is the gate. [] for anything that is not hangul
+ * syllables ending in an open syllable with one of INFINITIVE_VOWELS.
+ */
+export function infinitiveLemmas(surface) {
+  if (typeof surface !== "string" || surface.length < 1) return [];
+  for (const ch of surface) {
+    if (!isSyllable(ch)) return [];
+  }
+  const [, v, t] = dec(surface[surface.length - 1]);
+  if (t !== "" || !INFINITIVE_VOWELS.includes(v)) return [];
+  const costs = new Map();
+  const add = (stem, ending) => {
+    for (const [r, cost] of restoreStems(stem, ending)) {
+      const lemma = r + "다";
+      if (!costs.has(lemma) || costs.get(lemma) > cost) costs.set(lemma, cost);
+    }
+  };
+  // The ending fused into the stem (보여 is 보이 + 어, 해 is 하 + 여), or a
+  // stem whose own vowel absorbed it (가 is 가 + 아).
+  add(surface, null);
+  // The ending as its own syllable (먹어, 잡아), and the written-out 하여.
+  for (const e of ["어", "아"]) {
+    const stem = stripOne(surface, e);
+    if (stem !== null) add(stem, e);
+  }
+  if (surface.endsWith("하여")) add(surface.slice(0, -1), "여");
+  return [...costs].sort((a, b) => a[1] - b[1]).map(([lemma]) => lemma);
 }

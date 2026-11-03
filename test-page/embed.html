@@ -814,6 +814,30 @@
       api.query(".hybrid-word .word-body .surface").textContent === "加工" &&
       !api.query(".view > .card > .word-body"),
       JSON.stringify(ntvAllProcForm) + " " + api.panelText());
+    // Helper verbs (SPEC ADDENDUM 2026-11-03): one note over both cards.
+    var ntvAllShow = await embed.searchFor("보여주고", { native: true, scope: "all" });
+    await wait(TAIL);
+    check("typing a helper split opens the main verb's card and the helper's under one note in the sidebar",
+      ntvAllShow.ok === true && ntvAllShow.count === 2 && api.cardCount() === 2 &&
+      api.queryAll(".card.native .surface").map(function (s) { return s.textContent; }).join("|") === "보이다|주다" &&
+      formNotes().join("|") === "보여주고 → 보이다 + 주다" &&
+      api.queryAll(".card.native")[0].firstElementChild.classList.contains("formnote") &&
+      !api.query(".word-body"),
+      JSON.stringify(ntvAllShow) + " " + api.panelText());
+    // Reading-and-word ADDENDUM: the native card above the reading list.
+    var ntvAllMal = await embed.searchFor("말", { native: true, scope: "all" });
+    await wait(TAIL);
+    var malCards = api.queryAll(".view > .card");
+    check("typing a syllable that is a reading and a word puts the native card above the list in All words",
+      ntvAllMal.ok === true && malCards.length === 2 &&
+      malCards[0].classList.contains("native") && malCards[1].classList.contains("reading"),
+      JSON.stringify(ntvAllMal) + " " + api.panelText());
+    var ntvHanjaMal = await embed.searchFor("말", { native: true, scope: "hanja" });
+    await wait(TAIL);
+    check("in Hanja scope the same syllable is the reading list alone, with the hint",
+      ntvHanjaMal.ok === true && !api.query(".card.native") && !!api.query(".card.reading") &&
+      !!api.query(".native-hint"),
+      JSON.stringify(ntvHanjaMal) + " " + api.panelText());
     var ntvHanjaEat = await embed.searchFor("먹었어", { native: true, scope: "hanja" });
     await wait(TAIL);
     check("hanja scope is unaffected: no lemma card, no note, the hint stands in",

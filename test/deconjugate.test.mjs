@@ -20,7 +20,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
-import { deconjugate, DECONJUGATE_CAP } from "../extension/deconjugate.js";
+import { deconjugate, DECONJUGATE_CAP, infinitiveLemmas } from "../extension/deconjugate.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = join(here, "..", "extension", "data");
@@ -148,6 +148,31 @@ test("the ㄴ가 question ending and the colloquial 다구: 아닌가요, 그런
   includes("그런가", "그렇다");
   includes("하는가", "하다");
   includes("있다구요", "있다");
+});
+
+test("infinitiveLemmas: only the -어 form, regular and irregular", () => {
+  const has = (form, lemma) => assert.ok(infinitiveLemmas(form).includes(lemma), `${form} -> ${lemma}`);
+  has("먹어", "먹다");
+  has("보여", "보이다");
+  has("해", "하다");
+  has("가", "가다");
+  has("봐", "보다");
+  has("줘", "주다");
+  has("돼", "되다");
+  has("도와", "돕다");
+  has("들어", "듣다");
+  has("몰라", "모르다");
+  has("써", "쓰다");
+  has("하여", "하다");
+  // The one ending only: 보여 is never 보다 + 여.
+  assert.ok(!infinitiveLemmas("보여").includes("보다"));
+  // A closed last syllable or a vowel the ending never leaves is no -어 form.
+  assert.deepEqual(infinitiveLemmas("안"), []);
+  assert.deepEqual(infinitiveLemmas("먹"), []);
+  assert.deepEqual(infinitiveLemmas("이"), []);
+  assert.deepEqual(infinitiveLemmas("주"), []);
+  assert.deepEqual(infinitiveLemmas(""), []);
+  assert.deepEqual(infinitiveLemmas("ab"), []);
 });
 
 test("the surface itself is never returned", () => {

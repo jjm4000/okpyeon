@@ -4460,6 +4460,45 @@
       dcEatJosa.matches.length === 0 &&
       dcEatJosa.nativeMatches.map(function (m) { return m.word + ":" + m.form; }).join(",") === "먹다:먹기",
       JSON.stringify(dcEatJosa));
+    // Helper verbs (SPEC ADDENDUM 2026-11-03): 보여주고 is 보이다 + 주다, two
+    // cards under one note; the helper's card draws none.
+    var hvShow = await sendNative("보여주고");
+    check("on the wire: 보여주고 resolves to 보이다 then 주다, each carrying the form and the helper, no split",
+      hvShow.matches.length === 0 &&
+      hvShow.nativeMatches.map(function (m) { return m.word + ":" + m.pos + ":" + m.form + ":" + m.helper; }).join(",") ===
+        "보이다:verb:보여주고:주다,주다:verb:보여주고:주다",
+      JSON.stringify(hvShow));
+    api.showAt(anchor, hvShow.matches, "보여주고", undefined, hvShow.nativeMatches);
+    await wait(60);
+    var hvCards = api.queryAll(".view > .card.native");
+    check("a helper split renders the main verb's card, then the helper's, under one note: 보여주고 → 보이다 + 주다",
+      hvCards.length === 2 && nativeSurfaces().join("|") === "보이다|주다" &&
+      formNotes().join("|") === "보여주고 → 보이다 + 주다" &&
+      hvCards[0].firstElementChild.classList.contains("formnote") &&
+      hvCards[0].querySelector(".formnote b").textContent === "보여주고" &&
+      hvCards[1].firstElementChild.classList.contains("head") &&
+      hvCards[0].getAttribute("aria-label") === "보여주고, 보이다 plus 주다" &&
+      !hvCards[1].hasAttribute("aria-label") &&
+      api.viewKeys().length === 1 && api.viewLabels()[0] === "보여주고" && !api.query(".word-body"),
+      formNotes().join("|") + " " + api.panelText());
+    // Reading-and-word ADDENDUM: a selected syllable that is a hanja reading
+    // and a native word shows the native card above the reading list.
+    var rwMal = await sendNative("말");
+    check("on the wire: 말 answers with its reading list and its native word",
+      rwMal.matches.map(function (m) { return m.kind + ":" + m.eum; }).join(",") === "reading:말" &&
+      rwMal.nativeMatches.map(function (m) { return m.word + ":" + m.pos; }).join(",") === "말:noun",
+      JSON.stringify(rwMal));
+    api.showAt(anchor, rwMal.matches, "말", undefined, rwMal.nativeMatches);
+    await wait(60);
+    var rwCards = api.queryAll(".view > .card");
+    check("the native card renders above the reading list, and the view stays the syllable's",
+      rwCards.length === 2 && rwCards[0].classList.contains("native") &&
+      rwCards[0].querySelector(".surface").textContent === "말" &&
+      rwCards[1].classList.contains("reading") &&
+      api.query(".card.reading .reading-title").textContent.indexOf("末") === -1 &&
+      api.queryAll(".card.reading .reading-row").length === 1 &&
+      api.viewKeys().join(",") === "reading:말" && api.viewLabels()[0] === "말",
+      JSON.stringify(api.viewKeys()) + " " + api.panelText());
     var dcTable = fake.__swapNativeTable(null);
     var dcEatAbsent = await sendNative("먹었어");
     fake.__swapNativeTable(dcTable);
@@ -5428,6 +5467,16 @@
         api.query(".card.native").getAttribute("aria-label") === "먹었어, 먹다의 활용형" &&
         api.query(".card.native .surface").textContent === "먹다" &&
         !!api.query(".card.native .ko-marker"),
+        (api.query(".card.native .formnote") || {}).textContent + " | " +
+          api.query(".card.native").getAttribute("aria-label"));
+      // Helper verbs (SPEC ADDENDUM 2026-11-03): the one note and its label.
+      var koShow = await sendKo("보여주고", { native: true });
+      api.showAt(anchor, koShow.matches, "보여주고", undefined, koShow.nativeMatches);
+      await wait(60);
+      check("KO: a helper split's note reads 보여주고 → 보이다 + 주다, the label 보여주고, 보이다와 주다",
+        api.queryAll(".card.native .formnote").length === 1 &&
+        api.query(".card.native .formnote").textContent === "보여주고 → 보이다 + 주다" &&
+        api.query(".card.native").getAttribute("aria-label") === "보여주고, 보이다와 주다",
         (api.query(".card.native .formnote") || {}).textContent + " | " +
           api.query(".card.native").getAttribute("aria-label"));
       api.setSettings({ language: "ko" });
