@@ -306,6 +306,14 @@ RE_PARENED = re.compile(r"^([^()]+)\((.+)\)$")
 # A Sino-Korean sense filed under a native headword, written as the hanja
 # and a colon (난's "亂: revolt", 작's "作: a work by"): the hanja's own card
 # holds it (SPEC "A native word above its reading list").
+# An honorific or humble form is a word of its own, and a form-of gloss that
+# goes on to define it is a definition, not a pointer: 드리다 "humble form of
+# 주다 (juda); to offer, to give, to present" (SPEC "Lone verb forms, 보고,
+# and 드리다"). The gloss must open with that label: 제게 "dative form of 저
+# (jeo); 제 (je) + -게 (-ge)" is an inflected form with its etymology.
+HONORIFIC_TAGS = {"honorific", "humble"}
+RE_DEFINED_FORM = re.compile(
+    r"^(?:honorific|humble) form of \S+(?: \([^)]*\))?; \S", re.I)
 RE_SINO_SENSE = re.compile(
     "^[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f]+\\s*:")
 
@@ -1111,7 +1119,14 @@ def collect_native(o, hangul):
         below_bar = (not gl or tags & NATIVE_SKIP_SENSE or s.get("alt_of")
                      or s.get("form_of") or RE_SKIP_GLOSS.match(gl[-1] or "")
                      or RE_SINO_SENSE.match(gl[-1] or ""))
-        if gl and is_inflected_stub(gl[-1]):
+        # A defined honorific or humble form is neither a pointer nor a stub
+        # (드리다's "to present" is not the tense).
+        defined_form = bool(gl and tags & HONORIFIC_TAGS
+                            and RE_DEFINED_FORM.match(gl[-1] or "")
+                            and not s.get("alt_of"))
+        if defined_form:
+            below_bar = False
+        if gl and is_inflected_stub(gl[-1]) and not defined_form:
             stub_sense_count += 1
             # Only a sense the quality bar would have admitted is the
             # rule's own removal; one tagged form-of was never emitted.
@@ -2392,6 +2407,15 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
             not sino_senses, " ".join(sino_senses[:5]))
         add("native: 난 absent (its senses were 亂 欄 難)", "난" not in nw,
             json.dumps(nw.get("난"), ensure_ascii=False))
+        add("native: 드리다 present as a verb (a humble form that defines itself)",
+            any(e["pos"] == "verb" for e in nw.get("드리다") or []),
+            json.dumps(nw.get("드리다"), ensure_ascii=False))
+        add("native: 드리다 keeps its giving sense",
+            any(re.search(r"\bto offer\b", g) for g in ngloss("드리다")),
+            json.dumps(nw.get("드리다"), ensure_ascii=False))
+        for h in ("내게", "제게"):
+            add("native: %s absent (a dative form, not a word)" % h,
+                h not in nw, json.dumps(nw.get(h), ensure_ascii=False))
         add("native: 척 keeps its pretense sense",
             any(re.search(r"\bpretense\b", g) for g in ngloss("척")),
             json.dumps(nw.get("척"), ensure_ascii=False))
@@ -2408,8 +2432,11 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
         add("native stubs: 어떻게 keeps more than one gloss",
             len(ngloss("어떻게")) > 1,
             json.dumps(nw.get("어떻게"), ensure_ascii=False))
+        # A defined honorific or humble form is exempt (드리다 "humble form of
+        # 주다 (juda); to offer, to give, to present").
         stubs = [h for h, rows in nw.items() for e in rows
-                 for g in e["glosses"] if is_inflected_stub(g)]
+                 for g in e["glosses"]
+                 if is_inflected_stub(g) and not RE_DEFINED_FORM.match(g)]
         add("native stubs: no emitted gloss matches the rule (full scan)",
             not stubs, "%d e.g. %s" % (len(stubs), " ".join(stubs[:5])))
         # Place lane (SPEC "Place names and origin markers"): 서울 has a

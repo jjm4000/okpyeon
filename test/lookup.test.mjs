@@ -6366,6 +6366,29 @@ await testAsync("a reading syllable's native words, and helper verbs (real data)
   assert.deepEqual(say("차가").readings, ["차"]);
   assert.ok(say("매주").hanja.includes("每週"));
   assert.deepEqual(say("도와줘").native, ["도와주다"], "the headword claims first");
+  // SPEC "Lone verb forms, 보고, and 드리다": beside a headword or a reading
+  // list, the forms of the commonest verbs join after the words.
+  assert.deepEqual(say("해").readings, ["해"]);
+  assert.deepEqual(say("해").native, ["해", "하다"], "the sun, then 하다");
+  assert.deepEqual(say("해").forms, ["해"]);
+  assert.deepEqual(say("할").native, ["하다"]);
+  assert.deepEqual(say("볼").native, ["볼", "보다"]);
+  // A bare open stem is no form; an ㄹ stem is its own modifier form.
+  assert.deepEqual(say("하").forms, [], "하 is never 하다's form");
+  assert.deepEqual(say("되").forms, [], "되 is never 되다's form (돼 is)");
+  assert.ok(say("쓸").native.includes("쓸다"), JSON.stringify(say("쓸")));
+  // After an -어 form 보고 is the helper; after a pronoun it is the particle,
+  // and 보다 after a noun stays the particle.
+  assert.deepEqual(say("해보고").native, ["하다", "보다"]);
+  assert.deepEqual(say("해보고").helpers, ["보다"]);
+  assert.deepEqual(say("가보고").native, ["가다", "보다"]);
+  assert.deepEqual(say("나보고").native, ["나"]);
+  assert.deepEqual(say("해보다").helpers, []);
+  // 드리다, a humble form that defines itself, is in the table and a helper.
+  assert.ok((bundle.native.words["드리다"] || []).some((e) => e.pos === "verb"));
+  assert.deepEqual(say("도와드릴까요").native, ["돕다", "드리다"]);
+  assert.deepEqual(say("도와드릴까요").helpers, ["드리다"]);
+  assert.deepEqual(say("드릴게요").native, ["드리다"]);
   // Unflagged lookups are untouched.
   assert.deepEqual(say("해봐", {}).native, []);
   // The romanized collapse counts a helper claim whole.

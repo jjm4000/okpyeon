@@ -28,10 +28,12 @@ current review clears.
   show only the hanja read that way. The native card now sits above the
   list, and 난 opens 나 (나 + 는). Verbs written together with a helper
   open both cards under one note: 보여주고 → 보이다 + 주다, where it showed
-  驪州 before, and 해봐 → 하다 + 보다, where it showed nothing. Measured on
-  the subtitle tokens: nothing found for 3.72% of the token mass, down
-  from 4.00%. Six native entries that held hanja senses ("亂: revolt"
-  under 난) lost them.
+  驪州 before, and 해봐 → 하다 + 보다, where it showed nothing. A lone 해,
+  할 or 볼 also shows its common verb (하다, 보다), 해보고 is 하다 + 보다, and
+  드리다 has a card, so 도와드릴까요 is 돕다 + 드리다. Measured on the
+  subtitle tokens: nothing found for 3.69% of the token mass, down from
+  4.00%. Six native entries that held hanja senses ("亂: revolt" under
+  난) lost them.
 - **Listing counts for the next release** (both listings' WHAT IS INSIDE):
   9,423 characters, 3,917 variant mappings, 9,137 decompositions with the
   sound part marked on 7,161, Korean definitions for 3,985 characters.
@@ -636,9 +638,9 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
   helper verbs have shipped. Still unresolved: 왔다갔다, the bound noun
   리 (그럴리가), which names like 빌리가 make unsafe, names spelled with
   Sino syllables only (헤일리 finds 一理, 라이언 俚言), a rare hanja word at
-  the start beating a common native word (우리회사 shows 牛李 first),
-  해보고 (read as 해, the sun, plus the particle 보고), and 도와드릴까요
-  (드리다 is missing from the native table).
+  the start beating a common native word (우리회사 shows 牛李 first), and
+  three cards the lone-verb gate adds without context (안 gains 알다, 봄
+  보다, 감 가다).
 - **Keyboard shortcut for the current selection.** Mocked 2026-10-26:
   A, a key that opens the popup for the selection, plus a choice to open
   the popup only with that key; B, a key that searches the selection in

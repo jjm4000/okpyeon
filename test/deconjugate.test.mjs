@@ -166,6 +166,10 @@ test("infinitiveLemmas: only the -어 form, regular and irregular", () => {
   has("하여", "하다");
   // The one ending only: 보여 is never 보다 + 여.
   assert.ok(!infinitiveLemmas("보여").includes("보다"));
+  // 하다 verbs are irregular: 하 and 공부하 are no -어 forms (해 and 공부해 are).
+  assert.ok(!infinitiveLemmas("하").includes("하다"));
+  assert.ok(!infinitiveLemmas("공부하").includes("공부하다"));
+  has("공부해", "공부하다");
   // A closed last syllable or a vowel the ending never leaves is no -어 form.
   assert.deepEqual(infinitiveLemmas("안"), []);
   assert.deepEqual(infinitiveLemmas("먹"), []);

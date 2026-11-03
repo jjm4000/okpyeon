@@ -369,6 +369,8 @@ export function infinitiveLemmas(surface) {
   const costs = new Map();
   const add = (stem, ending) => {
     for (const [r, cost] of restoreStems(stem, ending)) {
+      // 하다 verbs are irregular: their -어 form is 해 or 하여, never 하.
+      if (ending === null && r === surface && r.endsWith("하")) continue;
       const lemma = r + "다";
       if (!costs.has(lemma) || costs.get(lemma) > cost) costs.set(lemma, cost);
     }

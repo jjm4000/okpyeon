@@ -4259,6 +4259,51 @@ data fix found while measuring the first rides along.
   native card above the list; 보여주고 renders one note and both cards;
   Korean copy); build verify (난 has no native entry, 척 keeps pretense).
 
+## Lone verb forms, 보고, and 드리다 (ADDENDUM 2026-11-03, measured)
+
+What the helper-verb round left. Jesse: fix those.
+
+- LONE VERB FORMS: a lone syllable's verb forms now also join beside its
+  own words or its reading list when the lemma is in lemma-frequency
+  bucket 0 or 1, fifteen verbs: 하다 가다 보다 되다 알다 있다 없다 같다 좋다
+  모르다 아니다 않다 그러다 그렇다 그리다. When nothing else answers, every
+  form joins as before (돼, 될, 큰), and a particle selected alone still
+  gets none (는). Order: the fused word, the headword, the forms, then the
+  reading list, so 해 shows the sun, then 하다 under "해 → form of 하다",
+  then the hanja read 해. 산 stays 山 alone (살다 and 사다 are bucket 2).
+- BARE STEMS: an open syllable read as its own stem is no form unless it
+  is its own -어 form: 가 is 가다's (가 + 아), but 하 is never 하다's (해 is)
+  and 되 never 되다's (돼 is). infinitiveLemmas says the same for any stem
+  ending in 하. A closed ㄹ stem is its own modifier form and stays (쓸 is
+  쓸다's, 알 알다's).
+- Measured on the 20,000 most frequent subtitle tokens: 13 lone syllables
+  gain a verb card, 2.02% of the token mass (안 한 할 해 가 갈 본 볼 알 간 함
+  봄 감). The gate cannot see context, and that costs three cards: 안 gains
+  알다 (its past modifier) under the adverb's card, and 봄 and 감 gain 보다
+  and 가다 (their -ㅁ noun forms) under spring and persimmon.
+- 보고 AFTER AN -어 FORM: the particle 보고 is said to a person, and a
+  pronoun never starts a helper split, so after an -어 form 보고 is the
+  helper: 해보고 is 하다 + 보다 (138 subtitle tokens; 가보고 43, 써보고 9)
+  against one 애보고. 보다 stays a particle where it stands: 차보다, 개보다
+  and 배보다 outnumber 해보다 and 가보다.
+- 드리다: Wiktionary files both its senses as form-of ("humble form of 주다
+  (juda); to offer, to give, to present"), so the quality bar dropped
+  them as pointers, and the inflected-stub rule read "to present" as the
+  tense. A sense tagged honorific or humble whose gloss opens "honorific
+  form of" or "humble form of" and goes on, after a semicolon, to define
+  the word is now kept, and the stub rule passes it. Only 드리다 enters
+  the table; 여쭈다 gains "to ask; to enquire", and 제게 ("dative form of
+  저; 제 + -게") stays out. 26 frequent tokens now reach 드리다 (2,370
+  occurrences), 12 of them as a helper (도와드릴까요 is 돕다 + 드리다,
+  해드릴게요 하다 + 드리다). With 드리다 ranked, 돌리다 and 예약하다 move down
+  one lemma bucket.
+- Nothing found overall: 3.69% of the token mass (was 3.72%).
+- Tests: node (해 with the sun and 하다, 할 with 하다, 하 and 되 with no
+  lemma, 쓸 keeping 쓸다, 해보고 and 가보고 as helper claims, 나보고 and
+  해보다 as particles, 도와드릴까요; infinitiveLemmas never reads 하 as
+  하다's); build verify (드리다 present with its giving sense, 내게 and 제게
+  absent, the stub scan exempting a defined honorific form).
+
 ## Verification expectations
 
 - A: after build, spot-check in the output: 國 has eumhun 나라/국 and compounds;
