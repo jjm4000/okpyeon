@@ -254,6 +254,19 @@ as a character for it, goes to the character handler after the dump is read.
 Three do: 腦, 謂, 圕. Before 2026-11-03 腦 had no entry, Unihan's semantic link
 sent it to 匘, and every brain word was keyed with 匘.
 
+**Characters with no Korean section.** English Wiktionary gives no Korean
+section at all to some characters Korea uses (Unihan's `kUnihanCore2020` with
+a `K` source). After the variant map is built, one of them that nothing maps
+elsewhere is built from Unihan alone when it has both a `kHangul` reading and
+a `kDefinition`: 㥠 䨒 垣 羔 羲. Those without a definition stay out, since a
+card with no meaning helps nobody.
+
+**School list glyphs.** Unihan's `kKoreanEducationHanja` list and the Korean
+Wikipedia tier table record 衰 as U+2E569 𮕩, a code point no page uses. A
+listed character with no entry passes its membership and tier to the one
+character the Korean Wiktionary appendix lists in its place: outside Unihan's
+list, with an entry, sharing its reading. Only 𮕩 → 衰 qualifies.
+
 **Invariants** (all asserted every run). A mapping is kept only when the
 canonical exists in `hanja.json`, the variant does **not** have its own
 `hanja.json` entry, and the two differ. The never-shadow rule is deliberate and

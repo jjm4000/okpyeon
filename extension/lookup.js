@@ -630,22 +630,12 @@ export function buildMatches(text, data, native) {
   // Rule 3c: the entire extracted selection is exactly one hangul syllable →
   // homophone browse. No word or char matches are possible in this case.
   if (totalChars === 1 && runs[0].script === "hangul") {
-    const eum = runs[0].chars[0];
-    const candidates = resolveReadingIndex(bundle)[eum];
-    if (!Array.isArray(candidates) || candidates.length === 0) return [];
-    return [
-      {
-        kind: "reading",
-        surface: eum,
-        eum,
-        candidates: candidates.map((c) => {
-          const out = { char: c.char, hun: c.hun, eum: c.eum, gloss: c.gloss };
-          if (isLevel(c.lvl)) out.lvl = c.lvl;
-          return out;
-        }),
-      },
-    ];
+    const reading = readingMatch(runs[0].chars[0], bundle);
+    return reading === null ? [] : [reading];
   }
+  // Second-pass resolver: a one-syllable hanja noun before a particle (전에)
+  // answers with that syllable's reading list, after the words and chars.
+  const readingMatches = [];
 
   // Rule 3: the threshold counts Han characters ONLY — hangul (and anything
   // else) is excluded, so 國民이라는 still shows the 國/民 char cards.
@@ -731,6 +721,10 @@ export function buildMatches(text, data, native) {
       // only the remainder), and a native answer leaves rule 3b nothing.
       if (native === true && claimed === 0) {
         const second = secondPass(run.chars, bundle);
+        if (second !== null && second.reading) {
+          const reading = readingMatch(second.reading, bundle);
+          if (reading !== null) readingMatches.push(reading);
+        }
         if (second !== null) rest = second.keep || [];
         // Unknown loanwords ADDENDUM: a transliteration answers nothing.
         else if (unknownLoanword(run.chars, bundle)) rest = [];
@@ -798,7 +792,87 @@ export function buildMatches(text, data, native) {
     charMatches.push(buildCharMatch(item, entry));
   }
 
-  return [...wordMatches, ...charMatches];
+  return [...wordMatches, ...charMatches, ...readingMatches];
+}
+
+/**
+ * The homophone-browse match for one syllable: every hanja read that way,
+ * or null when none is.
+ */
+function readingMatch(eum, bundle) {
+  const candidates = resolveReadingIndex(bundle)[eum];
+  if (!Array.isArray(candidates) || candidates.length === 0) return null;
+  return {
+    kind: "reading",
+    surface: eum,
+    eum,
+    candidates: candidates.map((c) => {
+      const out = { char: c.char, hun: c.hun, eum: c.eum, gloss: c.gloss };
+      if (isLevel(c.lvl)) out.lvl = c.lvl;
+      return out;
+    }),
+  };
+}
+
+/**
+ * Particles after which a one-syllable remainder is not taken for a hanja
+ * noun: 나 and 야 follow verbs and names as often as nouns (아나, 쟤야).
+ */
+const FALLBACK_SKIPS = new Set(["나", "야"]);
+
+/** True when some hanja is read as this syllable. */
+function hasReading(eum, bundle) {
+  const candidates = resolveReadingIndex(bundle)[eum];
+  return Array.isArray(candidates) && candidates.length > 0;
+}
+
+/**
+ * Contracted particles ADDENDUM (2026-11-03): 넌 is 너 plus 는 and 소릴 is
+ * 소리 plus 를, the particle fused into the noun as a final ㄴ or ㄹ. The
+ * run without that final consonant, or "" when the run ends otherwise.
+ */
+function withoutFusedParticle(run) {
+  const chars = [...run];
+  // A last syllable that is itself a whole particle is split as one (차를
+  // is 차 + 를, never 차르 + ㄹ).
+  if (["는", "은", "을", "를"].includes(chars[chars.length - 1])) return "";
+  const cp = chars[chars.length - 1].codePointAt(0) - 0xac00;
+  if (cp < 0 || cp >= 11172) return "";
+  const coda = cp % 28;
+  if (coda !== 4 && coda !== 8) return "";
+  return chars.slice(0, -1).join("") + String.fromCodePoint(0xac00 + cp - coda);
+}
+
+/**
+ * Lone syllables ADDENDUM (2026-11-03): what a selection of one syllable that
+ * no hanja is read as answers with. A fused particle's word first (넌 is 너),
+ * then the syllable's own headword (좀, 밤; 널 the plank), and a verb form
+ * (돼 is 되다) only when neither exists.
+ * @returns {{words: Array<{word:string, pos:Set|null}>, lemmas: string[]}}
+ */
+function loneSyllableAnswer(syllable, bundle) {
+  const nativeWords = (bundle.native && bundle.native.words) || {};
+  const words = [];
+  // A particle selected alone (는, 를) is no word to look up.
+  if (SECOND_PASS_PARTICLES.includes(syllable)) return { words, lemmas: [] };
+  // On one syllable a fused particle is a pronoun's (넌, 널, 뭘): 될 and 큰 are
+  // verb forms, not 되 and 크 with a particle.
+  const bare = withoutFusedParticle(syllable);
+  if (bare !== "") {
+    const full = hasOwn(BASE_CONTRACTIONS, bare) ? BASE_CONTRACTIONS[bare] : bare;
+    if (hasOwn(BASE_CONTRACTIONS, bare) ||
+        entriesWithPos(nativeWords, full, new Set(["pron"])).length > 0) {
+      if (entriesWithPos(nativeWords, full, SECOND_PASS_SINGLE_POS).length > 0) {
+        words.push({ word: full, pos: SECOND_PASS_SINGLE_POS });
+      }
+    }
+  }
+  if (usableNativeEntries(nativeWords, syllable).length > 0) {
+    words.push({ word: syllable, pos: null });
+  }
+  const lemmas = words.length > 0 ? []
+    : dictionaryLemmas(deconjugate(syllable, { minSyllables: 1 }), nativeWords);
+  return { words, lemmas };
 }
 
 /* ---------------------------------------------------------------------------
@@ -1155,6 +1229,7 @@ function secondPass(chars, bundle) {
       return { word: full, pos: SECOND_PASS_SINGLE_POS };
     }
   }
+  let readingFallback = null;
   for (const particle of SECOND_PASS_PARTICLES) {
     if (!run.endsWith(particle) || run.length <= particle.length) continue;
     const rest = run.slice(0, run.length - particle.length);
@@ -1169,11 +1244,39 @@ function secondPass(chars, bundle) {
       if (entriesWithPos(nativeWords, rest, SECOND_PASS_SINGLE_POS).length > 0) {
         return { word: rest, pos: SECOND_PASS_SINGLE_POS };
       }
+      // A one-syllable hanja noun before a particle (전에, 문을) is kept as
+      // the last resort, below: a longer split may still explain the run
+      // (아들에게 is 아들 + 에게 before it is 아 + 들에게).
+      if (readingFallback === null && !FALLBACK_SKIPS.has(particle) && hasReading(rest, bundle)) {
+        readingFallback = rest;
+      }
       continue;
     }
     const explained = usableNativeEntries(nativeWords, rest).length > 0 ||
       (hasOwn(byHangul, rest) && Array.isArray(byHangul[rest]) && byHangul[rest].length > 0);
     if (explained) return { keep: restChars };
+  }
+  // Contracted particles ADDENDUM (2026-11-03): no particle split explains
+  // the run, and it ends in ㄴ or ㄹ that is a fused 는 or 를 on a native noun
+  // or pronoun: 자넨 is 자네, 소릴 is 소리, 그땐 is 그때.
+  const bare = withoutFusedParticle(run);
+  if (bare !== "") {
+    if (hasOwn(BASE_CONTRACTIONS, bare) &&
+        usableNativeEntries(nativeWords, BASE_CONTRACTIONS[bare]).length > 0) {
+      return { word: BASE_CONTRACTIONS[bare], pos: SECOND_PASS_SINGLE_POS };
+    }
+    if (entriesWithPos(nativeWords, bare, SECOND_PASS_SINGLE_POS).length > 0) {
+      return { word: bare, pos: SECOND_PASS_SINGLE_POS };
+    }
+  }
+  // The last resort: a one-syllable hanja noun before a particle answers with
+  // its reading list, when the run is no word itself, native or hanja (주로
+  // keeps its native card).
+  if (readingFallback !== null && usableNativeEntries(nativeWords, run).length === 0 &&
+      !hasOwn(byHangul, run) &&
+      anchoredLength(chars, (key) => usableNativeEntries(nativeWords, key).length > 0,
+        MIN_HANGUL_WORD_LEN, nativeMaxLenOf(bundle.native)) === 0) {
+    return { reading: readingFallback, keep: [] };
   }
   return null;
 }
@@ -1479,6 +1582,21 @@ export function buildNativeMatches(text, data) {
     }
   };
 
+  // Lone syllables ADDENDUM: a selection of one syllable that no hanja is
+  // read as (좀, 밤, 넌, 돼) answers natively. One that is a hanja reading
+  // keeps its reading list alone, as before.
+  const allRuns = extractRuns(text);
+  if (allRuns.length === 1 && allRuns[0].script === "hangul" && allRuns[0].chars.length === 1) {
+    const syllable = allRuns[0].chars[0];
+    if (hasReading(syllable, bundle)) return out;
+    const lone = loneSyllableAnswer(syllable, bundle);
+    for (const { word, pos } of lone.words) {
+      joinEntries(word, pos === null ? entriesOf(word) : entriesWithPos(nativeWords, word, pos), null);
+    }
+    if (lone.lemmas.length > 0) joinForm(syllable, lone.lemmas);
+    return out;
+  }
+
   for (const run of extractRuns(text)) {
     if (run.script === "han") {
       // Han runs: the Sino resolver owns the span; native joins on each
@@ -1662,7 +1780,12 @@ function coverageOf(hangul, data, native) {
   if (native && claimed === 0) claimed = deconjugatedLength(chars, bundle);
   // Second-pass resolver ADDENDUM: a particle or contraction answer explains
   // the whole candidate, as the lookup answers it.
-  if (native && claimed === 0 && secondPass(chars, bundle) !== null) claimed = chars.length;
+  // A reading list for a one-syllable noun (전에) is a weak answer and covers
+  // nothing, so a romanized 한을 never rivals 하늘.
+  if (native && claimed === 0) {
+    const second = secondPass(chars, bundle);
+    if (second !== null && !second.reading) claimed = chars.length;
+  }
   // Unknown loanwords ADDENDUM: a transliteration the lookup answers with
   // nothing covers nothing.
   if (native && claimed === 0 && unknownLoanword(chars, bundle)) return { covered: 0, anchored: 0 };
@@ -1753,8 +1876,10 @@ function rrInterpretation(raw, data, native) {
   for (const s of survivors) {
     const len = [...s.hangul].length;
     const whole =
+      // A reading list is whole only for the syllable it browses: the second
+      // pass's list for 전에 explains 전, not the candidate (한을 is not 한).
       s.matches.some(
-        (m) => (m.kind === "word" && m.surface === s.hangul) || m.kind === "reading"
+        (m) => (m.kind === "word" || m.kind === "reading") && m.surface === s.hangul
       ) || s.nativeMatches.some((m) => m.word === s.hangul || m.form === s.hangul);
     if (whole) {
       s.cls = CLASS_WHOLE;

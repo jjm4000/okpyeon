@@ -4103,6 +4103,65 @@ so it is not used. Two sources already in the cache do state the pair.
   form (支拂, 始發驛, 佛殿), and 平壤 reads ピョンヤン. Nothing else
   changed.
 
+## Lone syllables, fused particles, and characters with no Korean section (ADDENDUM 2026-11-03, measured)
+
+Measured with the real lookup over the 20,000 most frequent subtitle
+tokens, native words on: 9.64% of the token mass found nothing at all.
+Half of that was one syllable, and most of those were native words (그 좀
+더 못 때 밤 옷 몸): native lookup has a two-syllable floor, and a syllable
+no hanja is read as has no reading list either. Jesse: fix them.
+
+- LONE SYLLABLES: a selection of exactly one syllable that some hanja is
+  read as keeps its reading list alone, as before (말, 일: what to add
+  there is a mockup question). One that no hanja is read as answers
+  natively, flagged path only: first the word under a fused particle
+  when the base is a pronoun or a contraction base (넌 is 너 + 는, 널 is
+  너 + 를, 뭘 is 무엇), then the syllable's own headword (좀, 밤; 널 the
+  plank), and a verb form only when neither exists (돼, 될, 큰: 되다,
+  되다, 크다, with the usual "form of" note). A one-syllable particle
+  selected alone (는, 를) answers nothing. The generator's one-syllable
+  opt-in serves the verb forms.
+- FUSED PARTICLES on a longer run: when no particle split explains the
+  run and it ends in ㄴ or ㄹ that is a fused 는 or 를, the run without
+  that consonant answers if it is a native noun, pronoun or numeral, or
+  a contraction base (자넨 is 자네, 소릴 is 소리, 그땐 is 그때, 얘길 is
+  이야기). It comes after the ordinary split, so 이만 stays 이 + 만, not
+  이마, and a last syllable that is itself a particle (는 은 을 를) is never
+  read as fused (차를 is 차 + 를, never 차르).
+- ONE-SYLLABLE HANJA NOUNS before a particle (전에, 후에, 문을, 차를):
+  the last resort of the second pass answers with that syllable's
+  reading list, since one syllable cannot say which hanja it is (문 is
+  門 or 文). Only when no other split explains the run, the run is no
+  word itself, native or hanja (주로 keeps its card), no native word
+  starts it (아이에요 is 아이), and the particle is not 나 or 야, which
+  follow verbs and names as often as nouns (아나). The list renders after
+  the run's other matches, as a selected syllable's does.
+- ROMANIZED SEARCH: a reading list counts as a whole answer only for the
+  syllable it browses, and the second pass's lists cover nothing, so a
+  romanized candidate like 한을 never rivals 하늘.
+- Measured after: nothing found for 4.00% of the token mass (was 9.64%).
+  Nine frequent tokens changed an existing answer, each from a fragment
+  to the right syllable's reading list (전에도 was 에도, 전부터 全部,
+  편이에요 便易, 전보다 電報). Left: 아나 (the generator does not drop
+  알다's ㄹ before 나), 제길 reads as 제기.
+- CHARACTERS WITH NO KOREAN SECTION: English Wiktionary gives no Korean
+  section to nine characters Korea uses (Unihan's core set with a Korean
+  source). One is built from Unihan alone when it has a Korean reading
+  and an English definition and nothing maps it elsewhere, decided after
+  the variant map so no mapping changes: 㥠 䨒 垣 羔 羲. Their cards show
+  the reading and the definition, with no hun. The four without a
+  definition stay out.
+- SCHOOL LIST GLYPHS: Unihan's school list and the tier table record 衰
+  as U+2E569 𮕩, a code point no page uses, so 衰 read as Advanced. A
+  listed character with no entry passes its membership and tier to the
+  one character the Korean Wiktionary appendix lists in its place
+  (outside Unihan's list, with an entry, sharing its reading): 𮕩 to 衰,
+  now High school.
+- Left: 舗 (Japanese for 鋪) has no stated link in any source.
+- Tests: node (lone syllables, fused particles, the reading fallback and
+  its guards, 垣 羔 衰); the build verifies 垣 and 羔 and 衰's level (195
+  checks).
+
 ## Verification expectations
 
 - A: after build, spot-check in the output: 國 has eumhun 나라/국 and compounds;

@@ -1987,6 +1987,14 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
     add("謂 has its own entry, eumhun 이를 위",
         any(e.get("eum") == "위" for e in (chars_out.get("謂") or {}).get("eumhun", [])),
         repr((chars_out.get("謂") or {}).get("eumhun")))
+    # Unihan-only characters and school list glyphs ADDENDUM (2026-11-03).
+    for c, eum, gloss in (("垣", "원", "low wall"), ("羔", "고", "lamb")):
+        got = chars_out.get(c) or {}
+        add("%s built from Unihan: reading %s, gloss %s" % (c, eum, gloss),
+            eum in got.get("readings", []) and any(gloss in g for g in got.get("glosses", [])),
+            repr({k: got.get(k) for k in ("readings", "glosses")}))
+    add("衰 carries its school level", (chars_out.get("衰") or {}).get("lvl") in ("m", "h"),
+        repr((chars_out.get("衰") or {}).get("lvl")))
     add("words keyed 腦卒中, not 匘卒中",
         "腦卒中" in words_out and "匘卒中" not in words_out,
         "腦卒中 %s, 匘卒中 %s" % ("腦卒中" in words_out, "匘卒中" in words_out))
@@ -3135,8 +3143,31 @@ def main(argv):
     # kept only for characters already in edu_set, so eduT can never appear
     # without edu. Anything the table tiers but Unihan does not list is
     # dropped; anything Unihan lists but the table misses simply gets no tier.
-    edu_tier = {c: t for c, t in parse_edu_tiers(EDU_TIER_FILE).items()
-                if c in edu_set}
+    # School list glyphs ADDENDUM (2026-11-03): Unihan's list (and the tier
+    # table) records 衰 as U+2E569 𮕩, a separate code point no page uses,
+    # so 衰 itself read as Advanced. A listed character with no entry moves
+    # its membership and tier to the one character the Korean Wiktionary
+    # appendix lists in its place: outside Unihan's list, with an entry,
+    # sharing its reading.
+    tier_raw = parse_edu_tiers(EDU_TIER_FILE)
+    appendix = parse_edu_hun(EDU_HUN_FILE)
+    moved = []
+    for c in sorted(edu_set):
+        if c in chars:
+            continue
+        eums = set(uni_hangul.get(c, ()))
+        stand_ins = [a for a in appendix if a not in edu_set and a in chars
+                     and eums & {eum for _, eum in appendix[a]}]
+        if len(stand_ins) == 1:
+            a = stand_ins[0]
+            edu_set.discard(c)
+            edu_set.add(a)
+            if c in tier_raw:
+                tier_raw[a] = tier_raw.pop(c)
+            moved.append("%s->%s" % (c, a))
+    if moved:
+        log("  school list glyphs moved to their everyday form: %s" % " ".join(moved))
+    edu_tier = {c: t for c, t in tier_raw.items() if c in edu_set}
     untiered = sorted(edu_set - set(edu_tier))
     log("  MOE tier ∩ Unihan membership: %s tiered (%s m / %s h), %s untiered%s"
         % (format(len(edu_tier), ","),
@@ -3234,6 +3265,38 @@ def main(argv):
     for k in sorted(chosen):
         variant_map[k] = chosen[k][0]
         src_counts[chosen[k][1]] = src_counts.get(chosen[k][1], 0) + 1
+
+    # Unihan-only characters ADDENDUM (2026-11-03): characters Korea uses
+    # (Unihan's core set with a Korean source, or the school list) that
+    # English Wiktionary gives no Korean section, so no entry existed: 垣
+    # (low wall), 羔 (lamb), 羲. One is built from Unihan alone when it has a
+    # Korean reading AND an English definition and nothing maps it elsewhere.
+    # Decided after the variant map, so no mapping can change.
+    with zipfile.ZipFile(UNIHAN_FILE) as z:
+        dict_like = z.read("Unihan_DictionaryLikeData.txt").decode("utf-8")
+    korea_core = set()
+    for line in dict_like.splitlines():
+        parts = line.split("\t")
+        if len(parts) == 3 and parts[1] == "kUnihanCore2020" and "K" in parts[2]:
+            korea_core.add(chr(int(parts[0][2:], 16)))
+    unihan_built = []
+    for c in sorted(korea_core | edu_set):
+        if c in chars or c in variant_map or not uni_hangul.get(c) or not uni_defs.get(c):
+            continue
+        e = get_char(c)
+        for piece in re.split(r"\s*;\s*", uni_defs[c])[:3]:
+            push_gloss(e["glosses"], clean_gloss(piece), 6)
+        for r in uni_hangul[c][:4]:
+            push_unique(e["readings"], r, 8)
+        if not e["glosses"] or not e["readings"]:
+            del chars[c]
+            continue
+        unihan_only_gloss.add(c)
+        unihan_only_reading.add(c)
+        char_keys.add(c)
+        unihan_built.append(c)
+    log("  characters Korea uses with no Korean Wiktionary section, built from "
+        "Unihan: %s" % (" ".join(unihan_built) or "none"))
 
     # Report, never hide, where the Japanese extract disagrees with the winner.
     ja_best = {}

@@ -4316,13 +4316,21 @@ test("buildNativeMatches tolerates junk and keeps the 2-syllable floor", () => {
   assert.deepEqual(buildNativeMatches("하늘이", junk), [
     { kind: "native", word: "하늘", pos: "noun", glosses: ["sky"] },
   ]);
-  // One syllable is the reading-browse channel (rule 3c); the native pass
-  // keeps rule 3b's 2-syllable floor, so a 1-syllable key is never matched.
+  // One syllable is the reading-browse channel (rule 3c) when some hanja is
+  // read that way; the native pass keeps its 2-syllable floor there. Lone
+  // syllables ADDENDUM (2026-11-03): a syllable no hanja is read as (no 물
+  // in this table) answers natively.
   const single = {
     ...data,
-    native: { version: 1, maxLen: 3, words: { 물: [{ pos: "noun", glosses: ["water"] }] } },
+    native: { version: 1, maxLen: 3, words: {
+      물: [{ pos: "noun", glosses: ["water"] }],
+      국: [{ pos: "noun", glosses: ["soup"] }],
+    } },
   };
-  assert.deepEqual(buildNativeMatches("물", single), []);
+  assert.deepEqual(buildNativeMatches("물", single), [
+    { kind: "native", word: "물", pos: "noun", glosses: ["water"] },
+  ]);
+  assert.deepEqual(buildNativeMatches("국", single), [], "國 is read 국: the reading list owns it");
 });
 
 test("flagged omnibox: native rows sit between non-rare and rare hanja", () => {
@@ -6215,6 +6223,70 @@ await testAsync("variants: jōyō new forms, kyūjitai forms and 腦 reach their
   assert.equal(head("뇌졸중"), "word:腦卒中");
   assert.equal(head("脳卒中"), "word:腦卒中");
   assert.equal(head("謂"), "char:謂");
+  // Unihan-only characters and school list glyphs ADDENDUM: Korea's 垣 and
+  // 羔 have cards, and 衰 carries its school level.
+  assert.equal(head("垣"), "char:垣");
+  assert.equal(head("羔"), "char:羔");
+  assert.ok(["m", "h"].includes(bundle.hanja.chars["衰"].lvl), bundle.hanja.chars["衰"].lvl);
+});
+
+await testAsync("lone syllables, fused particles and one-syllable hanja nouns (real data)", async () => {
+  let bundle;
+  try {
+    const rd = async (n) => JSON.parse(await readFile(join(dataDir, n), "utf8"));
+    bundle = { hanja: await rd("hanja.json"), words: await rd("words.json"),
+               variants: await rd("variants.json"), native: await rd("native.json") };
+  } catch (err) {
+    console.log(`      (skipped: data unreadable: ${err.code || err.name})`);
+    return;
+  }
+  const say = (t, native = true) => {
+    const r = lookup(t, bundle, { native });
+    return {
+      hanja: (r.matches || []).filter((m) => m.kind === "word").map((m) => m.canonical),
+      readings: (r.matches || []).filter((m) => m.kind === "reading").map((m) => m.eum),
+      native: [...new Set((r.nativeMatches || []).map((m) => m.word))],
+      forms: [...new Set((r.nativeMatches || []).filter((m) => m.form).map((m) => m.form))],
+    };
+  };
+  // SPEC "Lone syllables": a syllable no hanja is read as answers natively.
+  for (const w of ["좀", "밤", "더", "몸", "옷"]) {
+    assert.deepEqual(say(w).native, [w], w);
+    assert.deepEqual(say(w).readings, [], w);
+  }
+  // A pronoun's fused particle first, then the syllable's own headword.
+  assert.deepEqual(say("넌").native, ["너"]);
+  assert.deepEqual(say("널").native, ["너", "널"]);
+  // A verb form only when neither exists, with its note.
+  assert.deepEqual(say("돼").native, ["되다"]);
+  assert.deepEqual(say("돼").forms, ["돼"]);
+  assert.deepEqual(say("될").native, ["되다"], "될 is a verb form, not 되 + 를");
+  assert.deepEqual(say("큰").native, ["크다"]);
+  // A particle alone is no word; a syllable that is a hanja reading keeps
+  // its reading list alone (mockups pending).
+  assert.deepEqual(say("는"), { hanja: [], readings: [], native: [], forms: [] });
+  assert.deepEqual(say("말").readings, ["말"]);
+  assert.deepEqual(say("말").native, []);
+  // SPEC "Contracted particles": a fused 는 or 를 on a longer run.
+  assert.deepEqual(say("자넨").native, ["자네"]);
+  assert.deepEqual(say("소릴").native, ["소리"]);
+  assert.deepEqual(say("그땐").native, ["그때"]);
+  // ...only after the ordinary particle split: 이만 is 이 + 만, not 이마.
+  assert.deepEqual(say("이만").native, ["이"]);
+  assert.ok(!say("박살").hanja.includes("博士"));
+  assert.deepEqual(say("차를").readings, ["차"], "를 is a whole particle, not a fused ㄹ on 차르");
+  // SPEC: a one-syllable hanja noun before a particle answers its reading list.
+  assert.deepEqual(say("전에").readings, ["전"]);
+  assert.deepEqual(say("문을").readings, ["문"]);
+  // ...as the last resort only.
+  assert.deepEqual(say("아들에게").native, ["아들"]);
+  assert.deepEqual(say("아들에게").readings, []);
+  assert.deepEqual(say("아이에요").readings, []);
+  assert.ok(say("주로").native.includes("주로"));
+  assert.deepEqual(say("아나").readings, [], "나 follows verbs as often as nouns");
+  // Unflagged lookups are untouched.
+  assert.deepEqual(say("좀", false).native, []);
+  assert.deepEqual(say("전에", false).readings, []);
 });
 
 await testAsync("word parts: a tie goes to the word plus a suffix, except after a bound prefix (real data)", async () => {

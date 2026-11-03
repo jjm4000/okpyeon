@@ -13,9 +13,19 @@ current review clears.
   (仏 恵 焼 駅 among them) and 125 rarer forms. 腦 had no card of its own
   because its Korean entry is filed as a noun; it is a character again,
   so a selected 腦 no longer shows 匘, 脳 and 脑 reach it, and 뇌졸중 is
-  腦卒中 rather than 匘卒中. 謂 and 圕 came back the same way. Listing
-  counts for the next release: 9,418 characters, 3,917 variant mappings,
-  9,133 decompositions with the sound part marked on 7,153.
+  腦卒中 rather than 匘卒中. 謂 and 圕 came back the same way.
+
+- **Single syllables and fused particles.** Selecting 좀, 밤 or 몸 found
+  nothing: native lookup needed two syllables. A syllable no hanja is
+  read as now opens its native card (돼 opens 되다, 넌 opens 너), 자넨 and
+  소릴 open 자네 and 소리, and 전에 or 문을 lists the hanja read 전 or 문.
+  Measured on the subtitle tokens: nothing found for 4.00% of the token
+  mass, down from 9.64%. Five characters Korea uses that English
+  Wiktionary never gave a Korean section (垣, 羔, 羲 among them) now have
+  cards from Unihan, and 衰 carries its school level.
+- **Listing counts for the next release** (both listings' WHAT IS INSIDE):
+  9,423 characters, 3,917 variant mappings, 9,137 decompositions with the
+  sound part marked on 7,161, Korean definitions for 3,985 characters.
 
 ## 1.5: packaged, submitted to Mozilla
 
@@ -612,6 +622,10 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
   scored against Wiktionary's tags in the same pinned test as recall,
   and the note line already has the slot. A settings toggle was
   considered and rejected: it would not lower the cost of the table.
+- **Native cards beside a reading list.** A selected syllable that is
+  both a hanja reading and a native word (말, 일, 눈) still shows only the
+  reading list. Where the native card goes beside it is a mockup
+  question.
 - **What the second pass leaves.** The particle and contraction pass
   and the bound-noun claim shipped (see Since 1.4). Still unresolved:
   verbs with a helper verb written without a space (살아있는, 들어봐요,
