@@ -1225,7 +1225,15 @@ def handle_hanja_headword_entry(o):
 
 
 def parse_kaikki(path):
-    """Stream the JSONL line by line; the file is never loaded whole."""
+    """Stream the JSONL line by line; the file is never loaded whole.
+
+    Characters filed as words ADDENDUM (2026-11-03): a single-character
+    entry filed under another part of speech but carrying an eumhun form
+    (腦 is a noun, "hanja form of 뇌", eumhun 머릿골 뇌) is held back, and
+    goes to the character handler once the dump is read, when no entry
+    filed as a character exists for it."""
+    held = []
+    filed_as_character = set()
     with open(path, "rb", buffering=1 << 20) as fh:
         for line in fh:
             stats["lines"] += 1
@@ -1243,13 +1251,25 @@ def parse_kaikki(path):
             collect_signals(o)
             pos = o.get("pos")
             if pos == "character":
+                filed_as_character.add((o.get("word") or "").strip())
                 handle_character_entry(o)
             elif pos != "romanization":
                 word = (o.get("word") or "").strip()
                 if len(word) >= 2 and all_han(word):
                     handle_hanja_headword_entry(o)
                 else:
+                    if one_han(word) and any(
+                            "eumhun" in (f.get("tags") or [])
+                            for f in o.get("forms") or []):
+                        held.append(o)
                     handle_word_entry(o)
+    filed = []
+    for o in held:
+        word = (o.get("word") or "").strip()
+        if word not in filed_as_character:
+            handle_character_entry(o)
+            filed.append(word)
+    stats["chars_filed_as_words"] = sorted(set(filed))
 
 
 # ---------------------------------------------------------------- Unihan
@@ -1272,9 +1292,14 @@ PRIO_JA_SIMP = 4         # ja.wiktionary "「X」の略体/略字/新字体/俗�
 PRIO_MUL_REL_TAG = 5     # Translingual related[], tagged shinjitai/Simplified
 PRIO_MUL_REL_LABEL = 6   # Translingual related[], labelled orthodox/kyujitai
 PRIO_JA_VAR = 7          # ja.wiktionary "「X」の異体字" (direction less certain)
-PRIO_UNI_SIMP = 8        # Unihan kSimplifiedVariant, inverted
-PRIO_UNI_Z = 9           # Unihan kZVariant
-PRIO_UNI_SEM = 10        # Unihan kSemanticVariant
+# Jōyō and kyūjitai ADDENDUM (2026-11-03): the official jōyō table's old
+# forms outrank Unihan's weak links (壱 is 壹, not 一; 叙 is 敍, not 敘), and
+# English Wiktionary's Japanese kyūjitai forms only fill gaps (开 stays 開).
+PRIO_JOYO = 8            # jōyō table: new form -> its kyūjitai
+PRIO_UNI_SIMP = 9        # Unihan kSimplifiedVariant, inverted
+PRIO_UNI_Z = 10          # Unihan kZVariant
+PRIO_UNI_SEM = 11        # Unihan kSemanticVariant
+PRIO_JA_KYU = 12         # English Wiktionary Japanese entry, forms tagged kyūjitai
 
 PRIO_NAMES = {
     PRIO_ALIAS: "glyph alias",
@@ -1286,10 +1311,49 @@ PRIO_NAMES = {
     PRIO_MUL_REL_TAG: "translingual related(tag)",
     PRIO_MUL_REL_LABEL: "translingual related(label)",
     PRIO_JA_VAR: "ja-wiktionary itaiji",
+    PRIO_JOYO: "joyo table kyujitai",
     PRIO_UNI_SIMP: "kSimplifiedVariant(inv)",
     PRIO_UNI_Z: "kZVariant",
     PRIO_UNI_SEM: "kSemanticVariant",
+    PRIO_JA_KYU: "wiktionary-ja kyujitai form",
 }
+
+
+def joyo_candidates(joyo_old2new):
+    """Jōyō ADDENDUM: the table's pairs as (new, old, PRIO_JOYO) variant
+    candidates. A new form with two or more old forms is skipped: the table
+    cannot say which one a selection means."""
+    olds = collections.defaultdict(list)
+    for old, new in joyo_old2new.items():
+        olds[new].append(old)
+    return [(new, found[0], PRIO_JOYO) for new, found in sorted(olds.items())
+            if len(found) == 1 and new != found[0]]
+
+
+def parse_japanese_kyujitai(path):
+    """Kyūjitai ADDENDUM: English Wiktionary's Japanese character entries
+    list the old form under forms, tagged kyūjitai (払: 拂). One candidate
+    (new, old, PRIO_JA_KYU) per entry with exactly one such form."""
+    found = collections.defaultdict(set)
+    with io.open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if "ky\u016bjitai" not in line and "kyūjitai" not in line:
+                continue
+            if '"character"' not in line:
+                continue
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            word = o.get("word") or ""
+            if o.get("pos") != "character" or not one_han(word):
+                continue
+            for f in o.get("forms") or []:
+                form = f.get("form") or ""
+                if "kyūjitai" in (f.get("tags") or []) and one_han(form) and form != word:
+                    found[word].add(form)
+    return [(new, next(iter(olds)), PRIO_JA_KYU)
+            for new, olds in sorted(found.items()) if len(olds) == 1]
 
 # related[] tag vocabulary. "the linked character is the SIMPLER one" vs
 # "the linked character is the ORTHODOX one".
@@ -1912,6 +1976,20 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
         else "no leading ^ / - / * in any hun or eum")
 
     add("variants 国 -> 國", vmap.get("国") == "國", repr(vmap.get("国")))
+    # Jōyō and kyūjitai ADDENDUM (2026-11-03).
+    for var, canon in (("払", "拂"), ("仏", "佛"), ("駅", "驛"), ("脳", "腦"), ("脑", "腦")):
+        add("variants %s -> %s" % (var, canon), vmap.get(var) == canon, repr(vmap.get(var)))
+    # Characters filed as words ADDENDUM: 腦 is a character of its own again.
+    brain = chars_out.get("腦") or {}
+    add("腦 has its own entry, eumhun 머릿골 뇌",
+        any(e.get("hun") == "머릿골" and e.get("eum") == "뇌" for e in brain.get("eumhun", [])),
+        repr(brain.get("eumhun")))
+    add("謂 has its own entry, eumhun 이를 위",
+        any(e.get("eum") == "위" for e in (chars_out.get("謂") or {}).get("eumhun", [])),
+        repr((chars_out.get("謂") or {}).get("eumhun")))
+    add("words keyed 腦卒中, not 匘卒中",
+        "腦卒中" in words_out and "匘卒中" not in words_out,
+        "腦卒中 %s, 匘卒中 %s" % ("腦卒中" in words_out, "匘卒中" in words_out))
     add("variants 学 -> 學", vmap.get("学") == "學", repr(vmap.get("学")))
 
     # Japanese shinjitai, only linked in Wiktionary's Translingual section
@@ -3112,6 +3190,17 @@ def main(argv):
         del chars[b]
         char_keys.discard(b)
         cands.append((b, a, PRIO_ALIAS))
+    # Jōyō and kyūjitai ADDENDUM: the table's pairs and the Japanese entries'
+    # kyūjitai forms (払 -> 拂, 駅 -> 驛), ranked as PRIO_JOYO and PRIO_JA_KYU say.
+    joyo_cands = joyo_candidates(joyo_old2new)
+    kyu_cands = parse_japanese_kyujitai(KAIKKI_JA_FILE)
+    cands.extend(joyo_cands)
+    cands.extend(kyu_cands)
+    log("  joyo table: %s new -> old pairs; wiktionary-ja kyujitai forms: %s"
+        % (format(len(joyo_cands), ","), format(len(kyu_cands), ",")))
+    if stats.get("chars_filed_as_words"):
+        log("  characters filed as words, built as characters: %s"
+            % " ".join(stats["chars_filed_as_words"]))
 
     def canon_rank(c):
         """Tie-break within one source: Unihan fields are multi-valued

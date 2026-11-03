@@ -4,7 +4,20 @@ Working list of planned changes. Ordering within a release is not priority
 order. The next store upload ships whatever is merged and verified when the
 current review clears.
 
-## 1.5: packaged, not yet uploaded
+## Since 1.5: merged on main, not yet released
+
+- **Japanese new forms that found nothing, and 腦.** Jesse found that
+  selecting 払 showed nothing: no variant source linked it to 拂. The
+  jōyō table (already cached) and English Wiktionary's Japanese entries
+  (their kyūjitai forms) now feed the variant map: 15 jōyō gaps filled
+  (仏 恵 焼 駅 among them) and 125 rarer forms. 腦 had no card of its own
+  because its Korean entry is filed as a noun; it is a character again,
+  so a selected 腦 no longer shows 匘, 脳 and 脑 reach it, and 뇌졸중 is
+  腦卒中 rather than 匘卒中. 謂 and 圕 came back the same way. Listing
+  counts for the next release: 9,418 characters, 3,917 variant mappings,
+  9,133 decompositions with the sound part marked on 7,153.
+
+## 1.5: packaged, submitted to Mozilla
 
 The manifest reads 1.5.0; the packages are okpyeon-1.5.0.zip (Chrome)
 and okpyeon-firefox-1.5.0.zip (Firefox), with the source archive

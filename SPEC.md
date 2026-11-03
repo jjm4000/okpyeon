@@ -4057,6 +4057,52 @@ covers the same complaint. It is in ROADMAP.md.
   the Sites group last in settings with add and remove, the recent row and
   Clear now, the empty-state list, its click, and its Clear).
 
+## Jōyō and kyūjitai variant links, and characters filed as words (ADDENDUM 2026-11-03, measured)
+
+Reported by Jesse: selecting 払 found nothing. 払 is the Japanese new
+form (shinjitai) of 拂 (떨칠 불), and no variant source linked the two:
+Unihan has no variant field for 払, English Wiktionary's Translingual
+entry has no related form, and Japanese Wiktionary has no entry. The
+"See also: 拂" line at the top of the English Wiktionary page is the
+page-level also note, which links look-alikes too (己 lists 已 and 巳),
+so it is not used. Two sources already in the cache do state the pair.
+
+- JŌYŌ PAIRS: the English Wikipedia jōyō table (cached since sino.json
+  tier 1) gives each jōyō character's kyūjitai. Its pairs become variant
+  links, new form to old, ranked below the Korean, Translingual and
+  ja.wiktionary sources and above Unihan's inverted simplified, Z and
+  semantic links. A new form with two or more old forms is skipped.
+  Measured against the 1.5 data: 15 gaps filled (仏 剰 壌 恵 慎 払 拠 斎
+  桟 渓 焼 舎 鋳 駅 髄), 235 links agree, and 2 disagree, where a source
+  ranked higher keeps its link (壱 stays 一, 叙 stays 敘).
+- JAPANESE KYŪJITAI FORMS: English Wiktionary's Japanese character
+  entries list the old form under forms, tagged kyūjitai (払: 拂). They
+  become the lowest-ranked source, so they only fill gaps: 125 more
+  forms (壷 壺, 篭 籠, 蝋 蠟, 鴎 鷗 and many rare ones). Where they
+  disagree with a link that exists they lose: 开 stays 開 (the entry
+  names 幵).
+- CHARACTERS FILED AS WORDS: 腦 had no hanja.json entry. Its Korean
+  section files it as a noun ("hanja form of 뇌 (brain)", eumhun 머릿골
+  뇌), and only entries filed as characters reached the character
+  handler. Unihan's semantic link then sent 腦 to 匘, an obscure form: a
+  selected 腦 showed a 匘 card, every word was keyed with 匘 (뇌졸중 as
+  匘卒中), and 脳 (Japanese) and 脑 (Simplified) mapped to nothing. A
+  single-character entry that is not filed as a character but carries an
+  eumhun form now goes to the character handler when the dump has no
+  character entry for that character. Three are: 腦 (머릿골 뇌), 謂 (이를
+  위) and 圕 (도서관 서, no longer read as a form of 圖). The 28 others
+  have character entries and are left as they were. 匘 keeps its own
+  entry.
+- Verify anchors: 払 to 拂, 仏 to 佛, 駅 to 驛, 脳 and 脑 to 腦; 腦 has
+  머릿골 뇌; 腦卒中 is a words key and 匘卒中 is not; 謂 has 이를 위.
+- Built 2026-11-03 (192 verify checks): hanja.json gains 圕 腦 謂 (腦 at
+  the high-school level, 匘 now rare); variants.json gains 128 links and
+  drops 圕 to 圖 and 腦 to 匘; 44 word keys move from 匘 to 腦 (匘卒中 is
+  腦卒中 again), their Korean definitions with them; sino.json gains
+  Japanese readings on 鑪 馱 鹼 and on words now reachable through a new
+  form (支拂, 始發驛, 佛殿), and 平壤 reads ピョンヤン. Nothing else
+  changed.
+
 ## Verification expectations
 
 - A: after build, spot-check in the output: 國 has eumhun 나라/국 and compounds;

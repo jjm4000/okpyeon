@@ -6182,6 +6182,41 @@ await testAsync("start word: a native word at the start keeps its syllables from
   assert.ok(say("다음주에", false).hanja.includes("飮酒"));
 });
 
+await testAsync("variants: jōyō new forms, kyūjitai forms and 腦 reach their Korean cards (real data)", async () => {
+  let bundle;
+  try {
+    const rd = async (n) => JSON.parse(await readFile(join(dataDir, n), "utf8"));
+    bundle = { hanja: await rd("hanja.json"), words: await rd("words.json"),
+               variants: await rd("variants.json") };
+  } catch (err) {
+    console.log(`      (skipped: data unreadable: ${err.code || err.name})`);
+    return;
+  }
+  const head = (t) => {
+    const m = (lookup(t, bundle, {}).matches || [])[0];
+    return m ? `${m.kind}:${m.canonical}` : "-";
+  };
+  // SPEC "Jōyō and kyūjitai variant links": 払 found nothing.
+  assert.equal(head("払"), "char:拂");
+  assert.equal(head("仏"), "char:佛");
+  assert.equal(head("駅"), "char:驛");
+  assert.equal(head("恵"), "char:惠");
+  // A kyūjitai form the jōyō table does not list fills a gap too...
+  assert.equal(head("篭"), "char:籠");
+  // ...but never overrides a link that exists: 开 stays 開, not the 幵 the
+  // Japanese entry names.
+  assert.equal(head("开"), "char:開");
+  // 腦 is a character of its own again; 脳 and 脑 reach it, and its words
+  // keep their spelling.
+  assert.equal(head("腦"), "char:腦");
+  assert.equal(head("脳"), "char:腦");
+  assert.equal(head("脑"), "char:腦");
+  assert.equal(head("腦卒中"), "word:腦卒中");
+  assert.equal(head("뇌졸중"), "word:腦卒中");
+  assert.equal(head("脳卒中"), "word:腦卒中");
+  assert.equal(head("謂"), "char:謂");
+});
+
 await testAsync("word parts: a tie goes to the word plus a suffix, except after a bound prefix (real data)", async () => {
   let words;
   try {

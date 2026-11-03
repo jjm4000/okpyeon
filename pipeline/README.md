@@ -202,7 +202,7 @@ The Unihan zip is read in-place; nothing is extracted to disk.
    `synonyms` list (`{word: "국민", alt: "國民"}`), for words with no page of
    their own.
 
-**Variants** — merged from three sources.
+**Variants** — merged from five sources.
 
 *Korean Wiktionary*: "alternative form of" senses, and forms tagged
 `alternative` on the canonical page (inverted).
@@ -235,6 +235,25 @@ etymology contains `（「新」の略字）`, which an unanchored regex would t
 親 → 新. It contributes 95 winning mappings, 64 of which no other source
 provides (亜→亞, 剣→劍, 単→單, 図→圖, 売→賣, 徳→德, 桜→櫻, 薬→藥, 覚→覺 …).
 
+*Jōyō table and Japanese kyūjitai forms* (2026-11-03, SPEC "Jōyō and kyūjitai
+variant links"): 払 → 拂 was stated by none of the above. Unihan has no variant
+field for 払, its Translingual entry has no related form, and ja.wiktionary has
+no entry. (The "See also" line at the top of an English Wiktionary page is a
+page-wide note that also links look-alikes, so it is not read.) Two cached
+files do state it: the English Wikipedia jōyō table (`sino.parse_joyo`, new
+form → its kyūjitai, skipped when a new form has two old forms) and English
+Wiktionary's Japanese character entries, whose forms carry the old form
+tagged `kyūjitai` (`parse_japanese_kyujitai`, from `kaikki-Japanese.jsonl`).
+The jōyō table filled 15 gaps (仏 恵 焼 駅 …); the kyūjitai forms, ranked last,
+filled 125 more (壷 篭 蝋 鴎 …) and lose every conflict (开 stays 開).
+
+**Characters filed as words.** A Korean section can file a character under
+another part of speech: 腦 is a noun ("hanja form of 뇌", eumhun 머릿골 뇌).
+Such an entry, when it carries an eumhun form and the dump has no entry filed
+as a character for it, goes to the character handler after the dump is read.
+Three do: 腦, 謂, 圕. Before 2026-11-03 腦 had no entry, Unihan's semantic link
+sent it to 匘, and every brain word was keyed with 匘.
+
 **Invariants** (all asserted every run). A mapping is kept only when the
 canonical exists in `hanja.json`, the variant does **not** have its own
 `hanja.json` entry, and the two differ. The never-shadow rule is deliberate and
@@ -260,8 +279,8 @@ caught rather than shipped.
 
 **Conflict resolution.** Sources are ranked (see `PRIO_*` in `build.py`):
 Korean Wiktionary → Translingual `Han simp` → Unihan `kTraditionalVariant` →
-ja `略体` → Translingual `related[]` → ja `異体字` → the remaining Unihan
-fields. This order was tuned against the characters where two sources both name
+ja `略体` → Translingual `related[]` → ja `異体字` → the jōyō table → the
+remaining Unihan fields → the Japanese kyūjitai forms. This order was tuned against the characters where two sources both name
 a viable canonical. Within one source, ties are broken by how many sino-Korean
 words in `words.json` actually contain the candidate — Unihan fields are
 multi-valued (药 `kTraditionalVariant` = 葯 藥) and the first token is often not

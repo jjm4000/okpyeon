@@ -13,7 +13,8 @@ compiled from the following sources by `pipeline/build.py`:
   Chinese entries (also via kaikki.org) decide the order and pairing of the
   Mandarin readings in `sino.json` and supply its word-level Mandarin
   readings; its Japanese entries supply word-level Japanese readings JMdict
-  lacks. The Japanese extract
+  lacks, and their kyūjitai forms supply variant links in `variants.json`
+  (払 to 拂). The Japanese extract
   supplies variant links plus the word-reading evidence that attests and
   aligns the Japanese readings in `sino.json`.
 - **JMdict** (https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project),
@@ -40,7 +41,8 @@ compiled from the following sources by `pipeline/build.py`:
 - **English Wikipedia**, article "List of jōyō kanji"
   (https://en.wikipedia.org/wiki/List_of_jōyō_kanji), used under
   the **Creative Commons Attribution-ShareAlike 4.0 International License**
-  for the jōyō on'yomi sets and kyūjitai links in `sino.json`. (The
+  for the jōyō on'yomi sets and kyūjitai links in `sino.json`, and the
+  new-form to old-form links in `variants.json` (仏 to 佛, 駅 to 驛). (The
   underlying 常用漢字表 is a Japanese government notice, itself outside
   copyright.)
 - **hermitdave/FrequencyWords** (MIT License, © 2016 Hermit Dave), derived from
