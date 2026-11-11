@@ -5580,6 +5580,10 @@
       siteBar.querySelector(".sitebar-off").textContent === "Turn off on " + pageHostName &&
       siteBar.querySelector(".sitebar-off b").textContent === pageHostName,
       siteBar ? siteBar.textContent : "no footer");
+    check("site: the footer follows the cards and scrolls with them, pinned to nothing",
+      !!siteBar && getComputedStyle(siteBar).position === "static" &&
+      siteBar.previousElementSibling === api.query(".view") && siteBar.nextElementSibling === null,
+      siteBar ? getComputedStyle(siteBar).position : "no footer");
     check("site: the card text leaves the footer line out",
       api.panelText().indexOf("Turn off on") < 0 && api.panelText().indexOf("國民") >= 0,
       api.panelText());

@@ -296,20 +296,17 @@
     ".view { animation: hh-view-in 120ms ease-out; }",
     "@media (prefers-reduced-motion: reduce) { .view { animation: none; } }",
     /* ---- Popup off per site ADDENDUM: the footer line and its notice ----
-     * Chrome outside the view, sticky at the panel's bottom edge, so it
-     * stays put while the cards scroll and survives navigation. The right
-     * inset clears the resize grip in the corner. */
+     * Chrome outside the view, so it survives navigation. Footer scroll
+     * ADDENDUM (2026-11-11): it sits after the cards and scrolls with them,
+     * no longer pinned to the panel's bottom edge, where it took a line from
+     * every view. The right inset clears the resize grip in the corner. */
     ".sitebar {",
-    "  position: sticky;",
-    "  bottom: 0;",
-    "  z-index: 1;",
     "  display: flex;",
     "  align-items: center;",
     "  justify-content: space-between;",
     "  gap: 8px;",
     "  padding: 6px 30px 7px 12px;",
     "  border-top: 1px solid var(--rule);",
-    "  background: var(--bg);",
     "  font-size: 12px;",
     "  line-height: 1.3;",
     "  color: var(--faint);",

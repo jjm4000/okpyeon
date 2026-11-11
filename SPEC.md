@@ -3977,7 +3977,9 @@ covers the same complaint. It is in ROADMAP.md.
   IPv4, bracketed IPv6.
 - THE POPUP FOOTER (page popup only, never the sidebar, never on a page
   without a host name such as a local file): one line at the bottom of
-  every popup view, sticky at the panel's bottom edge, the wordmark 玉篇
+  every popup view, sticky at the panel's bottom edge (revised 2026-11-11:
+  it scrolls with the cards, see "The popup footer scrolls with the
+  cards"), the wordmark 玉篇
   on the left and a button on the right, "Turn off on <host>"
   (`<host>에서 끄기`), the host in bold. It is chrome, outside the view, so
   it survives navigation inside the popup.
@@ -4303,6 +4305,17 @@ What the helper-verb round left. Jesse: fix those.
   해보다 as particles, 도와드릴까요; infinitiveLemmas never reads 하 as
   하다's); build verify (드리다 present with its giving sense, 내게 and 제게
   absent, the stub scan exempting a defined honorific form).
+
+## The popup footer scrolls with the cards (ADDENDUM 2026-11-11, user-directed)
+
+Jesse: the "Turn off on <host>" line should not stay pinned at the bottom
+however the popup scrolls; it takes up too much room.
+
+- The footer line (Popup off per site ADDENDUM) is no longer sticky. It
+  stays chrome outside the view, the panel's last child after the cards,
+  and scrolls with them: a short popup ends in it, a long one shows it
+  once scrolled to the end. Everything else about it is unchanged.
+- Test: harness (the footer's position is static, right after the view).
 
 ## Verification expectations
 

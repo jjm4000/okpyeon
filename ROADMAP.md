@@ -34,6 +34,9 @@ current review clears.
   subtitle tokens: nothing found for 3.69% of the token mass, down from
   4.00%. Six native entries that held hanja senses ("亂: revolt" under
   난) lost them.
+- **The popup's "Turn off on <site>" line scrolls with the cards.** It
+  was pinned to the popup's bottom edge and took a line from every view;
+  now it sits after the cards.
 - **Listing counts for the next release** (both listings' WHAT IS INSIDE):
   9,423 characters, 3,917 variant mappings, 9,137 decompositions with the
   sound part marked on 7,161, Korean definitions for 3,985 characters.
