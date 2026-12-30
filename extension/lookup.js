@@ -1005,7 +1005,7 @@ function conjugatingEntries(nativeWords, lemma) {
  *
  * The answer: `words` are native headwords to show ({word, pos}, pos a Set or
  * null for every POS); `form` is a conjugated reading ({surface, lemmas,
- * helper}) or null; `wordsFirst` true when both answer and the words lead
+ * helper}) or null, on a claim or beside a hanja word (formBesideWord); `wordsFirst` true when both answer and the words lead
  * (물을: 물, then 묻다); `reading` a syllable whose hanja list answers, or "";
  * `rest` the syllables left to rule 3b and the native pass; `claimed` how
  * many syllables from the first the claim itself explains; `blank` true when
@@ -1069,7 +1069,24 @@ function decideRun(chars, bundle) {
     read.rest = read.rest.slice(start.length);
     if (read.claimed === 0) read.claimed = start.length;
   }
+  if (second === null && start === null) read.form = formBesideWord(chars, bundle);
   return read;
+}
+
+/**
+ * Verb beside a hanja word ADDENDUM (2026-12-29): a run that is a hanja word
+ * and also a form of one of the commonest verbs (가면: 假面, a mask, and "if
+ * you go"). The hanja word keeps the run, and the verb is shown with it. The
+ * same fifteen verbs join a lone syllable's other answers (COMMON_LEMMA_F).
+ */
+function formBesideWord(chars, bundle) {
+  const run = chars.join("");
+  const byHangul = (bundle.words && bundle.words.byHangul) || {};
+  if (!hasOwn(byHangul, run)) return null;
+  const nativeWords = (bundle.native && bundle.native.words) || {};
+  const lemmas = dictionaryLemmas(deconjugate(run), nativeWords)
+    .filter((lemma) => lemma !== run + "다" && lemmaFrequency(nativeWords, lemma) <= COMMON_LEMMA_F);
+  return lemmas.length > 0 ? { surface: run, lemmas, helper: undefined } : null;
 }
 
 /**

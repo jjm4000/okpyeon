@@ -1593,6 +1593,11 @@
     if (list.length) {
       var m = list[0];
       var key = nonEmptyString(m.canonical);
+      // The verb card that leads above a hanja word (가면) is what was looked up.
+      var leading = nativeRenderOn() ? asArray(view.native).filter(function (entry) {
+        return m.kind === "word" && nonEmptyString(entry.form) === nonEmptyString(m.surface);
+      })[0] : null;
+      if (leading) return nativeRecentEntry(leading);
       if (m.kind === "word" && key) {
         return {
           kind: "word", q: key, head: key, sub: nonEmptyString(m.hangul),
@@ -2106,20 +2111,25 @@
   var STAR_ON = "★";
 
   // The saved identity of a match: the canonical glyph for a char, the
-  // canonical spelling for a word. Anything else is not a saveable thing.
+  // canonical spelling for a word, the hangul for a native word (native star
+  // ADDENDUM). Anything else is not a saveable thing.
   function savedIdentity(m) {
     if (!m || typeof m !== "object") return null;
+    if (m.kind === "native") {
+      var hangul = nonEmptyString(m.word);
+      return hangul ? { kind: "native", key: hangul } : null;
+    }
     if (m.kind !== "char" && m.kind !== "word") return null;
     var key = nonEmptyString(m.canonical) || nonEmptyString(m.surface);
     return key ? { kind: m.kind, key: key } : null;
   }
 
-  // The savedCheck map key, "c:<glyph>" / "w:<spelling>". saved.js exports the
+  // The savedCheck map key, "c:<glyph>", "w:<spelling>", "n:<hangul>". saved.js exports the
   // same function, but this file is a classic-script IIFE and cannot import it,
   // so the convention is pinned here too (it is SPEC, not an implementation
   // detail either side is free to change alone).
   function savedMapKey(kind, key) {
-    return (kind === "char" ? "c" : "w") + ":" + key;
+    return (kind === "char" ? "c" : kind === "native" ? "n" : "w") + ":" + key;
   }
 
   var CARD_ACTIONS = [
@@ -3087,6 +3097,7 @@
     // several POS entries, the first one carrying a Korean entry names the
     // Urimalsaem sense.
     var linkEntry = entries.filter(koEntryOf)[0] || entries[0];
+    appendCardActions(head, { kind: "native", word: word });
     appendSourceLinkFor(head, linkEntry, word, word);
     card.appendChild(head);
 
@@ -4425,6 +4436,19 @@
     return count;
   }
 
+  // Verb beside a hanja word ADDENDUM: the native cards reached through
+  // `surface` as a verb form (가다 for 가면), above the hanja word it also is.
+  function appendFormsOf(surface) {
+    var count = 0;
+    viewNativeGroups.forEach(function (group) {
+      if (group.claimed || !surface || nativeFormOf(group.entries) !== surface) return;
+      group.claimed = true;
+      viewRoot.appendChild(buildNativeCard(group.word, group.entries, []));
+      count++;
+    });
+    return count;
+  }
+
   // Order WITHIN one interpretation group: reading list, then word cards
   // (same-surface homographs collapsed), then the independent chars. Returns
   // the number of cards rendered.
@@ -4492,6 +4516,7 @@
     }
 
     groups.forEach(function (group) {
+      count += appendFormsOf(nonEmptyString(group[0].surface));
       // LEAD RULE per word group: the best unflagged hanja spelling leads
       // exactly as today; a hedge-worthy group (every spelling rare or
       // lessCommon, hangul surface) with a native entry hands the lead to

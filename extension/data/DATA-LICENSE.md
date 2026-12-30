@@ -23,7 +23,8 @@ compiled from the following sources by `pipeline/build.py`:
   (https://www.edrdg.org/edrdg/licence.html), Creative Commons
   Attribution-ShareAlike 4.0. It decides which Japanese reading of a word
   `sino.json` shows as the everyday one (明日: あした, with みょうにち as the
-  Sino reading).
+  Sino reading), and its frequency marks decide which of several hanja words
+  leads for a hangul in `words.json`.
 - **The Unicode Unihan Database** (https://www.unicode.org/charts/unihan.html),
   used under the Unicode License (https://www.unicode.org/license.txt) for
   variant mappings, supplementary definitions, and readings (including the

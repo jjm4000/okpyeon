@@ -176,6 +176,17 @@ JMDICT_PRI = {"ichi1": 3, "news1": 3, "spec1": 2, "gai1": 2,
               "ichi2": 1, "news2": 1, "spec2": 1, "gai2": 1}
 
 
+# The same marks as one rank, lower for commoner: nfNN puts a word in the NNth
+# five hundred of a newspaper corpus; the other lists have two or three grades.
+JMDICT_GRADES = {"ichi1": 20, "news1": 24, "spec1": 24}
+JMDICT_UNRANKED = 99
+
+
+def jmdict_rank(pris):
+    return min((int(p[2:]) if p.startswith("nf") else JMDICT_GRADES.get(p, 40)
+                for p in pris if p), default=JMDICT_UNRANKED)
+
+
 def jmdict_score(pris):
     """0 for an unmarked reading; otherwise the best list marker plus a
     small bonus for a high nf band (nf01 is the commonest 500 words)."""
@@ -187,8 +198,8 @@ def jmdict_score(pris):
 
 
 def parse_jmdict(path):
-    """[{"kebs": [...], "reads": [(reb, score, restr or None)]}] in file
-    order, from JMdict_e.gz. Readings flagged re_nokanji never attach to a
+    """[{"kebs": [...], "ranks": [...], "reads": [(reb, score, restr or None)]}]
+    in file order, from JMdict_e.gz; ranks run beside kebs (jmdict_rank). Readings flagged re_nokanji never attach to a
     kanji spelling and are dropped."""
     import gzip
     import xml.etree.ElementTree as ET
@@ -196,7 +207,9 @@ def parse_jmdict(path):
         root = ET.fromstring(fh.read())
     out = []
     for ent in root.iter("entry"):
-        kebs = [k.findtext("keb") for k in ent.findall("k_ele") if k.findtext("keb")]
+        kanji = [k for k in ent.findall("k_ele") if k.findtext("keb")]
+        kebs = [k.findtext("keb") for k in kanji]
+        ranks = [jmdict_rank([x.text for x in k.findall("ke_pri")]) for k in kanji]
         if not kebs:
             continue
         reads = []
@@ -207,7 +220,7 @@ def parse_jmdict(path):
             restr = {x.text for x in r.findall("re_restr")} or None
             reads.append((reb, jmdict_score([x.text for x in r.findall("re_pri")]), restr))
         if reads:
-            out.append({"kebs": kebs, "reads": reads})
+            out.append({"kebs": kebs, "ranks": ranks, "reads": reads})
     return out
 
 

@@ -97,9 +97,21 @@ const hasOwn = (obj, key) =>
   obj !== null && typeof obj === "object" &&
   Object.prototype.hasOwnProperty.call(obj, key);
 
-/** The `savedCheck` map key for an identity: "c:<glyph>" / "w:<spelling>". */
+/**
+ * What can be saved: a hanja word by its spelling, a character by its glyph,
+ * and (native star ADDENDUM, 2026-12-29) a native word by its hangul.
+ */
+const SAVED_KINDS = ["word", "char", "native"];
+const KIND_PREFIX = { word: "w", char: "c", native: "n" };
+
+/** The kind when it is one of the three, else null. */
+function savedKind(kind) {
+  return SAVED_KINDS.includes(kind) ? kind : null;
+}
+
+/** The `savedCheck` map key: "c:<glyph>", "w:<spelling>", "n:<hangul>". */
 export function savedMapKey(kind, key) {
-  return `${kind === "char" ? "c" : "w"}:${key}`;
+  return `${KIND_PREFIX[kind] ?? "w"}:${key}`;
 }
 
 /** Numeric tail of an "f12" / "i7" style id, or null when the id is not one. */
@@ -153,7 +165,7 @@ export function normalizeSavedState(raw) {
   const identities = new Set();
   for (const item of Array.isArray(src.items) ? src.items : []) {
     if (item === null || typeof item !== "object") continue;
-    const kind = item.kind === "char" ? "char" : item.kind === "word" ? "word" : null;
+    const kind = savedKind(item.kind);
     const key = typeof item.key === "string" ? item.key.normalize("NFC") : "";
     if (kind === null || key === "") continue;
     const identity = savedMapKey(kind, key);
@@ -214,8 +226,9 @@ export function repairSavedKeys(state, data) {
   const seen = new Set();
   const items = [];
   for (const item of state.items) {
-    const table = item.kind === "char" ? chars : words;
     let key = item.key;
+    // A native word is its own hangul, which no rebuild re-spells.
+    const table = item.kind === "char" ? chars : item.kind === "word" ? words : { [key]: true };
     // 匘 has a card of its own, but only 腦 could have been meant.
     if (!hasOwn(table, key) || hasOwn(RESPELLED, key)) {
       const next = respell(key);
@@ -439,7 +452,7 @@ export function addRecent(state, entry, now) {
  */
 export function toggleItem(state, kind, key, defaultFolderId, now) {
   const next = normalizeSavedState(state);
-  const validKind = kind === "char" ? "char" : kind === "word" ? "word" : null;
+  const validKind = savedKind(kind);
   const cleanKey = typeof key === "string" ? key.normalize("NFC") : "";
   if (validKind === null || cleanKey === "") return { state: next, saved: false };
 
@@ -474,7 +487,7 @@ export function toggleItem(state, kind, key, defaultFolderId, now) {
  *
  * @param {object} state saved state
  * @param {Array<{kind:string, key:string}>} keys
- * @returns {Record<string, boolean>} keyed "c:<key>" / "w:<key>"
+ * @returns {Record<string, boolean>} keyed "c:<key>" / "w:<key>" / "n:<key>"
  */
 export function checkKeys(state, keys) {
   const next = normalizeSavedState(state);
@@ -482,7 +495,7 @@ export function checkKeys(state, keys) {
   const out = {};
   for (const entry of Array.isArray(keys) ? keys : []) {
     if (entry === null || typeof entry !== "object") continue;
-    const kind = entry.kind === "char" ? "char" : entry.kind === "word" ? "word" : null;
+    const kind = savedKind(entry.kind);
     const key = typeof entry.key === "string" ? entry.key.normalize("NFC") : "";
     if (kind === null || key === "") continue;
     const mapKey = savedMapKey(kind, key);
@@ -686,6 +699,29 @@ function joinChar(item, charTable, variantMap, sinoTable, koChars) {
 }
 
 /**
+ * native.json entries -> display row, or null when the headword is unknown.
+ * The row's hangul is the word itself; a hybrid also carries its mixed
+ * spelling (`mixed`: 願하다 for 원하다).
+ */
+function joinNative(item, nativeTable, koNatives) {
+  const raw = hasOwn(nativeTable, item.key) ? nativeTable[item.key] : null;
+  const entries = (Array.isArray(raw) ? raw : []).filter(
+    (entry) => entry !== null && typeof entry === "object"
+  );
+  if (entries.length === 0) return null;
+  const row = { ...item, hangul: item.key, glosses: mergeGlosses(entries) };
+  const parts = entries.map((entry) => entry.parts).find((p) => Array.isArray(p) && p.length > 0);
+  if (parts !== undefined && parts.some((part) => part && typeof part.hanja === "string")) {
+    row.mixed = parts.map((part) => part?.hanja ?? part?.hangul ?? "").join("");
+  }
+  // One Korean entry per part of speech; the row shows them in card order.
+  const kos = entries.map((entry) => koEntryFor(koNatives ?? {}, `${item.key}|${entry.pos}`))
+    .filter((ko) => ko !== null && Array.isArray(ko.d));
+  if (kos.length > 0) row.ko = { ...kos[0], d: kos.flatMap((ko) => ko.d) };
+  return row;
+}
+
+/**
  * Join identity-only saved items against live data (the worker's cache), the
  * same shape background.js's getData() returns. An item whose entry is gone
  * from the dictionary becomes a `{missing:true}` row rather than vanishing —
@@ -701,7 +737,10 @@ function joinChar(item, charTable, variantMap, sinoTable, koChars) {
  * emits the English definitions.
  *
  * @param {object[]} items saved items
- * @param {{hanja:object, words:object, variants:object, sino?:object, ko?:object}} data
+ * `data.native` is optional the same way: the caller loads native.json only
+ * when a native word is saved.
+ *
+ * @param {{hanja:object, words:object, variants:object, native?:object, sino?:object, ko?:object}} data
  * @returns {object[]} display rows, one per item, in the given order
  */
 export function joinItems(items, data) {
@@ -711,13 +750,17 @@ export function joinItems(items, data) {
   const sinoTable = data?.sino?.chars ?? {};
   const koWords = data?.ko?.words ?? {};
   const koChars = data?.ko?.chars ?? {};
+  const nativeTable = data?.native?.words ?? {};
+  const koNatives = data?.ko?.natives ?? {};
   const out = [];
   for (const item of Array.isArray(items) ? items : []) {
     if (item === null || typeof item !== "object") continue;
     const row =
       item.kind === "char"
         ? joinChar(item, charTable, variantMap, sinoTable, koChars)
-        : joinWord(item, wordTable, koWords);
+        : item.kind === "native"
+          ? joinNative(item, nativeTable, koNatives)
+          : joinWord(item, wordTable, koWords);
     out.push(row === null ? { ...item, missing: true } : row);
   }
   return out;
@@ -768,8 +811,11 @@ function definitionsText(row) {
 function fieldValue(row, token) {
   switch (token) {
     // "key" is not an Anki token: it is how the CSV asks for the same value
-    // under a kind-neutral name.
+    // under a kind-neutral name. A native word stands in the hanja field as
+    // itself, a hybrid in its mixed spelling (願하다).
     case "hanja":
+      if (typeof row.mixed === "string") return row.mixed;
+      return typeof row.key === "string" ? row.key : "";
     case "char":
     case "key":
       return typeof row.key === "string" ? row.key : "";
@@ -847,7 +893,9 @@ export function buildAnkiTsv(joinedRows, settings, folders) {
     const front = fieldValue(row, isChar ? anki.charFront : anki.wordFront);
     const back = (isChar ? anki.charBack : anki.wordBack)
       .map((token) => fieldValue(row, token))
-      .filter((value) => value !== "")
+      // A native word's hanja and hangul fields are the same text; the back
+      // does not repeat the front.
+      .filter((value) => value !== "" && !(row.kind === "native" && value === front))
       .join(FIELD_SEPARATOR);
     const tag = ankiTag(folderName(row.folderId, folders));
     lines.push(`${tsvField(front)}\t${tsvField(back)}\t${tsvField(tag)}`);
@@ -893,7 +941,7 @@ export function buildCsv(joinedRows, folders) {
   for (const row of Array.isArray(joinedRows) ? joinedRows : []) {
     if (row === null || typeof row !== "object" || row.missing === true) continue;
     const cells = [
-      row.kind === "char" ? "char" : "word",
+      savedKind(row.kind) ?? "word",
       fieldValue(row, "key"),
       fieldValue(row, "hangul"),
       fieldValue(row, "eumhun"),

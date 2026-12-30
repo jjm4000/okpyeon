@@ -655,7 +655,7 @@
       embNative.querySelector(".pos-chip").textContent === "Verb" &&
       embNative.querySelector(".native-tag").textContent === "native" &&
       embNative.querySelector(".gloss-text").textContent === "To become" &&
-      !embNative.querySelector(".save") && !embNative.querySelector(".hybrid-parts") &&
+      !!embNative.querySelector(".save") && !embNative.querySelector(".hybrid-parts") &&
       api.cardCount() === 5,
       api.query(".hybrid-parts").outerHTML);
     check("the nested cards fit the side panel: the deepest card ends inside the hybrid card's box",
@@ -2419,6 +2419,16 @@
       moveSel.value === "" && moveSel.options[0].textContent === "Move to…" &&
       savedView.selection().length === 1,
       JSON.stringify(store.state().items));
+    // Native star ADDENDUM: a saved native word is a row like any other.
+    await fake.sendMessage({ type: "savedToggle", kind: "native", key: "하늘" });
+    await savedView.refresh();
+    var skyRow = rowFor("하늘");
+    check("a saved native word lists with its meaning and no doubled hangul",
+      !!skyRow && skyRow.getAttribute("data-kind") === "native" &&
+      skyRow.querySelector(".saved-gloss").textContent === "sky" &&
+      !skyRow.querySelector(".saved-secondary"), skyRow ? skyRow.textContent : "no row");
+    await fake.sendMessage({ type: "savedToggle", kind: "native", key: "하늘" });
+    await savedView.refresh();
     setFilter("f0");
     check("an item checked under another folder is out of reach while it is out of sight",
       savedView.selection().length === 0, JSON.stringify(savedView.selection()));

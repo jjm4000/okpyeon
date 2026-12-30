@@ -1087,6 +1087,16 @@ export function exportFilename(format, date = new Date()) {
 }
 
 /**
+ * The tables a saved list joins against: the main four, plus native.json when
+ * the list holds a native word (native star ADDENDUM).
+ */
+async function savedJoinData(items) {
+  const data = await getData();
+  if (!items.some((item) => item.kind === "native")) return data;
+  return { ...data, native: await getNative().catch(() => guardNative(null)) };
+}
+
+/**
  * {type:"savedGet"} → the folder list plus every saved item PRE-JOINED against
  * the live data cache (identity-only storage, joined at read time).
  * @returns {Promise<{ok:true, folders:object[], items:object[]}|{ok:false, error:string}>}
@@ -1094,7 +1104,7 @@ export function exportFilename(format, date = new Date()) {
 export async function handleSavedGet(ko) {
   return withStorage(async (area) => {
     const state = await readSaved(area);
-    const data = await getData();
+    const data = await savedJoinData(state.items);
     // Korean language mode ADDENDUM: the same client-set flag as lookups.
     // A flagged request's rows carry their Korean entry, so the saved view
     // can show the first sense; unflagged rows are unchanged.
@@ -1459,7 +1469,7 @@ export async function handleSavedExport(selection, format) {
     // Both formats read the settings now: the Anki file is shaped by them,
     // and the sino fetch gate below lives in them.
     const settings = await readSettings(area, state);
-    const data = await getData();
+    const data = await savedJoinData(state.items);
     // Sino fetch gate: sino.json rides into the join only when a charBack
     // field asks for a reading language. An export with neither checked never
     // fetches it, whatever the format; a missing or malformed file degrades

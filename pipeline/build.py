@@ -1857,6 +1857,73 @@ def parse_unihan_variants(text):
 
 # ---------------------------------------------------------------- emit
 
+# Which hanja word leads for a hangul (SPEC "Which hanja word leads"). Pairs
+# (spelling, hangul) the rule below would put first and should not: the word
+# Koreans mean is the one Japanese uses less, or two spellings of one word.
+NOT_LEADING = {
+    ("赤軍", "적군"), ("亂理", "난리"), ("駐日", "주일"), ("商社", "상사"),
+    ("謝過", "사과"), ("有利", "유리"), ("傾斜", "경사"), ("校庭", "교정"),
+    ("傷害", "상해"), ("檢視", "검시"), ("砂漠", "사막"), ("欲望", "욕망"),
+    ("聲明", "성명"), ("同社", "동사"), ("四時", "사시"), ("病氣", "병기"),
+    ("山積", "산적"), ("大水", "대수"), ("徒死", "도사"), ("調敎", "조교"),
+    ("悲號", "비호"), ("不敬", "불경"), ("身柄", "신병"), ("査察", "사찰"),
+    ("斷片", "단편"),
+}
+# A rank this good may take the lead, from a word at least this much rarer.
+LEAD_RANK = 24
+LEAD_MARGIN = 12
+# The hanja an everyday 하다 verb is written with counts as this common
+# (취소하다 is 取消하다, so 취소 is 取消 before 臭素).
+VERB_RANK = 8
+
+
+def order_by_use(by_hangul, words_out, native_words, jmdict, canon_ja):
+    """Move the commonest hanja word of a hangul to the front, where the
+    evidence is clear. Homophones share every hangul-keyed count, so the order
+    came from entry richness, and 결정 led with 結晶 (crystal) before 決定
+    (decision). JMdict's frequency marks tell them apart: most of these words
+    are shared with Japanese. A leading word JMdict lacks is a Korean word
+    (代身, 美國) and keeps its place, unless it has no gloss or the everyday
+    verb names another. -> [(hangul, old lead, new lead)]"""
+    rank = {}
+    for ent in jmdict:
+        for keb, r in zip(ent["kebs"], ent["ranks"]):
+            key = canon_ja(keb)
+            rank[key] = min(r, rank.get(key, r))
+
+    def verb_hanja(hangul):
+        for suffix in ("하다", "되다"):
+            for row in native_words.get(hangul + suffix, ()):
+                for part in row.get("parts", ()):
+                    if part.get("hanja") and part["hangul"] == hangul:
+                        return part["hanja"]
+        return None
+
+    moved = []
+    for hangul, spellings in by_hangul.items():
+        def senses(sp):
+            return [s for s in words_out[sp] if s["hangul"] == hangul]
+        plain = [sp for sp in spellings
+                 if not all(s.get("rare") or s.get("lessCommon") for s in senses(sp))]
+        if len(plain) < 2:
+            continue
+        verb = verb_hanja(hangul)
+
+        def use(sp):
+            r = rank.get(sp, sino.JMDICT_UNRANKED)
+            return min(r, VERB_RANK) if sp == verb else r
+        lead, best = plain[0], min(plain, key=use)     # min keeps ties in order
+        glossed = [any(s["glosses"] for s in senses(sp)) for sp in (lead, best)]
+        if (best == lead or (best, hangul) in NOT_LEADING or not glossed[1]
+                or use(best) > LEAD_RANK or use(lead) - use(best) < LEAD_MARGIN
+                or not (lead in rank or best == verb or not glossed[0])):
+            continue
+        spellings.remove(best)
+        spellings.insert(spellings.index(lead), best)
+        moved.append((hangul, lead, best))
+    return moved
+
+
 def write_json(name, obj):
     path = os.path.join(OUT, name)
     # sort_keys makes the build byte-deterministic: every object here is a
@@ -2464,6 +2531,14 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
         and f_igwol is None and f_sigan < f_guk and f_sigan <= 3,
         "時間=%s 學校=%s 國民=%s 翌月=%s (unranked)"
         % (f_sigan, f_hakgyo, f_guk, f_igwol))
+
+    # Which hanja word leads (SPEC "Which hanja word leads").
+    leads = {h: (by_hangul.get(h) or [None])[0] for h in (
+        "결정", "보고", "취소", "소식", "중심", "지지", "대신", "미국", "적군")}
+    add("byHangul: the commonest hanja word leads",
+        leads == {"결정": "決定", "보고": "報告", "취소": "取消", "소식": "消息",
+                  "중심": "中心", "지지": "支持", "대신": "代身", "미국": "美國",
+                  "적군": "敵軍"}, json.dumps(leads, ensure_ascii=False))
 
     # --- native.json (SPEC "Native Korean words" addendum) -------------
     if native_obj is not None:
@@ -4331,6 +4406,18 @@ def main(argv):
            format(kr["no_text"], ","), format(kr["no_hun_no_ko"], ","),
            format(kr["english_only_no_ko"], ",")))
 
+    old_forms = {new: old for old, new in joyo_old2new.items()}
+
+    def canon_ja(sp):
+        # A Japanese spelling in words.json's characters: 医師 is 醫師 even
+        # though 医 has a card of its own.
+        return "".join(variant_map.get(old_forms.get(c, c), old_forms.get(c, c))
+                       for c in unicodedata.normalize("NFC", sp))
+
+    moved = order_by_use(by_hangul, words_out, native_words, jmdict, canon_ja)
+    moved.sort(key=lambda m: (-ext_freq.get(m[0], 0), m[0]))
+    log("  leading word: %d hangul lead with their commonest hanja word now: %s"
+        % (len(moved), " ".join("%s %s>%s" % m for m in moved)))
     s_h = write_json("hanja.json", hanja_obj)
     s_w = write_json("words.json", words_obj)
     s_v = write_json("variants.json", variants_obj)

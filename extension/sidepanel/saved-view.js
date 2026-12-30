@@ -277,6 +277,9 @@
                 (entry && entry.eum ? entry.eum : "")).trim();
       }).filter(Boolean).join(", ");
     }
+    // A native word's hangul is already the row's first text; a hybrid adds
+    // its mixed spelling (願하다).
+    if (item.kind === "native") return item.mixed ? String(item.mixed) : "";
     return item.hangul ? String(item.hangul) : "";
   }
 
@@ -572,7 +575,7 @@
       var gloss = firstGloss(item);
       if (gloss) text.appendChild(el("span", "saved-gloss", gloss));
     }
-    onKeyActivate(text, "link", function () { openInSearch(item.key); });
+    onKeyActivate(text, "link", function () { openInSearch(item.key, item.kind); });
     row.appendChild(text);
 
     // The row is a link to the card: anywhere but the checkbox opens it in the
@@ -581,7 +584,7 @@
       if (ev.target === check || (ev.target.closest && ev.target.closest(".saved-hit"))) {
         return;
       }
-      openInSearch(item.key);
+      openInSearch(item.key, item.kind);
     });
     return row;
   }
@@ -1012,7 +1015,7 @@
    * Opening a row in the search view
    * ------------------------------------------------------------------ */
 
-  function openInSearch(key) {
+  function openInSearch(key, kind) {
     var input = document.getElementById("okp-input");
     if (input) input.value = key;
     var shellModule = (ctx && ctx.shell) || globalThis.__okpyeonSearchShell;
@@ -1023,6 +1026,8 @@
     // query in the box is still the right place to be if the shell is missing.
     if (typeof sidebar.showView === "function") sidebar.showView("search");
     if (controller) {
+      // A native word has a card only among all words.
+      if (kind === "native" && typeof controller.syncScope === "function") controller.syncScope("all");
       try { controller.search(key); } catch (e) { /* the shell reports its own errors */ }
     }
   }

@@ -271,6 +271,9 @@
     "假葬": [{ hangul: "가장", glosses: ["a temporary burial"], rare: true }],
     "假裝": [{ hangul: "가장", glosses: ["disguise; pretense"], lessCommon: true }],
     "家長": [{ hangul: "가장", glosses: ["the head of a family"] }],
+    // Verb beside a hanja word (SPEC ADDENDUM 2026-12-29): 가면 is a mask and
+    // also 가다's "if you go".
+    "假面": [{ hangul: "가면", glosses: ["mask"] }],
     // 간장 usually means soy sauce (native); 肝臟 is a real word that merely
     // loses that contest (lessCommon), 肝腸 an unattested one (rare). No
     // unflagged spelling, so the native word leads and the toggle-off
@@ -474,7 +477,8 @@
     "보이다": [{ pos: "verb", glosses: ["to be seen"], origin: "native", f: 2 }],
     "주다": [{ pos: "verb", glosses: ["to give", "for someone"], origin: "native", f: 2 }],
     "말": [{ pos: "noun", glosses: ["speech; language"], origin: "native" }],
-    "안": [{ pos: "adv", glosses: ["not"], origin: "native" }]
+    "안": [{ pos: "adv", glosses: ["not"], origin: "native" }],
+    "가다": [{ pos: "verb", glosses: ["to go"], origin: "native", f: 1 }]
   };
   var nativeReads = 0;
 
@@ -701,6 +705,7 @@
   function savedJoinData(withSino, withKo) {
     var r = needReal();
     var data = dataBundle(false);
+    data.native = r.B.guardNative({ version: 1, words: NATIVE });
     if (withSino) data.sino = r.B.guardSino({ version: 1, chars: SINO, words: SINO_WORDS });
     if (withKo) { koReads++; data.ko = koTable(); }
     return data;

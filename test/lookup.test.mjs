@@ -1955,6 +1955,34 @@ test("repairSavedKeys: a re-spelled entry is found again, an unknown one is left
   assert.equal(again.state, fixed, "nothing to repair, nothing to write");
 });
 
+test("a native word is saved, checked, joined and exported under its own kind", () => {
+  let { state, saved, item } = toggleItem(null, "native", "눈", "f0", 5);
+  assert.equal(saved, true);
+  assert.deepEqual([item.kind, item.key], ["native", "눈"]);
+  state = toggleItem(state, "native", "원하다", "f0", 6).state;
+  // The three kinds never collide: 눈 the native word is not the word 눈.
+  assert.deepEqual(checkKeys(state, [{ kind: "native", key: "눈" }, { kind: "word", key: "눈" }]),
+    { "n:눈": true, "w:눈": false });
+  assert.deepEqual(normalizeSavedState(state).items.map((i) => i.kind), ["native", "native"]);
+  const data = {
+    hanja: { chars: {} }, words: { words: {} }, variants: { map: {} },
+    native: { words: {
+      눈: [{ pos: "noun", glosses: ["eye", "snow"], origin: "native" }],
+      원하다: [{ pos: "verb", glosses: ["to want"], parts: [{ hanja: "願", hangul: "원" }, { hangul: "하다" }] }],
+    } },
+  };
+  const rows = joinItems(state.items, data);
+  assert.deepEqual(rows.map((r) => [r.key, r.hangul, r.mixed, r.glosses[0]]),
+    [["눈", "눈", undefined, "eye"], ["원하다", "원하다", "願하다", "to want"]]);
+  const anki = buildAnkiTsv(rows, null, state.folders).trim().split("\n").slice(3);
+  assert.deepEqual(anki, ["눈\t1. eye; 2. snow\tSaved", "願하다\t원하다 · 1. to want\tSaved"],
+    "the back never repeats the front, and a hybrid leads with its hanja");
+  assert.ok(buildCsv(rows, state.folders).split("\n")[1].startsWith("native,눈,눈,"));
+  assert.equal(repairSavedKeys(state, data).changed, 0);
+  // Without the native table (never loaded, or gone) the rows say so.
+  assert.ok(joinItems(state.items, { ...data, native: undefined }).every((r) => r.missing === true));
+});
+
 test("export dates are the reader's own day, not UTC's", () => {
   const row = { kind: "char", key: "國", folderId: "f0", addedAt: Date.UTC(2026, 7, 16, 23, 0) };
   const day = () => buildCsv([row], []).trim().split("\n")[1].split(",").pop();
@@ -3756,16 +3784,21 @@ test("deconjugation: the one-syllable remainder rule leaves the josa to the ordi
 });
 
 test("deconjugation: a form that is also a dictionary word never deconjugates", () => {
-  // 하지 is 下地 and would be 하 + 지; 사고 is 事故 and 思考 and would be 사 + 고;
+  // 사고 is 事故 and 思考 and would be 사 + 고;
   // 학생은 and 국민이 hold a hanja word at the shorter length. Every one of
   // them answers exactly as the unflagged lookup does, no lemma card.
   const bare = { hanja, words: deconjWords, variants };
-  for (const q of ["하지", "사고", "학생은", "국민이", "국민이라"]) {
+  for (const q of ["사고", "학생은", "국민이", "국민이라"]) {
     const res = lookup(q, deconjData, { native: true });
     assert.equal("nativeMatches" in res, false, `query ${q}`);
     assert.equal(JSON.stringify(res), JSON.stringify(lookup(q, bare)), `query ${q}`);
     assert.ok(res.matches.some((m) => m.kind === "word"), `query ${q} keeps its hanja word`);
   }
+  // Except beside one of the commonest verbs (verb beside a hanja word
+  // ADDENDUM): 하지 stays 下地 and carries 하다 with it.
+  const haji = lookup("하지", deconjData, { native: true });
+  assert.equal(JSON.stringify(haji.matches), JSON.stringify(lookup("하지", bare).matches));
+  assert.deepEqual(haji.nativeMatches.map((m) => [m.word, m.form]), [["하다", "하지"]]);
   // A native headword at the shorter length blocks too: 하늘이 is 하늘 + 이,
   // never a form, and 우리 (a pronoun headword) is not 울다's 울 + 이.
   assert.deepEqual(
@@ -6415,6 +6448,18 @@ await testAsync("everyday verb forms, unspaced nouns and helpers, and the noun u
   assert.deepEqual(say("안전").hanja, ["安全"]);
   assert.ok(say("안내").hanja.includes("案內"));
   assert.deepEqual(say("안에서").native, ["안"]);
+  // A hanja word that is also a form of one of the commonest verbs shows both.
+  for (const [form, word, lemma] of [["가면", "假面", "가다"], ["보고", "報告", "보다"], ["하자", "瑕疵", "하다"]]) {
+    const r = say(form);
+    assert.equal(r.hanja[0], word);
+    assert.deepEqual(r.native, [lemma]);
+    assert.equal(r.form, form);
+  }
+  assert.deepEqual(say("보도").native, [], "보도 is no form of 보다 (봐도 is)");
+  assert.deepEqual(say("사고").native, [], "사다 is not among the commonest verbs");
+  // The commonest hanja word leads for its hangul.
+  assert.equal(say("결정").hanja[0], "決定");
+  assert.equal(say("취소").hanja[0], "取消");
   // An everyday noun with a particle leads a rarer verb; a common verb stays alone.
   assert.deepEqual(say("물을").native, ["물", "묻다"]);
   assert.deepEqual(say("말을").native, ["말"]);

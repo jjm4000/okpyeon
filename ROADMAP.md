@@ -45,6 +45,11 @@ current review clears.
   opened 去夜, "last night". In Korean, 달 was defined as a reed and 개 as an
   inlet, and 簡單 as "to be interrupted". See SPEC "Homonyms and everyday
   meanings in the data".
+- **The commonest hanja word leads.** 결정 shows 決定 (decision) before 結晶
+  (crystal), 보고 報告 before 寶庫. 212 hangul changed.
+- **Verb and hanja word together.** 가면 shows 가다 ("if you go") above 假面 (a
+  mask). Option A of the mockup.
+- **A star on native cards**, saved and exported like any other word.
 - **Saved words survive the 腦 fix.** 44 saved words spelled with 匘 are
   re-spelled on update.
 - **Popup and sidebar fixes from a full review** (SPEC "Popup and sidebar
@@ -644,16 +649,7 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
 
 ## Later / unscheduled
 
-- **Open questions from the December 2026 review.** Each needs a decision
-  before it is built:
-  - Which spelling leads for a hangul with several common hanja words. 결정
-    leads with 結晶 (crystal) before 決定 (decision), 취소 with 臭素 (bromine).
-    The best signal is how many example sentences the Korean dictionary gives
-    each word; the pipeline has a rule never to read its examples, which are
-    outside the license grant. Counting them would ship none of the text.
-  - A hanja word that is also a form of one of the commonest verbs (가면 mask
-    or "if you go", 보고 report or "seeing"): show the verb's card beside it.
-  - A star on native cards, which cannot be saved today.
+- **From the December 2026 review**, still open:
   - A backup of the saved list that can be read back in.
 
 - **Grammar labels on the form note.** Deconjugation itself is done

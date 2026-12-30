@@ -4450,6 +4450,57 @@ looked up a common word.
 - Tests: build verify, 211 checks (eleven hybrids by hanja, 눈 배 쓰다 by
   meaning, no odd verb headword, no Korean-only gloss).
 
+## Which hanja word leads (ADDENDUM 2026-12-29, user-directed)
+
+A hangul with several hanja words shows them all; the first leads. Every
+count the order rested on is keyed by hangul, so homophones tied and entry
+richness decided: 결정 led with 結晶 (crystal), 취소 with 臭素 (bromine).
+
+- SIGNAL: JMdict's frequency marks (`ke_pri`), read as one rank (nfNN is NN,
+  ichi1 20, news1 and spec1 24, other marks 40, none 99). Most of these words
+  are shared with Japanese. Japanese spellings are matched in words.json's
+  characters (jōyō new forms, then variants.json). The hanja that an everyday
+  하다 or 되다 verb is written with counts as rank 8.
+- RULE: among the spellings that are neither rare nor lessCommon, the best
+  ranked moves to the front when it has a gloss, its rank is 24 or better and
+  at least 12 better than the leader's, and JMdict knows the leader. A leader
+  JMdict lacks is usually a Korean word (代身, 美國) and stays, unless it has no
+  gloss or the verb names the other. Nothing else is reordered.
+- NOT_LEADING: 25 pairs the rule gets wrong for Korean (赤軍 for 적군, 病氣 for
+  병기), found by reading all 225 changes. 212 hangul changed their lead.
+- 우리말샘's example sentences are still never read, not even counted.
+
+## A verb beside a hanja word (ADDENDUM 2026-12-29, option A of the mockups)
+
+가면 is 假面 (a mask) and "if you go". A run that is a hanja word and also a form
+of one of the fifteen commonest verbs (lemma bucket 0 or 1) now shows both.
+
+- LOOKUP: the hanja word keeps the run; the lemma joins as a native match
+  carrying `form`, as on a claim. 사고 stays 事故 alone (사다 is bucket 2).
+- RENDERING: the verb's card leads, under its usual note, directly above the
+  hanja word whose surface it is. Alone, 가면 is nearly always the verb, since
+  the noun takes a particle. The view's key and crumb stay the word's. Recent
+  lookups record the card that leads.
+- The generator's bare 서, 야 and 도 now follow an -어 form only, so 보도 (報道)
+  is no form of 보다. The recall floor holds at 99.92%; 3.32% of the hangul
+  keys deconjugate (was 3.55%).
+
+## A star on native cards (ADDENDUM 2026-12-29, user-directed)
+
+Native words have been on by default since 1.5 and could not be saved.
+
+- IDENTITY: a third kind, `native`, keyed by the hangul headword; map key
+  "n:<hangul>". One star per card, whatever the number of parts of speech,
+  nested cards included. The saved record keeps version 1: the kind is new,
+  nothing else is.
+- JOIN: the worker loads native.json for the saved list and the exports only
+  when the list holds a native word. The row carries every sense of the
+  headword, its Korean definitions, and a hybrid's mixed spelling (願하다).
+- SAVED VIEW: the row shows the word, the mixed spelling if there is one, and
+  the first definition. Opening it searches all words.
+- EXPORT: CSV kind `native`. For Anki, the hanja field holds the mixed
+  spelling or the word itself, and the back never repeats the front.
+
 ## Verification expectations
 
 - A: after build, spot-check in the output: 國 has eumhun 나라/국 and compounds;

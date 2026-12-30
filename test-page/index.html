@@ -3752,8 +3752,8 @@
       api.queryAll(".card.native .samesound-row").length === 1 &&
       /^무리 \(無理\): /.test(api.query(".card.native .samesound-row").textContent),
       JSON.stringify(api.query(".card.native .samesound-row").textContent));
-    check("NO star on a native card; the wiki link is the hangul page",
-      !api.query(".card.native .save") &&
+    check("a native card carries its own star; the wiki link is the hangul page",
+      api.queryAll(".card.native > .head .save").length === 1 &&
       api.query(".card.native .wiki").getAttribute("href") ===
         WIKI + encodeURIComponent("무리") + "#Korean",
       api.query(".card.native .wiki").getAttribute("href"));
@@ -3857,10 +3857,10 @@
       api.queryAll(".card.native .gloss-text")
         .map(function (g) { return g.textContent; }).join("|") === "Sky|Heaven",
       api.viewKeys().join(",") + " cards=" + api.cardCount());
-    check("no empty sections and no star on the native-only card",
+    check("no empty sections on the native-only card, and one star",
       !api.query(".samesound") &&
       api.queryAll(".card.native .label").length === 0 &&
-      !api.query(".card.native .save") &&
+      api.queryAll(".card.native .save").length === 1 &&
       !/undefined|null/.test(api.panelText()),
       JSON.stringify(api.panelText()));
     check("the wiki link ends with the hangul page and #Korean",
@@ -3915,7 +3915,7 @@
       JSON.stringify(ntvSeoul.nativeMatches));
     api.showAt(anchor, ntvSeoul.matches, "서울", undefined, ntvSeoul.nativeMatches);
     await wait(60);
-    check("a place card: Place chip, NATIVE marker, gloss, the hangul wiki link, no star",
+    check("a place card: Place chip, NATIVE marker, gloss, the hangul wiki link, a star",
       api.viewKeys().join(",") === "native:서울" &&
       api.query(".card.native .surface").textContent === "서울" &&
       api.query(".card.native .pos-chip").textContent === "Place" &&
@@ -3923,7 +3923,7 @@
       api.query(".card.native .gloss-text").textContent === "Seoul" &&
       api.query(".card.native .wiki").getAttribute("href") ===
         WIKI + encodeURIComponent("서울") + "#Korean" &&
-      !api.query(".card.native .save") && !api.query(".samesound"),
+      !!api.query(".card.native .save") && !api.query(".samesound"),
       JSON.stringify(api.panelText()));
     var ntvLondon = await sendNative("런던");
     api.showAt(anchor, ntvLondon.matches, "런던", undefined, ntvLondon.nativeMatches);
@@ -4106,11 +4106,11 @@
           return n.getBoundingClientRect().left;
         }).join(" < "));
     var ntvNative = ntvNested[1];
-    check("the nested 되다 card is its native card: POS chip, marker, source link, gloss; no star, no spelling, no parts, no Same sound",
+    check("the nested 되다 card is its native card: POS chip, marker, source link, star, gloss; no spelling, no parts, no Same sound",
       !!ntvNative && ntvNative.querySelector(".surface").textContent === "되다" &&
       ntvNative.querySelector(".pos-chip").textContent === "Verb" &&
       ntvNative.querySelector(".native-tag").textContent === "native" &&
-      !!ntvNative.querySelector(".wiki") && !ntvNative.querySelector(".save") &&
+      !!ntvNative.querySelector(".wiki") && !!ntvNative.querySelector(".save") &&
       ntvNative.querySelector(".gloss-text").textContent === "To become" &&
       !ntvNative.querySelector(".hybrid-spelling") && !ntvNative.querySelector(".hybrid-parts") &&
       !ntvNative.querySelector(".samesound") && !ntvNative.querySelector(".card"),
@@ -4120,8 +4120,8 @@
     var ntvStar = ntvWordHead.querySelector(".save");
     check("the nested stars are revealed by the render pass, resting on ☆, its savedCheck carrying the nested identities",
       !ntvStar.classList.contains("save--unknown") && ntvStar.textContent === "☆" &&
-      api.queryAll(".card.native .save").length === 3 &&
-      store.lastCheckKeys().join(",") === "w:加工,c:加,c:工",
+      api.queryAll(".card.native .save").length === 5 &&
+      store.lastCheckKeys().join(",") === "n:가공되다,w:加工,c:加,c:工,n:되다",
       ntvStar.className + " " + (store.lastCheckKeys() || []).join(","));
     var ntvSavedBefore = store.state().items.length;
     ntvStar.click();
@@ -4267,7 +4267,7 @@
       ntvReNested.querySelector(".native-tag").textContent === "hybrid" &&
       ntvReNested.querySelector(".gloss-text").textContent === "To be processed" &&
       !ntvReNested.querySelector(".hybrid-spelling") && !ntvReNested.querySelector(".hybrid-parts") &&
-      !ntvReNested.querySelector(".card") && !ntvReNested.querySelector(".save") &&
+      !ntvReNested.querySelector(".card") && !!ntvReNested.querySelector(".save") &&
       api.queryAll(".hybrid-parts").length === 1 && api.cardCount() === 2,
       ntvReRail ? ntvReRail.outerHTML : "no rail");
     ntvReRail.children[0].click();
@@ -4481,6 +4481,33 @@
       !hvCards[1].hasAttribute("aria-label") &&
       api.viewKeys().length === 1 && api.viewLabels()[0] === "보여주고" && !api.query(".word-body"),
       formNotes().join("|") + " " + api.panelText());
+    // Verb beside a hanja word: 가면 is 가다's "if you go" and 假面, a mask.
+    var bvGo = await sendNative("가면");
+    check("on the wire: 가면 keeps its hanja word and carries 가다 as a form",
+      bvGo.matches[0].canonical === "假面" && bvGo.nativeMatches.length === 1 &&
+      bvGo.nativeMatches[0].word === "가다" && bvGo.nativeMatches[0].form === "가면",
+      JSON.stringify(bvGo));
+    var bvAdds = fake.__savedStore.recentAddCalls().length;
+    api.showAt(anchor, bvGo.matches, "가면", undefined, bvGo.nativeMatches);
+    await wait(60);
+    var bvCards = api.queryAll(".view > .card");
+    var bvRecent = fake.__savedStore.recentAddCalls()[bvAdds];
+    check("the verb's card leads under its note and the hanja word follows; the view stays the word's",
+      bvCards.length >= 2 && bvCards[0].classList.contains("native") &&
+      bvCards[1].querySelector(".surface").textContent === "假面" &&
+      formNotes().join("|") === "가면 → form of 가다" && api.viewKeys().join(",") === "word:假面",
+      formNotes().join("|") + " " + api.viewKeys().join(",") + " " + api.panelText());
+    check("recent lookups record the card that leads",
+      !!bvRecent && bvRecent.kind === "native" && bvRecent.q === "가다", JSON.stringify(bvRecent));
+    var bvStar = api.query(".card.native .save");
+    await wait(120);
+    bvStar.click();
+    await wait(60);
+    check("the star on a native card saves the native word",
+      bvStar.getAttribute("aria-pressed") === "true" &&
+      fake.__savedStore.state().items.some(function (it) { return it.kind === "native" && it.key === "가다"; }),
+      JSON.stringify(fake.__savedStore.state().items));
+    fake.__savedStore.reset();
     // Negation (SPEC ADDENDUM 2026-12-29): the adverb is named where it stands.
     var ngEat = await sendNative("안먹었어");
     api.showAt(anchor, ngEat.matches, "안먹었어", undefined, ngEat.nativeMatches);

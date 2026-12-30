@@ -116,12 +116,23 @@ const HON = ["으셨", "으셔", "으시", "으세", "셨", "셔", "시", "세"]
 const HON_ONLY = new Set(["으셨", "으시", "셨", "시"]);
 const FINAL = ENDINGS.filter((e) => !TENSE.includes(e) && !HON_ONLY.has(e));
 
+// The vowels an -어 form's open last syllable can carry: 가 먹어 보여 도와 줘
+// 해 돼 세 (the stem's own vowel, or the one the ending fused into).
+const INFINITIVE_VOWELS = "ㅏㅓㅕㅘㅝㅐㅙㅔㅒ";
+const AFTER_INFINITIVE = new Set(["서", "야", "도"]);
+
 /**
  * The 여 endings are 하다's alone (하여, 하였다): 죽여 is 죽이다, never 죽다 +
  * 여. 아니였어, how 아니었어 is often typed, passes too. And 군 as an exclamation follows a closed syllable (있군, 좋군); 누군 is
  * 누구 + 는.
  */
 function stemAllows(stem, e) {
+  // The bare 서, 야 and 도 follow an -어 form (가서, 해야, 봐도): 보도 and
+  // 하도 are no forms of 보다 and 하다. 아니야 is the one stem that takes one.
+  if (AFTER_INFINITIVE.has(e)) {
+    const [, v, t] = dec(stem[stem.length - 1]);
+    return stem === "아니" || (t === "" && INFINITIVE_VOWELS.includes(v) && !stem.endsWith("하"));
+  }
   if (e[0] === "여" || e[0] === "였") return stem.endsWith("하") || stem === "아니";
   if (e === "군") return dec(stem[stem.length - 1])[2] !== "";
   return true;
@@ -396,10 +407,6 @@ export function deconjugate(surface, opts) {
   });
   return found.slice(0, DECONJUGATE_CAP).map(([lemma]) => lemma);
 }
-
-// The vowels an -어 form's open last syllable can carry: 가 먹어 보여 도와 줘
-// 해 돼 세 (the stem's own vowel, or the one the ending fused into).
-const INFINITIVE_VOWELS = "ㅏㅓㅕㅘㅝㅐㅙㅔㅒ";
 
 /**
  * Helper verbs ADDENDUM (2026-11-03): the lemmas `surface` can be the -어
