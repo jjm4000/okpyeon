@@ -318,18 +318,32 @@ RE_SINO_SENSE = re.compile(
     "^[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f]+\\s*:")
 
 
+# (“history”) (South Korea): the gloss with a region label after it.
+RE_QUOTED_THEN_LABEL = re.compile(r'^\([“"]([^“”"]+)[”"]\)\s*(?:\([^()]*\))?$')
+# A template or link wiktextract could not expand is not a gloss.
+RE_RAW_WIKITEXT = re.compile(r"\{\{|\[\[|\|\|")
+
+
 def clean_char_gloss(text) -> str:
     """Unwrap wiktextract 'hanja form of X ("gloss")' into just the gloss."""
     s = RE_WS.sub(" ", str(text or "")).strip().rstrip(".")
+    if RE_RAW_WIKITEXT.search(s):
+        return ""
     s = RE_XREF_TAIL.sub("", s).strip()
     for _ in range(6):
         t = s
         t = RE_HANJA_FORM_OF.sub("", t)
         t = RE_ALT_FORM_OF.sub("", t)
         t = t.strip().rstrip(".")
-        if len(t) >= 2 and t[0] == "(" and t[-1] == ")":
+        m = RE_QUOTED_THEN_LABEL.match(t)
+        if m:
+            t = m.group(1).strip()
+        # Only a pair that closes around the whole string comes off.
+        if (len(t) >= 2 and t[0] == "(" and t[-1] == ")"
+                and "(" not in t[1:-1]):
             t = t[1:-1].strip()
-        if len(t) >= 2 and t[0] in "“\"" and t[-1] in "”\"":
+        if (len(t) >= 2 and t[0] in "“\"" and t[-1] in "”\""
+                and not re.search("[“”\"]", t[1:-1])):
             t = t[1:-1].strip()
         if t == s:
             break
@@ -485,8 +499,9 @@ rel_pairs = {}
 native_hangul = set()
 
 # native.json candidates (SPEC "Native Korean words" addendum): hangul
-# headword -> {pos: [glosses]}. One entry per (headword, POS); POS homonyms
-# merge senses within their entry. Proper nouns (`name`) are outside the
+# headword -> {pos: [[glosses], ...]}, one gloss list per Wiktionary entry,
+# which is one etymology (눈 the eye, 눈 snow). One row per (headword, POS)
+# is emitted; merge_etymologies decides what it shows. Proper nouns (`name`) are outside the
 # whitelist by design.
 native_entries = {}
 NATIVE_POS = {"noun", "verb", "adj", "adv", "intj", "det", "pron", "num",
@@ -514,13 +529,18 @@ NATIVE_SKIP_SENSE = {"alt-of", "form-of", "no-gloss",
 RE_STUB_FORM_OF = re.compile(
     r"\b(?:forms?|assertive|adnominal|determinative|indicative|interrogative|"
     r"hortative|imperative|exclamatory|declarative|non-past|past|infinitive|"
-    r"conjunctive)\s+of\s+[\uac00-\ud7a3]", re.I)
+    r"conjunctive|cause/reason|suspective|modifier|sequential|connective|"
+    r"topic-marked)\s+of\s+[\uac00-\ud7a3]", re.I)
 RE_STUB_TERM = re.compile(
     r"\b(?:topic-marked|nominative|possessed|infinitive|conjunctive|"
     r"conjugated|present|non-past|past|imperative|hortative|determiner|"
     r"determinative|declarative|exclamatory|sequential|retrospective|"
     r"assertive|adnominal|realis|irrealis|indicative|interrogative|plain|"
+    r"suspective|modifier|connective|"
     r"polite|non-polite|informal|formal|cause/reason|adverbial)\b", re.I)
+# A verb or adjective headword ends in 다. The few that do not and are words
+# in their own right; every other one is a conjugated form (하지만, 가).
+NATIVE_ODD_VERBS = {"별로", "드림", "롱", "졸귀", "까비"}
 # hangul -> {pos: [stub glosses dropped]}, so the emit step can count the
 # rows and headwords the rule removed outright.
 stub_senses = {}
@@ -1084,6 +1104,9 @@ def collect_native(o, hangul):
     pos = o.get("pos") or ""
     if pos not in NATIVE_POS:
         return
+    if (pos in ("verb", "adj") and not hangul.endswith("다")
+            and hangul not in NATIVE_ODD_VERBS):
+        return
     tagged = [str(f.get("form") or "") for f in o.get("forms") or []
               if "hanja" in (f.get("tags") or [])]
     for h in o.get("head_templates") or []:
@@ -1105,7 +1128,8 @@ def collect_native(o, hangul):
     note_etym_origin(o, hangul, pos)
     # Entries whose senses all fail the bar leave an empty gloss list here;
     # the emit step drops those rather than shipping glossless rows.
-    glosses = native_entries.setdefault(hangul, {}).setdefault(pos, [])
+    glosses = []
+    native_entries.setdefault(hangul, {}).setdefault(pos, []).append(glosses)
     # The inflected-stub rule runs before the other sense filters, so the
     # stub counts logged at emit time are not muddied by senses the
     # quality bar would have skipped anyway.
@@ -1135,14 +1159,59 @@ def collect_native(o, hangul):
                            .setdefault(pos, []), clean_gloss(gl[-1]), 3)
             continue
         survivors += 1
-        if below_bar:
+        # A usage example wiktextract nested as a gloss repeats its parent
+        # over several lines (바지: "pants, trousers\n바지를 입다\n…").
+        if (below_bar or (len(gl) > 1 and "\n" in (gl[0] or ""))
+                or not re.search("[A-Za-z]", gl[-1] or "")):
             continue
+        # The general sense, then the specific one under it: 쓰다 is "to use
+        # (in general)" before it is "to spend".
+        if len(gl) > 1:
+            push_gloss(glosses, clean_gloss(gl[0]), 3)
         push_gloss(glosses, clean_gloss(gl[-1]), 3)
     # A stub entry is not a lemma: its forms (있어's own conjugations) must
     # not feed the lemma frequency, so the pass is reached only when at
     # least one sense got past the stub rule.
     if pos in ("verb", "adj") and survivors:
         collect_lemma_forms(o, hangul)
+
+
+# Words a gloss is built with rather than from.
+GLOSS_STOPWORDS = {
+    "something", "someone", "somebody", "used", "make", "made", "with",
+    "from", "into", "that", "this", "have", "having", "being", "especially",
+    "usually", "synonym", "form", "such", "which", "when", "over", "more",
+    "take", "give", "oneself", "one's", "etc", "state", "become", "without",
+}
+
+# The senses a native row shows: three, or four when four etymologies share
+# the spelling (눈: eye, snow, graduation, bud).
+RE_MINOR_SENSE = re.compile(
+    r"name of the (?:Latin|Hangul)|\bdialect\b|^form of\b", re.I)
+NATIVE_SENSES = 3
+NATIVE_SENSES_MAX = 4
+
+
+def merge_etymologies(lists):
+    """One gloss list for a (headword, POS) out of its etymologies': the first
+    sense of each, then the rest in order. Pooled in order alone, three
+    senses of the eye left no room for snow."""
+    # A letter's name, a dialect word and a bare cross-reference fill what
+    # room the etymologies that define the headword leave.
+    lists = [lst for lst in lists if lst]
+    minor = [lst for lst in lists if RE_MINOR_SENSE.search(lst[0])]
+    lists = [lst for lst in lists if lst not in minor]
+    cap = min(max(NATIVE_SENSES, len(lists)), NATIVE_SENSES_MAX)
+    out = []
+    for lst in lists:
+        push_gloss(out, lst[0], cap)
+    for lst in lists:
+        for g in lst[1:]:
+            push_gloss(out, g, max(NATIVE_SENSES, len(out)))
+    for lst in minor:
+        for g in lst:
+            push_gloss(out, g, max(NATIVE_SENSES, len(out)))
+    return out
 
 
 def collect_lemma_forms(o, hangul):
@@ -1823,6 +1892,22 @@ NOT_RARE_OVERRIDES = {
     ("死因", "사인"), ("驛舍", "역사"), ("自主", "자주"),
 }
 
+# The mirror of the list above (SPEC "Everyday words behind a hanja
+# homonym"): spellings whose hangul is an everyday verb form or a word with
+# a particle, and whose own word is scarcely met. The predicate below credits
+# them with that everyday word's subtitle count, so 거야 (것 + 이야) opened
+# 去夜, "last night". Flagged rare, they stay reachable by their hanja.
+FORCE_RARE = {
+    ("去夜", "거야"), ("一二", "일이"), ("佳壻", "가서"), ("低度", "저도"),
+    ("楷書", "해서"), ("害鼠", "해서"), ("海圖", "해도"), ("海盜", "해도"),
+    ("家故", "가고"), ("儺儀", "나의"), ("𫌑子", "보자"), ("下面", "하면"),
+    ("危害", "위해"), ("威海", "위해"), ("一刀", "일도"), ("一途", "일도"),
+    ("一道", "일도"), ("一路", "일로"), ("底意", "저의"), ("佳器", "가기"),
+    ("佳期", "가기"), ("佳氣", "가기"), ("誤信", "오신"), ("戒愼", "계신"),
+    ("瑞西", "서서"), ("徐徐", "서서"), ("河津", "하진"), ("哱囉", "바라"),
+    ("住信", "주신"), ("裸地", "나지"), ("改嫁", "개가"), ("木耳", "목이"),
+}
+
 # Rare/lessCommon ADDENDUM (2026-09-01): a sense-set the old predicate flags
 # is `rare` when its spelling is used inside fewer than this many OTHER
 # Urimalsaem headwords' hanja origins, else `lessCommon`. Two independent
@@ -2416,6 +2501,34 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
         for h in ("내게", "제게"):
             add("native: %s absent (a dative form, not a word)" % h,
                 h not in nw, json.dumps(nw.get(h), ensure_ascii=False))
+        # One sense per etymology before second senses, and none of the
+        # conjugated forms or usage examples the review found.
+        for h, want in (("눈", "snow"), ("눈", "eye"), ("배", "ship"),
+                        ("배", "pear"), ("쓰다", "write"), ("쓰다", "use")):
+            add("native: %s says %s" % (h, want),
+                any(re.search(r"\b%s\b" % want, g) for g in ngloss(h)),
+                json.dumps(nw.get(h), ensure_ascii=False))
+        odd = [h for h, rows in nw.items() for e in rows
+               if e["pos"] in ("verb", "adj") and not h.endswith("다")
+               and h not in NATIVE_ODD_VERBS]
+        add("native: every verb and adjective headword ends in 다", not odd,
+            " ".join(odd[:8]))
+        no_latin = [h for h, rows in nw.items() for e in rows
+                    for g in e["glosses"] if not re.search("[A-Za-z]", g)]
+        add("native: no gloss is a Korean usage example", not no_latin,
+            " ".join(no_latin[:8]))
+        hybrids = {h: next((p["hanja"] for e in nw.get(h) or []
+                            if e["pos"] == ("adj" if h == "강하다" else "verb")
+                            for p in e.get("parts") or [] if "hanja" in p), None)
+                   for h in ("원하다", "계속하다", "전화하다", "식사하다",
+                             "포기하다", "조사하다", "정하다", "강하다",
+                             "발전하다", "고문하다", "복사하다")}
+        add("native: everyday hybrids carry their own hanja",
+            hybrids == {"원하다": "願", "계속하다": "繼續", "전화하다": "電話",
+                        "식사하다": "食事", "포기하다": "拋棄", "조사하다": "調査",
+                        "정하다": "定", "강하다": "強", "발전하다": "發展",
+                        "고문하다": "拷問", "복사하다": "複寫"},
+            json.dumps(hybrids, ensure_ascii=False))
         add("native: 척 keeps its pretense sense",
             any(re.search(r"\bpretense\b", g) for g in ngloss("척")),
             json.dumps(nw.get("척"), ensure_ascii=False))
@@ -3034,24 +3147,15 @@ def verify_only():
     def rd(n):
         with open(os.path.join(OUT, n), "r", encoding="utf-8") as fh:
             return json.load(fh)
-    h, w, v = rd("hanja.json"), rd("words.json"), rd("variants.json")
+    # All eight files ship, so a missing or unreadable one is a failure, not
+    # a set of checks to skip.
     try:
-        d = rd("decomp.json")
-    except (OSError, ValueError):
-        d = None
-    try:
-        n = rd("native.json")
-    except (OSError, ValueError):
-        n = None
-    try:
-        s = rd("sino.json")
-    except (OSError, ValueError):
-        s = None
-    try:
-        k = rd("ko.json")
+        h, w, v = rd("hanja.json"), rd("words.json"), rd("variants.json")
+        d, n, s, k = (rd("decomp.json"), rd("native.json"), rd("sino.json"),
+                      rd("ko.json"))
         k["natives"] = rd("ko-natives.json")["natives"]
-    except (OSError, ValueError, KeyError):
-        k = None
+    except (OSError, ValueError, KeyError) as err:
+        raise SystemExit("verify: a data file is missing or unreadable: %s" % err)
     log("chars %s | words %s | byHangul %s | variants %s | decomp %s | "
         "native %s | sino %s | ko %s" % (
             format(len(h["chars"]), ","), format(len(w["words"]), ","),
@@ -3507,8 +3611,14 @@ def main(argv):
     n_less = 0
     override_fired = set()
     override_review = []
+    forced = set()
     for sp, lst in words_out.items():
         for sense in lst:
+            if (sp, sense["hangul"]) in FORCE_RARE:
+                forced.add((sp, sense["hangul"]))
+                sense["rare"] = True
+                n_rare += 1
+                continue
             if not unattested_by_hangul(sp, sense["hangul"]):
                 continue
             attested = corpus_inbound.get(sp, 0) >= RARE_INBOUND_K
@@ -3524,6 +3634,9 @@ def main(argv):
             else:
                 sense["rare"] = True
                 n_rare += 1
+    if FORCE_RARE - forced:
+        log("  WARNING: FORCE_RARE pairs words.json no longer has: %s"
+            % " ".join(sorted(sp for sp, _ in FORCE_RARE - forced)))
     dead = NOT_RARE_OVERRIDES - override_fired
     if dead:
         # A dead override means the heuristic or data moved under the list:
@@ -3901,8 +4014,9 @@ def main(argv):
     # sorted by POS because sort_keys never reorders arrays.
     native_words = {}
     for hangul, by_pos in native_entries.items():
+        merged = {p: merge_etymologies(lists) for p, lists in by_pos.items()}
         rows = [{"pos": p, "glosses": g}
-                for p, g in sorted(by_pos.items()) if g]
+                for p, g in sorted(merged.items()) if g]
         if rows:
             native_words[hangul] = rows
     # Inflected stubs (SPEC "INFLECTED STUBS LEAVE native.json"): the
@@ -3974,7 +4088,54 @@ def main(argv):
     # HOMOGRAPH"): needs words.json's f buckets, so it runs here and not
     # in the preprocess. Both the parts below and ko.json's natives lane
     # read the resolved tables.
-    n_repointed, dom_report = urimalsaem.pick_dominant(ko_inter, words_out)
+    # Wiktionary's own mixed spelling of a word (願하다), as hanja stems in
+    # words.json's canonical characters, keyed the way ko_inter keys natives.
+    def canonical(stem):
+        return "".join(variant_map.get(c, c) for c in stem)
+
+    mixed_stems = {}
+    for (hangul, pos), forms in mixed_forms.items():
+        stems = {canonical("".join(c for c in form if is_han(c)))
+                 for form in forms}
+        for ko_pos, en_pos in urimalsaem.POS_MAP.items():
+            if en_pos == pos:
+                mixed_stems["%s|%s" % (hangul, ko_pos)] = stems
+
+    def gloss_words(gloss):
+        # A final y reads as i, so "bury" meets "burial".
+        return {re.sub("y$", "i", w) for w in re.findall("[a-z]{4,}", gloss.lower())
+                if w not in GLOSS_STOPWORDS}
+
+    def share_word(a, b):
+        """True when some word of one begins like a word of the other: cook
+        and cooking, develop and development."""
+        return any(x[:n] == y[:n] for x in a for y in b
+                   for n in (min(5, len(x), len(y)),))
+
+    ko_pos_of = urimalsaem.POS_MAP
+
+    def means(key, stem):
+        """Which of the headword's glosses the stem's own share a word with
+        first: 0 the first one, FREQ_UNRANKED none."""
+        hangul, _, pos = key.partition("|")
+        own = [g for r in native_words.get(hangul, ())
+               if r["pos"] == ko_pos_of.get(pos) for g in r["glosses"]]
+        stem = canonical(stem)
+        other = (chars_out.get(stem) or {}).get("glosses", ()) if len(stem) == 1 \
+            else [g for s in words_out.get(stem, ()) for g in s["glosses"]]
+        other = set().union(*map(gloss_words, other)) if other else set()
+        return next((i for i, g in enumerate(own)
+                     if share_word(gloss_words(g), other)),
+                    urimalsaem.FREQ_UNRANKED)
+
+    def compounds_of(stem):
+        # A lone character's compounds say how common the character is, not
+        # the verb built on it (正 has more than 定, yet 정하다 is 定): there
+        # the sense count decides.
+        return corpus_inbound.get(canonical(stem), 0) if len(stem) > 1 else 0
+
+    n_repointed, dom_report = urimalsaem.pick_dominant(
+        ko_inter, words_out, mixed_stems, means, compounds_of, canonical)
     log("  dominant headword: %s natives keys with several headwords, %s "
         "re-pointed away from the first (%s)"
         % (format(dom_report["homograph_keys"], ","),
@@ -4038,6 +4199,12 @@ def main(argv):
                 if parts and src == "우리말샘":
                     parts_counts["mixed form behind 우리말샘"] += 1
             if parts:
+                # The corpus and Wiktionary may write another shape of a
+                # character (抛) than the tables file it under (拋).
+                for p in parts:
+                    own = canonical(p.get("hanja", ""))
+                    if own in words_out or own in chars_out:
+                        p["hanja"] = own
                 r["parts"] = parts
                 parts_counts["with"] += 1
             else:

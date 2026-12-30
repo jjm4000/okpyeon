@@ -40,6 +40,11 @@ current review clears.
   front of a verb now resolve, and the generator no longer offers wrong
   verbs (죽였어, "killed", listed 죽다, "die", first). Nothing found for
   3.22% of the token mass, down from 3.69%.
+- **Wrong meanings of common words.** 눈 never said "snow" and 배 never
+  "ship"; 원하다 ("want") was written with 怨 (resentment), now 願; 거야
+  opened 去夜, "last night". In Korean, 달 was defined as a reed and 개 as an
+  inlet, and 簡單 as "to be interrupted". See SPEC "Homonyms and everyday
+  meanings in the data".
 - **Saved words survive the 腦 fix.** 44 saved words spelled with 匘 are
   re-spelled on update.
 - **Popup and sidebar fixes from a full review** (SPEC "Popup and sidebar
@@ -638,6 +643,18 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
   same pipeline.
 
 ## Later / unscheduled
+
+- **Open questions from the December 2026 review.** Each needs a decision
+  before it is built:
+  - Which spelling leads for a hangul with several common hanja words. 결정
+    leads with 結晶 (crystal) before 決定 (decision), 취소 with 臭素 (bromine).
+    The best signal is how many example sentences the Korean dictionary gives
+    each word; the pipeline has a rule never to read its examples, which are
+    outside the license grant. Counting them would ship none of the text.
+  - A hanja word that is also a form of one of the commonest verbs (가면 mask
+    or "if you go", 보고 report or "seeing"): show the verb's card beside it.
+  - A star on native cards, which cannot be saved today.
+  - A backup of the saved list that can be read back in.
 
 - **Grammar labels on the form note.** Deconjugation itself is done
   (Since 1.3). Mockup C from that round: "먹었어 → form of 먹다 ·

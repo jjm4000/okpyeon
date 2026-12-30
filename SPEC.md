@@ -4407,6 +4407,49 @@ release: no saved key from any of them is lost.
 - SETTINGS: the page re-reads when another surface writes, except while a
   site name is being typed.
 
+## Homonyms and everyday meanings in the data (ADDENDUM 2026-12-29)
+
+From the same review. Each of these showed a wrong meaning to someone who
+looked up a common word.
+
+- SENSES PER ETYMOLOGY (English): a native row pooled every etymology of a
+  spelling and stopped at three senses, so 눈 never said "snow", 배 never
+  "ship" or "pear", and 쓰다 never "to write" or "to use". The row now takes
+  the first sense of each etymology, then second senses. Three senses, or
+  four when four etymologies share the spelling. Letter names, dialect words
+  and cross-references only fill what room is left. A nested sense brings its
+  general one with it (쓰다 "to use (in general)" before "to spend").
+- HOMONYMS OF ONE KEY (Korean definitions, and a hybrid's hanja): the corpus
+  numbers its homonyms and the preprocess did not read the number, so 달 was
+  defined as a reed and 개 as an inlet. Headwords are now told apart by it,
+  and "DOMINANT HOMOGRAPH" picks by, in order: the hanja Wiktionary writes for
+  the word (원하다 is 願, not 怨); a hanja whose English gloss shares a word
+  with the headword's first gloss (조사하다 is 調査, not 照射); the f bucket;
+  native before loanword; the number of senses in the corpus; a match on a
+  later gloss; how many other words the hanja builds; corpus order. Two keys
+  are set by hand (DOMINANT_OVERRIDES: 구하다, 심심하다). Hybrid parts are
+  written in the tables' own characters. 96 hybrids changed their hanja and
+  1,044 native words their Korean definition; reading the 90 most frequent
+  hybrid changes, about nine in ten are corrections.
+- ROOT STUBS (Korean): "X하다의 어근" takes the sense of the X하다 with the
+  same hanja. 簡單 said "to be interrupted" (間斷하다) and 傷 "to marry off a
+  princess". 261 words and 100 characters changed.
+- Korean definitions are decoded (&lt;) and lose tags without a stray space
+  (C8H10); the dictionary font's private glyphs are dropped.
+- EVERYDAY WORDS BEHIND A HANJA HOMONYM: FORCE_RARE, 32 spellings whose hangul
+  is an everyday form and whose own word is scarcely met. 거야 opened 去夜
+  ("last night"), 가서 佳壻, 해서 楷書. Flagged rare, they give way to the
+  everyday word and stay reachable by their hanja. Words people do use
+  (가면 mask, 보고 report) are not on the list.
+- A verb or adjective headword must end in 다 (five exceptions), and three
+  more wordings count as inflected stubs. 16 headwords leave native.json
+  (사고 "buy, and", 해라, 누난). Usage examples filed as glosses go too.
+- "(“history”) (South Korea" and glosses holding raw templates are cleaned.
+- `--verify` fails on a missing or unreadable data file. It used to skip that
+  file's checks and pass.
+- Tests: build verify, 211 checks (eleven hybrids by hanja, 눈 배 쓰다 by
+  meaning, no odd verb headword, no Korean-only gloss).
+
 ## Verification expectations
 
 - A: after build, spot-check in the output: 國 has eumhun 나라/국 and compounds;

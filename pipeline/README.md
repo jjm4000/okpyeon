@@ -1,16 +1,19 @@
-# Hanja Hover — data pipeline (Agent A)
+# Okpyeon data pipeline
 
-Builds the five data files the extension ships with:
+Builds the eight data files the extension ships with:
 
 ```
 extension/data/hanja.json      per-character: eumhun, readings, glosses, compounds
 extension/data/words.json      per-hanja-spelling words + byHangul reverse index
 extension/data/variants.json   variant character -> canonical (traditional) form
-extension/data/rr.json         romanization -> hangul, for romanized search
+extension/data/native.json     native words, loanwords and hybrids, by hangul
 extension/data/decomp.json     character -> its parts, for the Made of row
+extension/data/sino.json       Japanese and Mandarin readings
+extension/data/ko.json         Korean definitions of words and characters
+extension/data/ko-natives.json Korean definitions of native.json's words
 ```
 
-All five are UTF-8 **without BOM** and compact (no indentation, no newlines).
+All eight are UTF-8 **without BOM** and compact (no indentation, no newlines).
 Schemas are defined in `../SPEC.md`; this pipeline is the only thing that may
 write to `extension/data/`.
 
@@ -137,8 +140,7 @@ rather than silently absorbed.
 
 Unlike the other sources, this one is a live wiki page that can be edited, so it
 is fetched **without** `curl -C -` resume (a grown page would corrupt a resumed
-download); a size mismatch against the remote `Content-Length` re-fetches the
-whole 22 KB.
+download). A file already in the cache is never fetched again.
 
 ### Provenance of the external frequency list
 
@@ -149,10 +151,10 @@ the OPUS project for research use; OPUS asks that the corpus be cited rather
 than restricting reuse, and the derived frequency counts here are plain
 word/count pairs, not subtitle text.
 
-It is a **build-time signal only**. It decides one boolean — the `rare` flag on
-a words.json sense-set — and **no data from it is copied into any shipped
-file**: not a word, not a count. Deleting `cache/` and rebuilding without
-network access would change only which entries carry `"rare": true`.
+It is a **build-time signal only**, and no word or count from it is copied into
+a shipped file. It feeds the `rare` flag, the coarse 0 to 9 frequency buckets
+(`f`), and the common-word test that keeps everyday words out of the place-name
+lane. `extension/data/DATA-LICENSE.md` says the same.
 
 Rejected alternatives: the Leipzig Corpora Collection Korean news set covers the
 formal register better (it is the one corpus that would attest 익월) but ships
@@ -202,7 +204,7 @@ The Unihan zip is read in-place; nothing is extracted to disk.
    `synonyms` list (`{word: "국민", alt: "國民"}`), for words with no page of
    their own.
 
-**Variants** — merged from five sources.
+**Variants**, merged from seven sources.
 
 *Korean Wiktionary*: "alternative form of" senses, and forms tagged
 `alternative` on the canonical page (inverted).
@@ -400,27 +402,11 @@ the old predicate.
 rows use), so a reverse lookup leads with a confident match; ordering within
 each group is unchanged.
 
-## Romanization (`rr.json`) and the `f` frequency bucket
+## The `f` frequency bucket
 
-`pipeline/rr.py` turns hangul into Revised Romanization at build time, so the
-runtime never has to invert a romanization. Every byHangul key and every
-reading-index eum is indexed under three forms, identical ones collapsing:
-
-| form | rule | 국민 |
-| --- | --- | --- |
-| naive | RR letters, positional, no cross-syllable change | `gukmin` |
-| transliteration | RR Article 8: one fixed letter per jamo | `gugmin` |
-| official | sound changes across syllable boundaries, then romanize | `gungmin` |
-
-The official form applies ㄴ-insertion, linking (연음), palatalization, the ㅎ
-rules (both merger directions and ㅎ-dropping before a vowel), coda
-neutralization, nasalization and liquid assimilation. Tensification is not
-marked, per the standard. Two of those are lexically, not phonologically,
-determined — whether ㄴ-insertion applies at all (학여울 항녀울 but 금요일
-그묘일) and which way a ㄴ+ㄹ boundary assimilates (신라 실라 but 신문로
-신문노) — so both readings are indexed and only the anchor-bearing one is
-called "the" official form. The standard's own examples are asserted every run
-as binding anchors (백마 baengma … 국민 gungmin).
+Romanized search generates its candidates at runtime (`extension/deromanize.js`),
+so no romanization index is emitted. `pipeline/rr.py` stays as the reference the
+node tests check `extension/rr.js` against, form by form.
 
 `f` on a words.json sense-set is a 0-9 frequency bucket, 0 = most frequent,
 absent when the hangul is unranked. It is `floor(log4(rank))` clamped to 9,
@@ -440,7 +426,7 @@ one chip per character instead of a badge that is sometimes absent.
 | `a` | Advanced — outside the curriculum, genuinely in use | calibrated predicate |
 | `r` | Rare — the archaic / specialist / reading-only tail | calibrated predicate |
 
-Current distribution: **m 899, h 895, a 1,840, r 5,835** of 9,469 characters.
+Current distribution: **m 899, h 898, a 1,834, r 5,792** of 9,423 characters.
 (The curriculum zones are 899/895 rather than 900/900 because six of the 1,800
 have no Wiktionary or Unihan entry at all and so never enter the corpus.)
 
@@ -510,9 +496,8 @@ A decomposition is emitted only if it has at least 2 parts and at least one
 part the dictionary can open. That suppresses stroke soup (匕 = 乚 + ㇒) and
 fully opaque splits; those cards simply have no Made of row. Parts with no
 dictionary target carry a short name from Unihan `kDefinition` when there is
-one, and are inert in the UI. Of 9,469 characters, 9,191 get an entry:
-2 drop on an operator, 83 on a placeholder, 108 on skip-through, 85 on the
-visibility rule.
+one, and are inert in the UI. Of 9,423 characters, 9,137 get an entry; the
+build log says why each of the rest has none.
 
 ## Korean definitions (`ko.json`)
 
@@ -545,7 +530,7 @@ chunks, 1.73 GiB, one `<item>` per sense. It runs in three steps:
   (place name) sense is dropped only when the same key has an ordinary
   sense, and a key with nothing else keeps it, which is how 中國 and 美國
   get their definitions while 生日 loses its village. That rule never
-  applies to single characters, whose cards fall back to the hun. The
+  applies to single characters, whose cards fall back to the hun.
   Two more orderings: a surname sense ("우리나라 성(姓)의 하나", about
   520 senses corpus-wide) is kept but sorts after every other sense on
   its key, so 玉 leads with the stone and 姜 still shows the surname, and
@@ -638,8 +623,7 @@ its subtitle count is at least 20. It is excluded when the hangul is a
 `native.json` headword (나라 keeps its one card; 파리 the city is the
 accepted loss), a Wiktionary inflected form of a non-name (지난, 기니), a
 common word by subtitle count above 1,000 (가자), or listed in
-`NOT_PLACE_OVERRIDES`, which is empty until review and follows the
-`NOT_RARE_OVERRIDES` discipline: an entry the rules would not have
+`NOT_PLACE_OVERRIDES`, which follows the `NOT_RARE_OVERRIDES` discipline: an entry the rules would not have
 admitted anyway aborts the build. The build prints every two-syllable
 admit for review. Glosses are the entry's first two, cleaned the same way
 as the other native rows. Measured 2026-09-05: 608 places of 903
@@ -768,8 +752,7 @@ another POS carries `f`, and every `f` is an integer 0 to 9.
 The service worker NFC-normalizes a selection and maps every character through
 `variants.map` **before** it touches `words`, so a shipped key that is not
 itself canonical is either unreachable or a silent redirect. Both happened: 131
-keys (e.g. 中腦, whose 腦 legitimately maps to 匘 because 腦 has no hanja.json
-entry) resolved to nothing, and 130 more (一舉兩得 → 一擧兩得) answered from a
+keys resolved to nothing, and 130 more (一舉兩得 → 一擧兩得) answered from a
 different record.
 
 So the build canonicalizes every key at emission, which forces the pipeline
@@ -809,9 +792,6 @@ composite proxy:
   list and for appearing on several such lists; a penalty per character beyond
   two.
 
-See "Known approximations" in the build report for what this does and does not
-get right.
-
 ## Verification
 
 Every run ends with counts, output sizes, and spot-checks:
@@ -832,8 +812,8 @@ Every run ends with counts, output sizes, and spot-checks:
 * 國民 → 국민 in `words`, and 國民 in `byHangul[국민]`.
 * Every `words` key is variant-canonical (canonicalizing it is a no-op),
   `byHangul` points only at existing keys, `cw`/compound spellings are
-  canonical too, and the two re-keyed anchors survive: 中腦→中匘 keeps 중뇌 and
-  一舉兩得 exists only as 一擧兩得.
+  canonical too, and the re-keyed anchor survives: 一舉兩得 exists only as
+  一擧兩得.
 * `maxWordLen` / `maxHangulLen` match a recomputation over the shipped keys.
 * Every character has exactly one valid `lvl` and no legacy `edu`/`eduT`
   field; the zone sizes sit in their expected bands; the a/r boundary anchors
@@ -895,9 +875,8 @@ the output is the product rendering itself.
 
 The script serves the repo root over http on a free port, because the staging
 pages use ES modules and `fetch`, neither of which works from `file://`. It
-drives one headless Chrome over CDP, one tab per shot, using a small websocket
-client written into `make_screenshots.py` — stdlib plus PIL, no Node and no pip
-installs. The viewport is always set **before** navigation: `content.js` hides
+drives one headless Chrome over CDP, one tab per shot, using the small
+websocket client in `cdp.py`: stdlib plus PIL, no Node and no pip installs. The viewport is always set **before** navigation: `content.js` hides
 the popup on resize, so a viewport that changes afterwards captures an empty
 page.
 

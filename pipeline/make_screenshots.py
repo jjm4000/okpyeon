@@ -82,7 +82,7 @@ SHOT_W, SHOT_H = 1280, 800
 # may override the split with "panel_w". A shot may also set "dark": True to
 # capture under prefers-color-scheme: dark (both staging pages and all the
 # product surfaces restyle themselves).
-PAGE_W, PANEL_W = 919, 360
+PANEL_W = 360
 SEPARATOR = (218, 220, 224)
 SEPARATOR_DARK = (60, 64, 67)
 

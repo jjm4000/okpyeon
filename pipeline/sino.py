@@ -404,8 +404,6 @@ def parse_ja_freq(text):
 
 # ------------------------------------------------- Korean initial-sound law
 
-ONSET_COUNT, VOWEL_COUNT, CODA_COUNT = 19, 21, 28
-
 
 def _decompose(syl):
     code = ord(syl) - 0xAC00

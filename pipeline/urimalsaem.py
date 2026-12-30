@@ -56,6 +56,7 @@ from __future__ import annotations
 
 import collections
 import gzip
+import html
 import itertools
 import json
 import os
@@ -79,7 +80,7 @@ RAW_URL = ("https://raw.githubusercontent.com/spellcheck-ko/korean-dict-nikl/"
            "master/opendict/%s")
 
 CAP = 2                       # definitions per entry (SPEC: numbered, cap two)
-INTERMEDIATE_VERSION = 4
+INTERMEDIATE_VERSION = 5
 
 # Sense selection (SPEC, user-approved). Senses of any type but 일반어 are
 # dropped (방언, 옛말, 북한어). PROPER_NOUN_CATS drops the encyclopedic
@@ -392,9 +393,18 @@ def cached_chunks():
 
 # ---------------------------------------------------------------- preprocess
 
+# A line break separates words; every other tag (<sub>, <i>) sits inside one:
+# C<sub>8</sub>H<sub>10</sub> is C8H10.
+RE_BREAK_TAG = re.compile(r"<(?:br|p|/p|div|/div)\b[^<>]*>", re.I)
+# Private-use characters are glyphs of the dictionary's own font.
+RE_PRIVATE_USE = re.compile("[\ue000-\uf8ff]")
+
+
 def clean_definition(text):
-    """Strip inline tags, cut the ⇒규범 표기 trailer, collapse whitespace."""
-    s = RE_TAG.sub(" ", text or "")
+    """Strip inline tags, decode entities (&lt;위정편&gt;), drop private-use
+    glyphs, cut the ⇒규범 표기 trailer, collapse whitespace."""
+    s = RE_TAG.sub("", RE_BREAK_TAG.sub(" ", text or ""))
+    s = RE_PRIVATE_USE.sub("", html.unescape(s))
     s = RE_TRAILER.sub("", s)
     return RE_WS.sub(" ", s).strip()
 
@@ -451,8 +461,11 @@ def preprocess(chunks=None):
     targets = root_targets(chunks)
     log("  urimalsaem: %s root-stub target headwords (%.0fs)"
         % (format(len(targets), ","), time.time() - t0))
-    first_sense = {}        # target headword -> (code, def)
-    pending = []            # (container list, row, X) of root stubs
+    # target headword -> {hanja stem: (code, def)}. 간단하다 is 簡單하다 (to
+    # be simple) and 間斷하다 (to be interrupted): a stub takes the sense of
+    # the one it shares its hanja with.
+    first_sense = {}
+    pending = []            # (container list, row, X, hanja) of root stubs
     n_items = 0
     routable = 0
     drop = collections.Counter()
@@ -594,35 +607,42 @@ def preprocess(chunks=None):
                     kept += 1
                 rm = RE_ROOT.match(d)
                 root = RE_WORD_MARK.sub("", rm.group(1)) if rm else None
-                if (tier == 0 and root is None and word in targets
-                        and word not in first_sense):
-                    first_sense[word] = (code, d)
+                if tier == 0 and root is None and word in targets:
+                    stem = hanja_stem(alts[0]) if alts else ""
+                    first_sense.setdefault(word, {}).setdefault(
+                        stem, (code, d))
                 w_tbl = (words, held["words"], late["words"])[tier]
                 n_tbl = (natives, held["natives"], late["natives"])[tier]
                 c_tbl = (chars, chars, late["chars"])[tier]
-                def put(tbl, k, row, hk):
+                def put(tbl, k, row, hk, stem=""):
                     if per_head[hk] >= CAP:
                         return False
                     per_head[hk] += 1
                     lst = tbl.setdefault(k, [])
                     lst.append(row)
                     if root is not None:
-                        pending.append((lst, row, root))
+                        pending.append((lst, row, root, stem))
                     return True
                 for k in hkeys:
                     if not put(w_tbl, k, [code, d, word],
-                               (tier, "w", word, k)):
+                               (tier, "w", word, k), k):
                         capped += 1
                 if native_key:
                     segs = [list(seg) for seg in alts[0]] if alts else []
-                    sig = (wtype, tuple(map(tuple, segs)))
+                    # The corpus numbers its homonyms: 달 the moon and 달 a
+                    # reed are one spelling and one word type, two groups.
+                    sig = (wtype, tuple(map(tuple, segs)),
+                           el.findtext("group_code") or "")
 
                     def head_index(k):
                         hi = nhead_idx.get((k, sig))
                         if hi is None:
                             hi = len(nheads.setdefault(k, []))
-                            nheads[k].append([wtype, segs])
+                            nheads[k].append([wtype, segs, 0])
                             nhead_idx[(k, sig)] = hi
+                        # Every sense counts, kept or capped: a homonym's
+                        # size is what pick_dominant goes by.
+                        nheads[k][hi][2] += 1
                         return hi
                     hi = head_index(native_key)
                     if not put(n_tbl, native_key, [code, d, hi],
@@ -638,7 +658,7 @@ def preprocess(chunks=None):
                                    (0, "n", word, PLACE_POS, hi)):
                             capped += 1
                 for c in char_keys:
-                    if not put(c_tbl, c, [code, d], (tier, "c", word, c)):
+                    if not put(c_tbl, c, [code, d], (tier, "c", word, c), c):
                         capped += 1
                 el.clear()
         log("  %s: %s items (%.1fs)" % (name, format(n_items - n0, ","),
@@ -649,8 +669,11 @@ def preprocess(chunks=None):
     # Root-stub resolution: replace in place (the stub keeps its slot, so
     # 긴밀 leads with 긴밀하다's sense), or remove.
     root_resolved = root_dropped = 0
-    for lst, row, root in pending:
-        fs = first_sense.get(root)
+    for lst, row, root, stem in pending:
+        senses = first_sense.get(root, {})
+        fs = senses.get(stem)
+        if fs is None and len(senses) == 1:
+            fs = next(iter(senses.values()))
         if fs:
             row[0], row[1] = fs
             root_resolved += 1
@@ -789,11 +812,24 @@ def hanja_stem(segs):
     return RE_WS.sub("", unicodedata.normalize("NFC", stem))
 
 
-def pick_dominant(inter, words_out):
+# Keys the rules below get wrong, by the hanja stem to take ("" the native
+# word): 구하다 is to seek (求) before it is to rescue (救), and 심심하다 is
+# to be bored, not 甚深.
+DOMINANT_OVERRIDES = {"구하다|동사": "求", "심심하다|형용사": ""}
+
+
+def pick_dominant(inter, words_out, mixed_stems, means, compounds_of,
+                  canonical):
     """Resolve every natives key to ONE headword (SPEC "DOMINANT
-    HOMOGRAPH"). Among the headwords with a surviving row, the one whose
-    hanja stem is a words_out key carrying the lowest f bucket wins, else
-    the one with the most rows, else the first in corpus order. The key's
+    HOMOGRAPH", revised 2026-12-29). Among the headwords with a surviving
+    row, in order: the one whose hanja stem Wiktionary writes for the word
+    (`mixed_stems`: 願 for 원하다); the one whose English gloss shares a word
+    with the headword's first gloss (`means`: 발전하다 is "to develop", 發展,
+    before "to generate power", 發電); the one whose stem carries the lowest f
+    bucket; a native word before a loanword (풀 grass, not a pool); the one
+    with the most senses in the corpus (달 the moon, not a reed); the one that
+    matches a later gloss; the one whose stem builds the most other words
+    (`compounds_of`); the first in corpus order. The key's
     rows are cut to that headword (and lose their headword index), and
     inter gains "native_types" and "native_segments" (word_type and
     segments of the chosen headword), the tables the build reads.
@@ -807,7 +843,7 @@ def pick_dominant(inter, words_out):
 
     def bucket(hi, k):
         stem = hanja_stem(heads[k][hi][1])
-        f = [s["f"] for s in words_out.get(stem, ()) if "f" in s]
+        f = [s["f"] for s in words_out.get(canonical(stem), ()) if "f" in s]
         return min(f) if f else None
 
     for k, rows in natives.items():
@@ -819,20 +855,29 @@ def pick_dominant(inter, words_out):
             ranked = []
             for hi in cands:
                 f = bucket(hi, k)
-                ranked.append((f if f is not None else FREQ_UNRANKED,
-                               -counts[hi], hi))
+                stem = hanja_stem(heads[k][hi][1])
+                gloss = means(k, stem) if stem else FREQ_UNRANKED
+                ranked.append((canonical(stem) not in mixed_stems.get(k, ()),
+                               gloss != 0,
+                               f if f is not None else FREQ_UNRANKED,
+                               heads[k][hi][0] == "외래어",
+                               -heads[k][hi][2],
+                               gloss,
+                               -compounds_of(stem) if stem else 0, hi))
             ranked.sort()
-            best = ranked[0][2]
-            if ranked[0][0] != FREQ_UNRANKED:
-                by_rule["f bucket"] += 1
-            elif ranked[0][1] != ranked[1][1]:
-                by_rule["most senses"] += 1
-            else:
-                by_rule["first"] += 1
+            best = ranked[0][-1]
+            if k in DOMINANT_OVERRIDES:
+                best = next((r[-1] for r in ranked if canonical(hanja_stem(
+                    heads[k][r[-1]][1])) == DOMINANT_OVERRIDES[k]), best)
+            rule = next((i for i in range(7)
+                         if ranked[0][i] != ranked[1][i]), 7)
+            by_rule[("Wiktionary's hanja", "first gloss", "f bucket",
+                     "native before loan", "most senses", "later gloss",
+                     "most compounds", "first")[rule]] += 1
             if best != cands[0]:
                 changed += 1
         natives[k] = [r[:2] for r in rows if r[2] == best]
-        wtype, segs = heads[k][best]
+        wtype, segs = heads[k][best][:2]
         if wtype:
             native_types[k] = wtype
         if segs:
