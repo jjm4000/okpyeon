@@ -9,8 +9,7 @@
  * read extension/data/native.json, extension/data/words.json and
  * pipeline/cache/kaikki-Korean.jsonl, and skip with a notice when the cache
  * file is absent. Numbers pinned per SPEC "Deconjugation": recall floor
- * 99.5% (the Python reference, pipeline/spike_deconjugation.py, measured
- * 99.90%), precision ceiling 4% (measured 3.52%).
+ * 99.5% (measured 99.92%), precision ceiling 4% (measured 3.55%).
  */
 
 import assert from "node:assert/strict";
@@ -177,6 +176,31 @@ test("infinitiveLemmas: only the -어 form, regular and irregular", () => {
   assert.deepEqual(infinitiveLemmas("주"), []);
   assert.deepEqual(infinitiveLemmas(""), []);
   assert.deepEqual(infinitiveLemmas("ab"), []);
+});
+
+test("irregular restorations are refused for the stems that are regular", () => {
+  const never = (form, lemma) =>
+    assert.ok(!deconjugate(form, { minSyllables: 1 }).includes(lemma), `${form} is never ${lemma}`);
+  never("밀어", "믿다");
+  never("얼어", "얻다");
+  never("지워", "집다");
+  never("낼", "넣다");
+  never("낼", "낳다");
+  never("죽여", "죽다");
+  never("보여", "보다");
+  never("말을", "말다");
+  never("갔니", "갈다");
+  for (const [form, lemma] of [["들어", "듣다"], ["걸으면", "걷다"], ["도와", "돕다"], ["나아", "낫다"],
+    ["빨개", "빨갛다"], ["하여", "하다"], ["들은", "듣다"], ["이르렀어", "이르다"], ["아나", "알다"]]) {
+    assert.ok(deconjugate(form).includes(lemma), `${form} -> ${lemma}`);
+  }
+});
+
+test("contracted endings are read only on request", () => {
+  assert.ok(!deconjugate("있긴").includes("있다"));
+  assert.ok(deconjugate("있긴", { contracted: true }).includes("있다"));
+  assert.ok(deconjugate("좋군", { contracted: true }).includes("좋다"));
+  assert.ok(!deconjugate("누군", { contracted: true }).includes("누다"), "군 follows a closed syllable");
 });
 
 test("the surface itself is never returned", () => {

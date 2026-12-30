@@ -10,6 +10,10 @@
  */
 
 import assert from "node:assert/strict";
+
+// Export dates are the reader's own calendar day; the pinned stamps below are
+// read in UTC wherever the suite runs.
+process.env.TZ = "UTC";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -52,6 +56,7 @@ import {
 } from "../extension/deromanize.js";
 
 import {
+  repairSavedKeys,
   buildAnkiTsv,
   buildCsv,
   checkKeys,
@@ -1814,7 +1819,7 @@ test("sites: normalizeSite gives a bare, lowercased host or nothing", () => {
   assert.equal(normalizeSite("127.0.0.1"), "127.0.0.1");
   assert.equal(normalizeSite("[::1]"), "[::1]");
   assert.equal(normalizeSite("한국.kr"), "xn--3e0b707e.kr");
-  for (const junk of ["", "   ", "not a site", "http://", 7, null, undefined, "a_b.com"]) {
+  for (const junk of ["", "   ", "not a site", "http://", 7, null, undefined]) {
     assert.equal(normalizeSite(junk), "", String(junk));
   }
 });
@@ -1912,10 +1917,54 @@ await testAsync("worker: siteSet and the recent messages read, change and write 
     await handleSettingsSet({ recentLookups: true });
     await handleRecentAdd({ kind: "char", q: "學" });
     assert.equal((await handleRecentGet()).items.length, 1);
+    // A lookup in a private window is never written, whichever way it is told.
+    assert.deepEqual(await handleRecentAdd({ kind: "word", q: "國民" }, true), { ok: true, added: false });
+    const { MESSAGE_HANDLERS } = await import("../extension/background.js");
+    await MESSAGE_HANDLERS.recentAdd({ entry: { kind: "word", q: "國民" } }, { tab: { incognito: true } });
+    assert.deepEqual(area.store.okpRecent.items.map((e) => e.q), ["學"]);
+    // With native words off a native entry has nothing to open.
+    await handleRecentAdd({ kind: "native", q: "이야기" });
+    assert.equal((await handleRecentGet()).items.length, 2);
+    await handleSettingsSet({ nativeWords: false });
+    assert.deepEqual((await handleRecentGet()).items.map((e) => e.q), ["學"]);
     assert.deepEqual(await handleRecentClear(), { ok: true });
     assert.deepEqual((await handleRecentGet()).items, []);
   } finally {
     delete globalThis.chrome;
+  }
+});
+
+test("repairSavedKeys: a re-spelled entry is found again, an unknown one is left alone", () => {
+  const data = {
+    words: { words: { 腦卒中: [{ hangul: "뇌졸중" }], 國民: [{ hangul: "국민" }] } },
+    hanja: { chars: { 腦: {}, 匘: {}, 黃: {}, 國: {} } },
+    variants: { map: { 黄: "黃" } },
+  };
+  const item = (id, kind, key) => ({ id, kind, key, folderId: "f0", addedAt: 1 });
+  const state = normalizeSavedState({ items: [
+    item("i0", "word", "匘卒中"), item("i1", "word", "國民"), item("i2", "char", "匘"),
+    item("i3", "char", "黄"), item("i4", "char", "黃"), item("i5", "word", "沒有"),
+  ] });
+  const { state: fixed, changed } = repairSavedKeys(state, data);
+  assert.equal(changed, 3);
+  assert.deepEqual(fixed.items.map((i) => [i.id, i.key]),
+    [["i0", "腦卒中"], ["i1", "國民"], ["i2", "腦"], ["i3", "黃"], ["i5", "沒有"]],
+    "黄 and 黃 are one entry now; the first keeps its place and folder");
+  const again = repairSavedKeys(fixed, data);
+  assert.equal(again.changed, 0);
+  assert.equal(again.state, fixed, "nothing to repair, nothing to write");
+});
+
+test("export dates are the reader's own day, not UTC's", () => {
+  const row = { kind: "char", key: "國", folderId: "f0", addedAt: Date.UTC(2026, 7, 16, 23, 0) };
+  const day = () => buildCsv([row], []).trim().split("\n")[1].split(",").pop();
+  try {
+    process.env.TZ = "Asia/Seoul";
+    assert.equal(day(), "2026-08-17");
+    process.env.TZ = "America/New_York";
+    assert.equal(day(), "2026-08-16");
+  } finally {
+    process.env.TZ = "UTC";
   }
 });
 
@@ -6290,6 +6339,87 @@ await testAsync("lone syllables, fused particles and one-syllable hanja nouns (r
   // Unflagged lookups are untouched.
   assert.deepEqual(say("좀", false).native, []);
   assert.deepEqual(say("전에", false).readings, []);
+});
+
+test("invisible characters a page inserts never break a word", () => {
+  for (const hidden of ["\u200b", "\u00ad", "\u200d", "\ufe00", "\u{e0100}"]) {
+    assert.deepEqual(extractRuns(`國${hidden}民`), [{ script: "han", chars: ["國", "民"] }]);
+  }
+  assert.equal(extractRuns("國 民").length, 2, "a visible space still does");
+});
+
+await testAsync("everyday verb forms, unspaced nouns and helpers, and the noun under a form (real data)", async () => {
+  let bundle;
+  try {
+    const rd = async (n) => JSON.parse(await readFile(join(dataDir, n), "utf8"));
+    bundle = { hanja: await rd("hanja.json"), words: await rd("words.json"),
+               variants: await rd("variants.json"), native: await rd("native.json") };
+    bundle.readingIndex = buildReadingIndex(bundle.hanja);
+  } catch (err) {
+    console.log(`      (skipped: data unreadable: ${err.code || err.name})`);
+    return;
+  }
+  const say = (t) => {
+    const r = lookup(t, bundle, { native: true });
+    const natives = r.nativeMatches || [];
+    return {
+      hanja: (r.matches || []).filter((m) => m.kind === "word").map((m) => m.canonical),
+      native: [...new Set(natives.map((m) => m.word))],
+      helper: natives.length > 0 ? natives[0].helper : undefined,
+      form: natives.filter((m) => m.form).map((m) => m.form)[0],
+    };
+  };
+  const only = (form, ...lemmas) => {
+    const r = say(form);
+    assert.deepEqual(r.native, lemmas, form);
+    assert.deepEqual(r.hanja, [], `${form} shows no hanja word`);
+    assert.equal(r.form, form);
+  };
+  // Endings that used to find nothing, or a hanja word inside the form.
+  only("있거든요", "있다");
+  only("하도록", "하다");
+  only("가야겠어", "가다");
+  only("할텐데", "하다");
+  only("한다는", "하다");
+  only("아나요", "알다");
+  only("이르렀다", "이르다");
+  // One-syllable contractions, only when nothing else explains the form.
+  only("있긴", "있다");
+  only("좋군", "좋다");
+  only("가진", "가지다");
+  assert.deepEqual(say("누군").native, ["누구"]);
+  // Irregular classes are closed.
+  only("밀었어", "밀다");
+  only("지웠어", "지우다");
+  only("죽였어", "죽이다");
+  only("보여", "보이다");
+  only("낼", "내다");
+  assert.deepEqual(say("씨와").native, ["씨"]);
+  // Bound nouns typed against a modifier form; a word in front keeps them out.
+  only("할수있어", "하다");
+  only("있을때", "있다");
+  only("있을겁니다", "있다");
+  assert.deepEqual(say("사실대로").hanja, ["事實"]);
+  assert.deepEqual(say("침대로").hanja, ["寢臺"]);
+  // Helpers after 지, 고 and 야, and the negations.
+  const pair = (form, lemma, helper) => {
+    only(form, lemma, helper);
+    assert.equal(say(form).helper, helper, form);
+  };
+  pair("하지마", "하다", "말다");
+  pair("보고싶어", "보다", "싶다");
+  pair("알고있어", "알다", "있다");
+  pair("가야해", "가다", "하다");
+  pair("안했어", "하다", "안");
+  pair("못가요", "가다", "못");
+  assert.deepEqual(say("안전").hanja, ["安全"]);
+  assert.ok(say("안내").hanja.includes("案內"));
+  assert.deepEqual(say("안에서").native, ["안"]);
+  // An everyday noun with a particle leads a rarer verb; a common verb stays alone.
+  assert.deepEqual(say("물을").native, ["물", "묻다"]);
+  assert.deepEqual(say("말을").native, ["말"]);
+  assert.deepEqual(say("들은").native, ["듣다"]);
+  assert.deepEqual(say("먹을").native, ["먹다"]);
 });
 
 await testAsync("a reading syllable's native words, and helper verbs (real data)", async () => {

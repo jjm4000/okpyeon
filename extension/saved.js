@@ -117,7 +117,7 @@ function counterFrom(stored, used) {
 
 /**
  * Coerce anything at all (missing record, older shape, hand-edited junk) into a
- * valid v1 saved state. Items whose kind or key is unusable are dropped;
+ * valid saved state. Items whose kind or key is unusable are dropped;
  * items pointing at a folder that no longer exists fall back to f0; duplicate
  * identities collapse to the first one (identity is (kind, key) by SPEC, so
  * duplicates are structurally impossible downstream).
@@ -193,6 +193,45 @@ export function normalizeSavedState(raw) {
   return { v: SAVED_VERSION, folders, items, nextFolder, nextItem };
 }
 
+/**
+ * Repaired saved keys ADDENDUM (2026-12-29): a data rebuild can re-spell an
+ * entry, and the saved list stores spellings. 1.x filed 腦 under 匘, so a
+ * saved 뇌졸중 is the key 匘卒中, which today's tables spell 腦卒中; 1.1 and 1.2
+ * kept 黄 and 黃 apart. A word the tables no longer know, or a character they
+ * file elsewhere, is re-spelled character by character; one that stays
+ * unknown is left as it is (the saved view says so). Two items that come out
+ * the same keep the first.
+ */
+const RESPELLED = { 匘: "腦" };
+
+export function repairSavedKeys(state, data) {
+  const words = data?.words?.words ?? {};
+  const chars = data?.hanja?.chars ?? {};
+  const map = data?.variants?.map ?? {};
+  const respell = (key) => [...key]
+    .map((ch) => (hasOwn(RESPELLED, ch) ? RESPELLED[ch] : hasOwn(map, ch) ? map[ch] : ch)).join("");
+  let changed = 0;
+  const seen = new Set();
+  const items = [];
+  for (const item of state.items) {
+    const table = item.kind === "char" ? chars : words;
+    let key = item.key;
+    // 匘 has a card of its own, but only 腦 could have been meant.
+    if (!hasOwn(table, key) || hasOwn(RESPELLED, key)) {
+      const next = respell(key);
+      if (next !== key && hasOwn(table, next)) {
+        key = next;
+        changed += 1;
+      }
+    }
+    const identity = savedMapKey(item.kind, key);
+    if (seen.has(identity)) continue;
+    seen.add(identity);
+    items.push(key === item.key ? item : { ...item, key });
+  }
+  return { state: changed > 0 ? { ...state, items } : state, changed };
+}
+
 /** The first valid token, else the default. */
 function oneOf(value, allowed, fallback) {
   return typeof value === "string" && allowed.includes(value) ? value : fallback;
@@ -266,7 +305,7 @@ export function normalizeSettings(raw, savedState) {
 /** How many sites the list keeps. */
 export const SITES_CAP = 500;
 
-const HOST_NAME = /^[a-z0-9-]+(\.[a-z0-9-]+)*$/;
+const HOST_NAME = /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/;
 const HOST_IPV6 = /^\[[0-9a-f:.]+\]$/;
 
 /**
@@ -824,11 +863,16 @@ function csvField(value) {
   return /[",\n\r]/.test(value) ? `"${value.split('"').join('""')}"` : value;
 }
 
-/** addedAt -> ISO calendar date. A missing or unusable stamp renders empty. */
+/**
+ * addedAt -> YYYY-MM-DD, the day it was where the reader is (the filename's
+ * day too). A missing or unusable stamp renders empty.
+ */
 function isoDate(addedAt) {
   if (!Number.isFinite(addedAt) || addedAt <= 0) return "";
   const date = new Date(addedAt);
-  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 /**

@@ -34,6 +34,20 @@ current review clears.
   subtitle tokens: nothing found for 3.69% of the token mass, down from
   4.00%. Six native entries that held hanja senses ("亂: revolt" under
   난) lost them.
+- **Everyday verb forms.** 하지마 ("don't") showed 夏至, the summer
+  solstice, 보고싶어 ("I miss you") showed 寶庫, and 있거든요, 할수 and 아나요
+  found nothing. Common endings, words typed without a space, and 안 or 못 in
+  front of a verb now resolve, and the generator no longer offers wrong
+  verbs (죽였어, "killed", listed 죽다, "die", first). Nothing found for
+  3.22% of the token mass, down from 3.69%.
+- **Saved words survive the 腦 fix.** 44 saved words spelled with 匘 are
+  re-spelled on update.
+- **Popup and sidebar fixes from a full review** (SPEC "Popup and sidebar
+  behaviour"): the popup no longer reopens after Escape or on a right
+  click, works inside modal dialogs and full screen, and survives other
+  parts of a page scrolling; going back in the sidebar returns to the same
+  place; deleting a folder can only delete the folder the question names;
+  the CSV opens correctly in Excel; private windows leave no recent lookups.
 - **The popup's "Turn off on <site>" line scrolls with the cards.** It
   was pinned to the popup's bottom edge and took a line from every view;
   now it sits after the cards.
@@ -726,7 +740,7 @@ short forms.
 - **Word-level readings** (on main since 1.4): mockup A over B (inline
   in the head) and C (per character, ruby style). The roadmap's plan of
   aligning per-character readings measured wrong 8 to 9% of the time,
-  so both languages are attested-only; pipeline/spike_word_readings.py
+  so both languages are attested-only; pipeline/spike_word_readings.py (since removed)
   is the record. Japanese order: Sino first was chosen, then reversed
   the same day to the everyday reading first. Wiktionary cannot say
   which reading is everyday (it orders by etymology: 相對 lists あいたい

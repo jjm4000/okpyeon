@@ -1014,6 +1014,17 @@
     check("the results box is the element that actually scrolls",
       (function () { results.scrollTop = 60; return results.scrollTop === 60; })(),
       "scrollTop=" + results.scrollTop);
+    var deepScroll = results.scrollHeight - results.clientHeight;
+    results.scrollTop = deepScroll;
+    var deepAt = results.scrollTop;
+    api.queryAll(".entry-row.nav")[0].click();
+    await wait(TAIL);
+    var drilledTo = results.scrollTop;
+    api.query(".crumb").click();
+    await wait(TAIL);
+    check("going back returns the results box to where it was; a drill-down starts at its top",
+      deepAt > 0 && drilledTo === 0 && Math.abs(results.scrollTop - deepAt) <= 2,
+      "left at " + deepAt + ", drilled " + drilledTo + ", back at " + results.scrollTop);
     check("the panel refuses to scroll — there is no nested scroller",
       api.scrollTop(60) === 0, "panelScrollTop=" + api.scrollTop());
     // The single-scroll-container invariant, stated over the whole column
@@ -2381,6 +2392,11 @@
       barInline.hidden === true && store.state().folders.length === 3 &&
       savedView.filter() === examId);
     byId("okp-saved-delete").click();
+    setFilter("");
+    check("changing the filter closes a question about the folder that was showing",
+      barInline.hidden === true && store.state().folders.length === 3);
+    setFilter(examId);
+    byId("okp-saved-delete").click();
     barInline.querySelector(".saved-confirm-yes").click();
     await wait(TAIL);
     check("deleting a folder rehomes its items to f0 and falls back to All",
@@ -2403,8 +2419,36 @@
       moveSel.value === "" && moveSel.options[0].textContent === "Move to…" &&
       savedView.selection().length === 1,
       JSON.stringify(store.state().items));
+    setFilter("f0");
+    check("an item checked under another folder is out of reach while it is out of sight",
+      savedView.selection().length === 0, JSON.stringify(savedView.selection()));
+    setFilter("");
     setSelectAll(true);
     setSelectAll(false);
+    // Nothing checked: the move would take everything shown, so it asks.
+    moveSel.value = readingsId;
+    fireChange(moveSel);
+    await wait(TAIL);
+    var moveAsk = actsInline.querySelector(".saved-confirm--move");
+    check("Move to… with nothing checked asks before it moves everything shown",
+      !!moveAsk && moveAsk.querySelector(".saved-confirm-text").textContent ===
+        "Move all 5 shown to Readings list?" &&
+      store.state().items.filter(function (it) { return it.folderId === readingsId; }).length === 1,
+      actsInline.textContent);
+    actsInline.querySelector(".saved-confirm-no").click();
+    // The keyboard: a row's text opens it, a band's name folds the band.
+    var bandName = folderHeads()[0].querySelector(".saved-folder-name");
+    bandName.focus();
+    bandName.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    var bandAgain = folderHeads()[0].querySelector(".saved-folder-name");
+    check("a folder band folds from the keyboard and keeps the focus",
+      bandAgain.getAttribute("role") === "button" &&
+      bandAgain.getAttribute("aria-expanded") === "false" && document.activeElement === bandAgain,
+      bandAgain.outerHTML);
+    bandAgain.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    check("a saved row's text is a link in the tab order",
+      rowFor("國").querySelector(".saved-text").getAttribute("role") === "link" &&
+      rowFor("國").querySelector(".saved-text").tabIndex === 0);
 
     setChecked(rowFor("國").querySelector(".saved-check"), true);
     setChecked(rowFor("民").querySelector(".saved-check"), true);
@@ -2477,6 +2521,9 @@
       anchor.getAttribute("download") + " " + anchor.getAttribute("data-count") +
       "/" + anchor.getAttribute("data-skipped"));
 
+    check("and the view says how many it left out",
+      document.querySelector(".saved-count").textContent === "1 left out: no longer in the dictionary",
+      document.querySelector(".saved-count").textContent);
     exportBtn.click();
     actsInline.querySelector(".saved-export-csv").click();
     await wait(TAIL);
@@ -2490,8 +2537,8 @@
     check("it writes one row per exported item, folder name and date included",
       csvLines.length === 3 &&
       csvLines[1].indexOf("word,國民,국민,") === 0 &&
-      csvLines[1].indexOf(",Saved,2026-08-17") > 0 &&
-      csvLines[2].indexOf(",Readings list,2026-08-17") > 0,
+      /,Saved,2026-08-1[67]$/.test(csvLines[1]) &&
+      /,Readings list,2026-08-1[67]$/.test(csvLines[2]),
       JSON.stringify(csvLines));
     check("the CSV download is the same object, re-pointed at the other format",
       anchor.getAttribute("data-format") === "csv" &&

@@ -579,6 +579,28 @@
   "saved_moveTo": {
     "message": "폴더로 이동…"
   },
+  "saved_moveN": {
+    "message": "표시된 항목 $COUNT$개를 모두 ‘$FOLDER$’ 폴더로 옮길까요?",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "folder": {
+        "content": "$2"
+      }
+    }
+  },
+  "saved_move": {
+    "message": "이동"
+  },
+  "saved_exportSkipped": {
+    "message": "사전에서 사라진 항목 $COUNT$개는 제외했습니다",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "saved_moved": {
     "message": "$COUNT$개를 ‘$FOLDER$’ 폴더로 이동",
     "placeholders": {

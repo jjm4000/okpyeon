@@ -473,7 +473,8 @@
     // form plus the helper 주다. 말 is the native word beside 末's reading.
     "보이다": [{ pos: "verb", glosses: ["to be seen"], origin: "native", f: 2 }],
     "주다": [{ pos: "verb", glosses: ["to give", "for someone"], origin: "native", f: 2 }],
-    "말": [{ pos: "noun", glosses: ["speech; language"], origin: "native" }]
+    "말": [{ pos: "noun", glosses: ["speech; language"], origin: "native" }],
+    "안": [{ pos: "adv", glosses: ["not"], origin: "native" }]
   };
   var nativeReads = 0;
 

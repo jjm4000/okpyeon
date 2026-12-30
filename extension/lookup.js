@@ -1,5 +1,5 @@
 /**
- * Hanja Hover — pure lookup logic.
+ * Okpyeon: pure lookup logic.
  *
  * This module deliberately contains NO chrome.* API usage so that it can be
  * imported and unit-tested in plain Node (see test/lookup.test.mjs).
@@ -93,6 +93,10 @@ export function isLevel(v) {
 
 const HAN_CHAR = /\p{Script=Han}/u;
 const HANGUL_CHAR = /\p{Script=Hangul}/u;
+// Characters a page inserts without showing them: the zero-width space and
+// joiners, the soft hyphen, the variation selectors that pick a kanji's
+// shape. A selection carries them along.
+const INVISIBLE_CHAR = /\p{Default_Ignorable_Code_Point}/u;
 
 const hasOwn = (obj, key) =>
   obj != null && Object.prototype.hasOwnProperty.call(obj, key);
@@ -117,6 +121,7 @@ export function normalize(text) {
  * characters, preserving order. Anything that is neither Han nor Hangul breaks
  * a run, and a script change also breaks a run, so segmentation never spans a
  * boundary (e.g. "國A民" cannot match the word 國民, and "國민" yields two runs).
+ * An invisible character (INVISIBLE_CHAR) is dropped and breaks nothing.
  * The cap applies to the total number of relevant characters across all runs.
  *
  * @returns {Array<{script:"han"|"hangul", chars:string[]}>}
@@ -127,6 +132,7 @@ export function extractRuns(text, cap = MAX_RELEVANT_CHARS) {
   let taken = 0;
   for (const ch of normalize(text)) {
     if (taken >= cap) break;
+    if (INVISIBLE_CHAR.test(ch)) continue;
     const script = isHan(ch) ? "han" : isHangul(ch) ? "hangul" : null;
     if (script === null) {
       current = null;
@@ -411,13 +417,6 @@ function buildCharMatch(item, entry) {
   return match;
 }
 
-/**
- * ADDENDUM {type:"compounds"}: join a char's complete `cw` index against
- * words.json. Pure; the chrome glue in background.js calls this. The incoming
- * char is NFC-normalized and variant-mapped like any lookup input. Returns
- * the SPEC response array (order = cw order); unknown char or missing index
- * yields [].
- */
 /** Join an ordered list of spellings against words.json into SPEC row shape. */
 function joinSpellings(spellings, wordTable) {
   const out = [];
@@ -449,6 +448,13 @@ function joinSpellings(spellings, wordTable) {
   return out;
 }
 
+/**
+ * ADDENDUM {type:"compounds"}: join a char's complete `cw` index against
+ * words.json. Pure; the chrome glue in background.js calls this. The incoming
+ * char is NFC-normalized and variant-mapped like any lookup input. Returns
+ * the SPEC response array (order = cw order); unknown char or missing index
+ * yields [].
+ */
 export function buildFullCompounds(char, data) {
   if (typeof char !== "string" || char.length === 0) return [];
   const variantMap = data?.variants?.map ?? {};
@@ -593,7 +599,8 @@ export function buildReadingIndex(hanjaData) {
 
 /**
  * Resolve the reading index for a bundle, preferring a caller-supplied cache.
- * Only called on the rule 3c path, so the index is never built unnecessarily.
+ * Called for a lone syllable (rule 3c) and, flagged, for a one-syllable
+ * remainder before a particle; background.js builds it once and keeps it.
  */
 function resolveReadingIndex(bundle) {
   if (typeof bundle.getReadingIndex === "function") return bundle.getReadingIndex();
@@ -706,30 +713,16 @@ export function buildMatches(text, data, native) {
         }
       }
     } else {
-      // Whole-word precedence (flagged only): a native headword for the
-      // entire run keeps rule 3b off it; the native pass answers for it in
-      // buildNativeMatches. What the claim leaves (a josa at most) is still
-      // rule 3b's, so the two passes agree syllable for syllable.
-      // Deconjugation ADDENDUM: a conjugated verb or adjective claims the
-      // run the same way when no headword does (먹었어 is 먹다's, so rule 3b
-      // never splits 工夫 off 공부했어). Flagged only, like the headword
-      // claim, so the generator never runs on the unflagged path.
-      let claimed = native === true ? nativeWholeLength(run.chars, bundle) : 0;
-      if (native === true && claimed === 0) claimed = deconjugatedLength(run.chars, bundle);
-      let rest = claimed > 0 ? run.chars.slice(claimed) : run.chars;
-      // Second-pass resolver ADDENDUM: a particle comes off (rule 3b sees
-      // only the remainder), and a native answer leaves rule 3b nothing.
-      if (native === true && claimed === 0) {
-        const second = secondPass(run.chars, bundle);
-        if (second !== null && second.reading) {
-          const reading = readingMatch(second.reading, bundle);
-          if (reading !== null) readingMatches.push(reading);
-        }
-        if (second !== null) rest = second.keep || [];
-        // Unknown loanwords ADDENDUM: a transliteration answers nothing.
-        else if (unknownLoanword(run.chars, bundle)) rest = [];
-        // Start-word ADDENDUM: the native pass answers for a start word.
-        rest = rest.slice(startWordLength(rest, bundle));
+      // Flagged only: what the native side claims of the run never reaches
+      // rule 3b (readRun, shared with buildNativeMatches so the two agree
+      // syllable for syllable). Unflagged, rule 3b sees the whole run and the
+      // native table is never read.
+      let rest = run.chars;
+      if (native === true) {
+        const read = readRun(run.chars, bundle);
+        rest = read.rest;
+        const reading = read.reading === "" ? null : readingMatch(read.reading, bundle);
+        if (reading !== null) readingMatches.push(reading);
       }
       // Rule 3b: hangul reverse lookup.
       for (const span of segmentHangulRun(rest, byHangul, maxHangulLen)) {
@@ -995,23 +988,135 @@ function conjugatingEntries(nativeWords, lemma) {
 }
 
 /**
- * The generator's output per form, remembered. The gate asks for one form
- * from three places (buildMatches, buildNativeMatches, coverageOf) and the
- * romanized path asks for up to RESOLVE_CAP candidates per query, so the
- * memo keeps the generator to one run per distinct form. Pure input to pure
- * output, so the memo can never go stale; it is bounded by being cleared
- * when it fills, which costs one recomputation and nothing else.
+ * How the flagged path reads one hangul run, decided once. buildMatches,
+ * buildNativeMatches and coverageOf all act on this answer, so what one
+ * takes off the run the others never see. The claims, in order; the first
+ * that holds wins:
+ *
+ *   1. a native headword for the whole run, but for a trailing syllable
+ *      (nativeWholeLength): 가공되다가 is 가공되다;
+ *   2. a conjugated verb or adjective (deconjugatedClaim): 먹었어 is 먹다;
+ *   3. the word under a particle or a contraction (secondPass): 엄마한테 is
+ *      엄마, 그건 is 그것, 전에 the hanja read 전;
+ *   4. a negated verb (negationClaim): 안했어 is 안 + 하다;
+ *   5. an unknown loanword, which answers nothing (unknownLoanword): 프랭크;
+ *   6. a native word at the start that a hanja word begins inside
+ *      (startWord): 다음주에 is 다음, not 飮酒.
+ *
+ * The answer: `words` are native headwords to show ({word, pos}, pos a Set or
+ * null for every POS); `form` is a conjugated reading ({surface, lemmas,
+ * helper}) or null; `wordsFirst` true when both answer and the words lead
+ * (물을: 물, then 묻다); `reading` a syllable whose hanja list answers, or "";
+ * `rest` the syllables left to rule 3b and the native pass; `claimed` how
+ * many syllables from the first the claim itself explains; `blank` true when
+ * the run is a loanword that answers nothing.
  */
-const DECONJUGATE_MEMO_CAP = 1024;
-const deconjugateMemo = new Map();
+function decideRun(chars, bundle) {
+  const read = {
+    words: [], form: null, wordsFirst: false, reading: "", rest: chars, claimed: 0, blank: false,
+  };
+  const take = (length) => {
+    read.claimed = length;
+    read.rest = chars.slice(length);
+    return read;
+  };
 
-function deconjugateMemoized(form) {
-  const known = deconjugateMemo.get(form);
+  const whole = nativeWholeLength(chars, bundle);
+  if (whole > 0) {
+    read.words.push({ word: chars.slice(0, whole).join(""), pos: null });
+    return take(whole);
+  }
+  const claim = deconjugatedClaim(chars, bundle);
+  if (claim.length > 0) {
+    read.form = {
+      surface: chars.slice(0, claim.length).join(""), lemmas: claim.lemmas, helper: claim.helper,
+    };
+    const noun = claim.helper === undefined && claim.length === chars.length
+      ? nounUnderForm(chars, claim.lemmas, bundle) : null;
+    if (noun !== null) {
+      read.words.push({ word: noun.word, pos: NOUN_POS });
+      read.wordsFirst = noun.leads;
+    }
+    return take(claim.length);
+  }
+
+  const second = secondPass(chars, bundle);
+  if (second !== null) {
+    take(chars.length);
+    if (second.reading) {
+      // A reading list is a weak answer: it explains one syllable of the run.
+      read.reading = second.reading;
+      read.claimed = 0;
+      return read;
+    }
+    if (second.keep) read.rest = second.keep;
+    else read.words.push({ word: second.word, pos: second.pos });
+  } else {
+    const negated = negationClaim(chars, bundle);
+    if (negated !== null) {
+      read.form = { surface: chars.join(""), lemmas: negated.lemmas, helper: negated.helper };
+      return take(chars.length);
+    }
+    if (unknownLoanword(chars, bundle)) {
+      read.rest = [];
+      read.blank = true;
+      return read;
+    }
+  }
+  const start = startWord(read.rest, bundle);
+  if (start !== null) {
+    read.words.push({ word: start.word, pos: null });
+    read.rest = read.rest.slice(start.length);
+    if (read.claimed === 0) read.claimed = start.length;
+  }
+  return read;
+}
+
+/**
+ * Noun or verb ADDENDUM (2026-12-29): two syllables that are a verb form and
+ * just as well an everyday noun with a particle: 물을 is 물 + 을 far more
+ * often than 묻다's, 때는 is 때 + 는. A common verb keeps the run to itself
+ * (사는, 들은: frequency bucket 2 and under); otherwise the noun joins, and
+ * leads unless the verb is nearly as common. Null when no such noun fits.
+ *
+ * The nouns are those the subtitle list uses alone at least 100 times and
+ * mainly as nouns. The rest of the table's one-syllable nouns are rare beside
+ * the verb they collide with: 먹을 is 먹다's, not 먹 (an ink stick) + 을.
+ */
+const EVERYDAY_NOUNS = new Set([..."때줄말일날새알밤살집손눈개물옷입별밥약딸칼달길짐짓배뒤몸불꿈발피숨팔신속힘벌비끝잠목땅맛귀풀돌삶섬뜻쥐닭혀씨돈술방꽃코빵숲앞"]);
+const NOUN_PARTICLES = new Set([..."은는을를도이"]);
+const NOUN_POS = new Set(["noun"]);
+
+function nounUnderForm(chars, lemmas, bundle) {
+  if (chars.length !== 2 || !EVERYDAY_NOUNS.has(chars[0]) || !NOUN_PARTICLES.has(chars[1])) return null;
+  const nativeWords = (bundle.native && bundle.native.words) || {};
+  if (entriesWithPos(nativeWords, chars[0], NOUN_POS).length === 0) return null;
+  const f = Math.min(...lemmas.map((lemma) => lemmaFrequency(nativeWords, lemma)));
+  return f <= 2 ? null : { word: chars[0], leads: f > 3 || chars[1] === "을" };
+}
+
+/**
+ * decideRun, remembered per bundle: one lookup asks for the same run two or
+ * three times, and a romanized query for up to RESOLVE_CAP candidates. The
+ * tables never change under a bundle, so an answer cannot go stale; the memo
+ * is cleared when it fills.
+ */
+const READ_MEMO_CAP = 1024;
+const readMemos = new WeakMap();
+
+function readRun(chars, bundle) {
+  let memo = readMemos.get(bundle);
+  if (memo === undefined) {
+    memo = new Map();
+    readMemos.set(bundle, memo);
+  }
+  const key = chars.join("");
+  const known = memo.get(key);
   if (known !== undefined) return known;
-  if (deconjugateMemo.size >= DECONJUGATE_MEMO_CAP) deconjugateMemo.clear();
-  const lemmas = deconjugate(form);
-  deconjugateMemo.set(form, lemmas);
-  return lemmas;
+  if (memo.size >= READ_MEMO_CAP) memo.clear();
+  const read = decideRun(chars, bundle);
+  memo.set(key, read);
+  return read;
 }
 
 /**
@@ -1071,7 +1176,12 @@ function deconjugatedClaim(chars, bundle) {
   // (할거야), then the run minus its last syllable.
   const tryForm = (length) => {
     const form = chars.slice(0, length).join("");
-    const lemmas = dictionaryLemmas(deconjugateMemoized(form), nativeWords);
+    let lemmas = dictionaryLemmas(deconjugate(form), nativeWords);
+    // The one-syllable contractions (있긴, 좋군) only when nothing else fits:
+    // 가진 is 가지다's, never 가다 + 지는.
+    if (lemmas.length === 0) {
+      lemmas = dictionaryLemmas(deconjugate(form, { contracted: true }), nativeWords);
+    }
     return lemmas.length > 0 ? { length, lemmas } : null;
   };
   if (chars.length > blocked) {
@@ -1103,7 +1213,11 @@ function deconjugatedClaim(chars, bundle) {
  * 선거야 is 選擧 plus 야, never 서다's 선 plus 거야.
  */
 const BOUND_NOUN_TAILS = {
-  거: ["잖아", "라고", "예요", "에요", "지요", "야", "죠", "지", "요", "다", "고", "니", "냐", "든", ""],
+  거: ["잖아", "라고", "예요", "에요", "지요", "야", "죠", "지", "요", "다", "고", "니", "냐", "든", "",
+    "같아", "같아요", "같은데", "같은데요", "같다", "같은", "같네", "같네요"],
+  // 겁니다 is 것입니다; 꺼 is how 거 is often typed.
+  겁: ["니다", "니까"],
+  꺼: ["야", "예요", "에요", "요", "지", "죠", "다", "라고", "잖아", "같아", "같아요", ""],
   것: ["입니다", "이에요", "이라고", "이야", "이다", "이죠", "이지", "이고", "은", "을", "이", "도", "만", ""],
   // 건 is 것은 or 것인 (하는건가요, 할건데), 걸 is 것을 (하는걸), 게 is 것이 (하는게).
   건: ["가요", "데요", "지도", "가", "데", "지", ""],
@@ -1111,19 +1225,48 @@ const BOUND_NOUN_TAILS = {
   게: [""],
 };
 
+/**
+ * Unspaced bound nouns ADDENDUM (2026-12-29): the other nouns that lean on a
+ * modifier form and are often typed against it: 할수 is 할 수, 있을때 있을 때,
+ * 좋을텐데 좋을 텐데 (터 + 인데). They are ordinary syllables too, so unlike
+ * 거 and 것 they claim nothing when a word already covers the part in front
+ * (사실대로 is 事實 + 대로, never 살다's 사실).
+ */
+const AFTER_NOUNS_TOO = new Set(["만", "만큼", "뿐", "대로", "동안"]);
+const LEANING_NOUN_TAILS = {
+  수: ["", "가", "는", "도", "밖에", "있어", "있어요", "있는", "있을", "있다", "있고", "있지", "있나", "있습니다",
+    "없어", "없어요", "없는", "없다", "없고", "없지", "없습니다"],
+  때: ["", "는", "도", "가", "까지", "마다", "부터", "에", "에는", "에도", "엔", "만", "쯤", "의", "처럼", "면"],
+  텐: ["데", "데요"],
+  테: ["니", "니까", "지만"],
+  줄: ["", "은", "도", "로", "을", "만", "이야"],
+  만: ["한", "하다", "해", "하지", "하네"],
+  만큼: ["", "은", "이나", "도"],
+  뿐: ["", "이야", "이에요", "이다", "이지", "이죠", "인데", "입니다", "만"],
+  대로: ["", "만"],
+  듯: ["", "이", "한", "해", "하다", "한데", "해요"],
+  동안: ["", "에", "은", "에도"],
+  적: ["", "이", "은", "도"],
+};
+
 function boundNounClaim(chars, nativeWords, blocked) {
   const run = chars.join("");
-  for (const noun of Object.keys(BOUND_NOUN_TAILS)) {
-    for (const tail of BOUND_NOUN_TAILS[noun]) {
-      const end = noun + tail;
-      if (!run.endsWith(end) || run.length <= end.length) continue;
-      const prefix = run.slice(0, run.length - end.length);
-      if (blocked > prefix.length) continue;
-      const last = prefix.codePointAt(prefix.length - 1) - 0xac00;
-      const coda = last >= 0 && last < 11172 ? last % 28 : -1;
-      if (coda !== 4 && coda !== 8) continue;   // ㄴ and ㄹ
-      const lemmas = dictionaryLemmas(deconjugate(prefix, { minSyllables: 1 }), nativeWords);
-      if (lemmas.length > 0) return { length: chars.length, lemmas };
+  for (const [tails, leaning] of [[BOUND_NOUN_TAILS, false], [LEANING_NOUN_TAILS, true]]) {
+    for (const noun of Object.keys(tails)) {
+      for (const tail of tails[noun]) {
+        const end = noun + tail;
+        if (!run.endsWith(end) || run.length <= end.length) continue;
+        const prefix = run.slice(0, run.length - end.length);
+        if (blocked > prefix.length || (leaning && blocked === prefix.length)) continue;
+        // 말대로 is the noun 말 + 대로.
+        if (AFTER_NOUNS_TOO.has(noun) &&
+            entriesWithPos(nativeWords, prefix, SECOND_PASS_SINGLE_POS).length > 0) continue;
+        const last = prefix.codePointAt(prefix.length - 1) - 0xac00;
+        const coda = last >= 0 && last < 11172 ? last % 28 : -1;
+        if (coda !== 4 && coda !== 8) continue;   // ㄴ and ㄹ
+        const lemmas = dictionaryLemmas(deconjugate(prefix, { minSyllables: 1 }), nativeWords);
+        if (lemmas.length > 0) return { length: chars.length, lemmas };
+      }
     }
   }
   return null;
@@ -1142,8 +1285,24 @@ const HELPER_VERBS = new Set([
   "치우다", "있다", "보이다",
 ]);
 
-/** The helper's own entries: it joins as the verb it is. */
+/**
+ * Helpers after other connectives ADDENDUM (2026-12-29): 하지마 is 하다 +
+ * 말다, 보고싶어 보다 + 싶다, 가야해 가다 + 하다. The main part ends in the
+ * connective, and each connective takes only these helpers.
+ */
+const LINKED_HELPERS = {
+  지: new Set(["않다", "말다", "못하다"]),
+  고: new Set(["있다", "싶다", "계시다"]),
+  야: new Set(["하다", "되다"]),
+};
+
+/** The helper's own entries: it joins as the verb it is, 싶다 and 않다 as adjectives too. */
 const HELPER_POS = new Set(["verb"]);
+const ADJ_HELPER_POS = new Set(["verb", "adj"]);
+const helperPos = (helper) => (helper === "싶다" || helper === "않다" ? ADJ_HELPER_POS : HELPER_POS);
+
+/** 말다 drops its ㄹ in the bare imperative, which no ending rule covers: 마, 마요, 마라. */
+const MALDA_IMPERATIVE = /^마(?:요|라)?$/;
 
 /** A main part that is a pronoun is the pronoun (나봐 is 나 + 봐). */
 const PRONOUN_POS = new Set(["pron"]);
@@ -1163,10 +1322,11 @@ const HELPER_FORM_MAX = 6;
  * main part down; the main part must be an -어 form of a dictionary verb or
  * adjective and no pronoun, and the rest must deconjugate to a helper. A rest
  * that is a particle where it stands (내가, 차가) is left to the particle
- * split, except 보고 (PERSON_PARTICLES). An -어 form is no longer than its lemma, so the main part
- * is at most `maxMain` syllables (native.json's longest headword), and the
- * helper part at most HELPER_FORM_MAX: the romanized path offers up to
- * RESOLVE_CAP candidates per query, and a long garbage run tries no cut.
+ * split, except 보고 (PERSON_PARTICLES). An -어 form is no longer than its
+ * lemma, so the main part is at most `maxMain` syllables (native.json's
+ * longest headword), and the helper part at most HELPER_FORM_MAX: the
+ * romanized path offers up to RESOLVE_CAP candidates per query, and a long
+ * garbage run tries no cut.
  */
 function helperClaim(chars, nativeWords, maxMain) {
   const lowest = Math.max(1, chars.length - HELPER_FORM_MAX);
@@ -1176,15 +1336,52 @@ function helperClaim(chars, nativeWords, maxMain) {
     if (SECOND_PASS_PARTICLES.includes(rest) && !PERSON_PARTICLES.has(rest) &&
         particleFits(rest, main)) continue;
     if (entriesWithPos(nativeWords, main, PRONOUN_POS).length > 0) continue;
-    const lemmas = dictionaryLemmas(infinitiveLemmas(main), nativeWords);
-    if (lemmas.length === 0) continue;
-    const proposals = deconjugate(rest, { minSyllables: 1 });
-    if (rest.endsWith("다")) proposals.unshift(rest);
-    const helper = proposals.find((lemma) => HELPER_VERBS.has(lemma) &&
-      entriesWithPos(nativeWords, lemma, HELPER_POS).length > 0);
-    if (helper !== undefined) return { length: chars.length, lemmas, helper };
+    // The main part: an -어 form, or a form ending in one of the connectives
+    // (the bare stem 가지다 is not 가지 + anything).
+    const link = main[main.length - 1];
+    for (const [helpers, candidates] of [
+      [HELPER_VERBS, infinitiveLemmas(main)],
+      [LINKED_HELPERS[link], hasOwn(LINKED_HELPERS, link)
+        ? deconjugate(main).filter((lemma) => lemma !== main + "다") : []],
+    ]) {
+      const lemmas = dictionaryLemmas(candidates, nativeWords);
+      if (lemmas.length === 0) continue;
+      const helper = helperOf(rest, helpers, nativeWords);
+      if (helper !== null) return { length: chars.length, lemmas, helper };
+    }
   }
   return null;
+}
+
+/** The helper of `helpers` that `rest` is a form of, or null. */
+function helperOf(rest, helpers, nativeWords) {
+  const proposals = deconjugate(rest, { minSyllables: 1 });
+  if (rest.endsWith("다")) proposals.unshift(rest);
+  if (MALDA_IMPERATIVE.test(rest)) proposals.unshift("말다");
+  const found = proposals.find((lemma) => helpers.has(lemma) &&
+    entriesWithPos(nativeWords, lemma, helperPos(lemma)).length > 0);
+  return found === undefined ? null : found;
+}
+
+/**
+ * Negation ADDENDUM (2026-12-29): 안 and 못 typed against their verb. 안했어
+ * is 안 + 하다 and 못가요 못 + 가다, where the run found 歌謠. Asked only
+ * after the particle split, so 안식을 stays 安息 + 을. The adverb rides as the
+ * form's `helper`, and the card names both.
+ */
+const NEGATIONS = ["안", "못"];
+const NEGATION_POS = new Set(["adv"]);
+
+function negationClaim(chars, bundle) {
+  if (chars.length < 2 || !NEGATIONS.includes(chars[0])) return null;
+  const nativeWords = (bundle.native && bundle.native.words) || {};
+  const byHangul = (bundle.words && bundle.words.byHangul) || {};
+  const rest = chars.slice(1).join("");
+  // 안전 and 안내 are words, and 안에서 is 안 with a particle.
+  if (hasOwn(byHangul, chars.join("")) || onlyParticles(rest, 3)) return null;
+  const lemmas = dictionaryLemmas(deconjugate(rest, { minSyllables: 1 }), nativeWords)
+    .filter((lemma) => lemma !== rest + "다" || infinitiveLemmas(rest).includes(lemma));
+  return lemmas.length > 0 ? { length: chars.length, lemmas, helper: chars[0] } : null;
 }
 
 /**
@@ -1207,11 +1404,6 @@ function dictionaryLemmas(candidates, nativeWords) {
     if (!out.includes(lemma)) out.push(lemma);
   }
   return out;
-}
-
-/** How many syllables of a hangul run a conjugated form claims, else 0. */
-function deconjugatedLength(chars, bundle) {
-  return deconjugatedClaim(chars, bundle).length;
 }
 
 /* ---------------------------------------------------------------------------
@@ -1241,6 +1433,7 @@ const SECOND_PASS_PARTICLES = [
   // Contracted and stacked particles (나에겐, 아무한테도, 학교에선).
   "에겐", "한텐", "에선", "으론", "에게도", "한테도", "에서도", "까지도", "에게는", "한테는",
   "에서는", "으로는", "으로도",
+  "대로", "만큼", "뿐", "엔",
   "이", "가", "은", "는", "을", "를", "에", "의", "도", "와", "과", "로", "만", "야",
   "랑", "나", "들",
 ].sort((a, b) => b.length - a.length);
@@ -1328,6 +1521,9 @@ function secondPass(chars, bundle) {
     if (!run.endsWith(particle) || run.length <= particle.length) continue;
     const rest = run.slice(0, run.length - particle.length);
     if (!particleFits(particle, rest)) continue;
+    // 침대로 is 寢臺 + 로, not 침 + 대로.
+    if (particle === "대로" && (hasOwn(byHangul, rest + "대") ||
+        usableNativeEntries(nativeWords, rest + "대").length > 0)) continue;
     if (hasOwn(BASE_CONTRACTIONS, rest) &&
         usableNativeEntries(nativeWords, BASE_CONTRACTIONS[rest]).length > 0) {
       return { word: BASE_CONTRACTIONS[rest], pos: SECOND_PASS_SINGLE_POS };
@@ -1400,17 +1596,19 @@ function isLoanwordSyllable(chars, i) {
 }
 
 /**
- * The covered intervals of a hangul run as the lookup answers it with no
- * claim: rule 3b spans, and on a flagged request native words in the gaps.
+ * The [start, length] intervals of a hangul run the dictionary covers with no
+ * claim, in order: rule 3b spans, and on a flagged request native words in
+ * the gaps between them.
  */
 function runIntervals(chars, bundle, native) {
   const byHangul = (bundle.words && bundle.words.byHangul) || {};
+  const nativeWords = (native && bundle.native && bundle.native.words) || {};
+  const isNativeWord = (key) => usableNativeEntries(nativeWords, key).length > 0;
   const intervals = [];
   const fill = (base, end) => {
     if (!native || end <= base) return;
-    const nativeWords = (bundle.native && bundle.native.words) || {};
-    const isNativeWord = (key) => usableNativeEntries(nativeWords, key).length > 0;
-    for (const seg of greedySegment(asItems(chars.slice(base, end)), isNativeWord, MIN_HANGUL_WORD_LEN, nativeMaxLenOf(bundle.native))) {
+    const gap = asItems(chars.slice(base, end));
+    for (const seg of greedySegment(gap, isNativeWord, MIN_HANGUL_WORD_LEN, nativeMaxLenOf(bundle.native))) {
       if (seg.kind === "word") intervals.push([base + seg.start, seg.length]);
     }
   };
@@ -1421,7 +1619,7 @@ function runIntervals(chars, bundle, native) {
     cursor = span.start + span.length;
   }
   fill(cursor, chars.length);
-  return intervals.sort((a, b) => a[0] - b[0]);
+  return intervals;
 }
 
 /**
@@ -1442,8 +1640,9 @@ function unknownLoanword(chars, bundle) {
 }
 
 /**
- * Start-word ADDENDUM (2026-10-25): how many syllables a native headword
- * at the start of an unclaimed run keeps for itself, else 0. Rule 3b's
+ * Start-word ADDENDUM (2026-10-25): the native headword at the start of an
+ * unclaimed run that keeps its syllables from rule 3b ({word, length}, the
+ * length with any particles that follow it), or null. Rule 3b's
  * spans used to be placed first and native words only filled the gaps,
  * so a hanja word beginning inside the first native word won: 다음주에
  * (next week) showed 飮酒 (drinking) from 음주, 마찬가지예요 讚歌. When the
@@ -1451,24 +1650,18 @@ function unknownLoanword(chars, bundle) {
  * first rule 3b span begins inside it, the headword keeps its syllables.
  * A hanja word that itself starts the run still wins (대학에서 is 大學).
  */
-function startWordLength(chars, bundle) {
+function startWord(chars, bundle) {
   const nativeWords = (bundle.native && bundle.native.words) || {};
   const byHangul = (bundle.words && bundle.words.byHangul) || {};
   const isNativeWord = (key) => usableNativeEntries(nativeWords, key).length > 0;
   const k = anchoredLength(chars, isNativeWord, MIN_HANGUL_WORD_LEN, nativeMaxLenOf(bundle.native));
-  if (k === 0 || k >= chars.length) return 0;
+  if (k === 0 || k >= chars.length) return null;
   const spans = segmentHangulRun(chars, byHangul, maxHangulLenOf(bundle.words));
-  if (!(spans.length > 0 && spans[0].start > 0 && spans[0].start < k)) return 0;
+  if (!(spans.length > 0 && spans[0].start > 0 && spans[0].start < k)) return null;
   // What follows the start word, when it is particles only (누구보다도 is
   // 누구 + 보다 + 도), is claimed with it, so nothing is found inside it.
-  return onlyParticles(chars.slice(k).join(""), 3) ? chars.length : k;
-}
-
-/** The start word's own length, for the native answer (startWordLength may add particles). */
-function startWordHead(chars, bundle) {
-  const nativeWords = (bundle.native && bundle.native.words) || {};
-  const isNativeWord = (key) => usableNativeEntries(nativeWords, key).length > 0;
-  return anchoredLength(chars, isNativeWord, MIN_HANGUL_WORD_LEN, nativeMaxLenOf(bundle.native));
+  const length = onlyParticles(chars.slice(k).join(""), 3) ? chars.length : k;
+  return { word: chars.slice(0, k).join(""), length };
 }
 
 /** True when `text` is up to `depth` second-pass particles and nothing else. */
@@ -1672,7 +1865,8 @@ export function buildNativeMatches(text, data) {
       joinEntries(lemma, conjugatingEntries(nativeWords, lemma), form, helper);
     }
     if (typeof helper === "string") {
-      joinEntries(helper, entriesWithPos(nativeWords, helper, HELPER_POS), form, helper);
+      const pos = NEGATIONS.includes(helper) ? NEGATION_POS : helperPos(helper);
+      joinEntries(helper, entriesWithPos(nativeWords, helper, pos), form, helper);
     }
   };
 
@@ -1717,44 +1911,13 @@ export function buildNativeMatches(text, data) {
         }
       }
     } else {
-      // Whole-word precedence: a native headword for the entire run claims
-      // it before the Sino resolver sees a prefix to split off. What it
-      // leaves (a josa at most) goes through the ordinary flow below.
-      // Deconjugation ADDENDUM: failing a headword, a conjugated form claims
-      // the run for its lemmas (먹었어 for 먹다), the same claim buildMatches
-      // made, so the two passes still agree syllable for syllable.
-      let claimed = nativeWholeLength(run.chars, bundle);
-      if (claimed > 0) {
-        joinNative(run.chars.slice(0, claimed).join(""));
-      } else {
-        const claim = deconjugatedClaim(run.chars, bundle);
-        if (claim.length > 0) {
-          claimed = claim.length;
-          joinForm(run.chars.slice(0, claimed).join(""), claim.lemmas, claim.helper);
-        }
+      // The same reading of the run buildMatches acted on.
+      const { words, form, wordsFirst, rest } = readRun(run.chars, bundle);
+      if (form !== null && !wordsFirst) joinForm(form.surface, form.lemmas, form.helper);
+      for (const { word, pos } of words) {
+        joinEntries(word, pos === null ? entriesOf(word) : entriesWithPos(nativeWords, word, pos), null);
       }
-      let rest = claimed > 0 ? run.chars.slice(claimed) : run.chars;
-      // Second-pass resolver ADDENDUM: the same decision buildMatches made.
-      if (claimed === 0) {
-        const second = secondPass(run.chars, bundle);
-        if (second !== null && second.keep) {
-          rest = second.keep;
-        } else if (second !== null) {
-          joinEntries(second.word, second.pos === null
-            ? entriesOf(second.word)
-            : entriesWithPos(nativeWords, second.word, second.pos), undefined);
-          rest = [];
-        } else if (unknownLoanword(run.chars, bundle)) {
-          // Unknown loanwords ADDENDUM: the same decision buildMatches made.
-          rest = [];
-        }
-        // Start-word ADDENDUM: the same decision buildMatches made.
-        const start = startWordLength(rest, bundle);
-        if (start > 0) {
-          joinNative(rest.slice(0, startWordHead(rest, bundle)).join(""));
-          rest = rest.slice(start);
-        }
-      }
+      if (form !== null && wordsFirst) joinForm(form.surface, form.lemmas, form.helper);
       // Hangul runs: rule 3b spans are authoritative where they exist; the
       // stretches between them get the native-only pass.
       let cursor = 0;
@@ -1857,65 +2020,21 @@ const CLASS_PARTIAL = 2;  // dictionary explains only part of the candidate
  */
 function coverageOf(hangul, data, native) {
   const bundle = data || {};
-  const byHangul = (bundle.words && bundle.words.byHangul) || {};
   const chars = [...hangul];
-  // Disjoint covered intervals: rule 3b spans, plus native segs inside the
-  // gaps between them on a flagged request.
-  const intervals = [];
-  let fillStretch = null;
+  // Flagged, the claim readRun makes explains the candidate as the lookup
+  // answers it: covered and anchored, so 무시했어 measures as 무시하다's whole
+  // answer. A loanword that answers nothing covers nothing, and neither does
+  // a reading list (전에), so a romanized 한을 never rivals 하늘.
+  const read = native ? readRun(chars, bundle) : null;
+  if (read !== null && (read.blank || read.reading !== "")) return { covered: 0, anchored: 0 };
+  const claimed = read === null ? 0 : read.claimed;
 
-  if (native) {
-    const nativeWords = (bundle.native && bundle.native.words) || {};
-    const nativeMaxLen = nativeMaxLenOf(bundle.native);
-    const isNativeWord = (key) => usableNativeEntries(nativeWords, key).length > 0;
-    fillStretch = (base, slice) => {
-      for (const seg of greedySegment(asItems(slice), isNativeWord, MIN_HANGUL_WORD_LEN, nativeMaxLen)) {
-        if (seg.kind === "word") intervals.push([base + seg.start, seg.length]);
-      }
-    };
-  }
-  const stretch = (base, end) => {
-    if (fillStretch !== null && end > base) fillStretch(base, chars.slice(base, end));
-  };
-
-  // Whole-word precedence: the same claim the lookup makes, so a candidate
-  // the native table holds whole measures as the lookup answers it. The
-  // deconjugated claim (Deconjugation ADDENDUM) counts the same way: covered
-  // and anchored, so 무시했어 measures as 무시하다's whole answer.
-  let claimed = native ? nativeWholeLength(chars, bundle) : 0;
-  if (native && claimed === 0) claimed = deconjugatedLength(chars, bundle);
-  // Second-pass resolver ADDENDUM: a particle or contraction answer explains
-  // the whole candidate, as the lookup answers it.
-  // A reading list for a one-syllable noun (전에) is a weak answer and covers
-  // nothing, so a romanized 한을 never rivals 하늘.
-  if (native && claimed === 0) {
-    const second = secondPass(chars, bundle);
-    if (second !== null && !second.reading) claimed = chars.length;
-  }
-  // Unknown loanwords ADDENDUM: a transliteration the lookup answers with
-  // nothing covers nothing.
-  if (native && claimed === 0 && unknownLoanword(chars, bundle)) return { covered: 0, anchored: 0 };
-  // Start-word ADDENDUM: a native start word keeps its syllables.
-  if (native && claimed === 0) claimed = startWordLength(chars, bundle);
-  if (claimed > 0) intervals.push([0, claimed]);
-  const spans = segmentHangulRun(chars.slice(claimed), byHangul, maxHangulLenOf(bundle.words));
-
-  let cursor = claimed;
-  for (const span of spans) {
-    const start = claimed + span.start;
-    stretch(cursor, start);
-    intervals.push([start, span.length]);
-    cursor = start + span.length;
-  }
-  stretch(cursor, chars.length);
-  intervals.sort((a, b) => a[0] - b[0]);
-
-  let covered = 0;
-  let anchored = 0;
+  let covered = claimed;
+  let anchored = claimed;
   let contiguous = true;
-  for (const [start, length] of intervals) {
+  for (const [start, length] of runIntervals(chars.slice(claimed), bundle, native)) {
     covered += length;
-    if (contiguous && start === anchored) anchored += length;
+    if (contiguous && claimed + start === anchored) anchored += length;
     else contiguous = false;
   }
   return { covered, anchored };

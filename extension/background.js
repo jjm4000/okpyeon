@@ -1,5 +1,5 @@
 /**
- * Hanja Hover — MV3 service worker.
+ * Okpyeon: the MV3 service worker.
  *
  * Thin chrome.* glue only: all lookup logic lives in ./lookup.js so it stays
  * unit-testable in plain Node. Registered with "type": "module" in
@@ -34,6 +34,7 @@ import {
   normalizeSettings,
   removeItems,
   renameFolder,
+  repairSavedKeys,
   resolveExportSelection,
   toggleItem,
   withSite,
@@ -85,9 +86,7 @@ const KO_NATIVES_DATA_FILE = "data/ko-natives.json";
 /**
  * Shape guard for native.json: a bundle without the file must leave flagged
  * lookups working, with the native table simply empty. `maxLen` passes
- * through only as an integer; lookup.js falls back otherwise. Romanized
- * search v2: the file's `rr` map is dead weight (the generator replaced it;
- * wave 3 removes it from the emit), so the guard no longer carries it.
+ * through only as an integer; lookup.js falls back otherwise.
  * The `words` table is the file's own object, entries untouched, so a
  * field the guard was never taught about (pos "name", `origin`, the lemma
  * frequency `f` the deconjugation gate orders by) reaches lookup.js as
@@ -718,8 +717,15 @@ export function attachPartLookups(result, bundle, attach) {
  */
 export async function handleLookup(text, interpret, native, sino, ko) {
   try {
-    const data = await getData();
+    // A cold worker reads its tables side by side: the flagged ones start
+    // loading here, with the main four, and are awaited below. A missing or
+    // malformed one reads as empty: the lookup still answers, the cards carry
+    // no readings line, or fall back to English.
     const flagged = native === true;
+    const nativeLoad = flagged ? getNative().catch(() => guardNative(null)) : null;
+    const sinoLoad = sino === true ? getSino().catch(() => guardSino(null)) : null;
+    const koLoad = ko === true ? koForRequest() : null;
+    const data = await getData();
     const bundle = {
       ...data,
       getReadingIndex: () => {
@@ -727,16 +733,10 @@ export async function handleLookup(text, interpret, native, sino, ko) {
         return readingIndex;
       },
     };
-    if (flagged) {
-      bundle.native = await getNative().catch(() => guardNative(null));
-    }
-    // The flagged tables, fetched once per request. A missing or malformed
-    // sino.json degrades to an empty table: the lookup still answers, the
-    // cards simply carry no readings line. The same for ko.json: the cards
-    // fall back to English.
+    if (flagged) bundle.native = await nativeLoad;
     const tables = {
-      sino: sino === true ? await getSino().catch(() => guardSino(null)) : null,
-      ko: ko === true ? await koForRequest() : null,
+      sino: await sinoLoad,
+      ko: await koLoad,
       getFoundInIndex: () => getFoundInIndex(data),
     };
     return answerLookup(text, { interpret, native: flagged }, bundle, tables);
@@ -884,7 +884,7 @@ let pendingQuery = null;
 /**
  * Native words ADDENDUM: the scope riding with the pending query. "all" when
  * the omnibox flow was native-flagged (the panel must open the query in All
- * words scope; its open-time reset to Hanja governs fresh opens only), null
+ * words scope whatever scope an open panel is in), null
  * otherwise. Set and cleared strictly alongside pendingQuery.
  * @type {"all"|null}
  */
@@ -918,7 +918,7 @@ export async function handleGetPendingQuery() {
 // Saved words + settings (ADDENDUM): the worker is the single writer.
 // ---------------------------------------------------------------------------
 
-/** chrome.storage.local keys. Schema v1 for both; see saved.js. */
+/** chrome.storage.local keys. Each record carries its own version; see saved.js. */
 const SAVED_KEY = "okpSaved";
 const SETTINGS_KEY = "okpSettings";
 /** Recent lookups ADDENDUM: the third record, the recent list. */
@@ -959,8 +959,8 @@ function serialize(task) {
 }
 
 /**
- * Storage guard + serialization + error envelope, shared by all fifteen
- * handlers below.
+ * Storage guard + serialization + error envelope, shared by the handlers
+ * below.
  * @param {(area:object) => Promise<object>} task
  */
 async function withStorage(task) {
@@ -1234,9 +1234,25 @@ function migrateStoredSettings() {
   });
 }
 
+/**
+ * Repaired saved keys ADDENDUM: after an update the tables may spell a saved
+ * entry differently, so the stored list is checked against them once. Nothing
+ * is written when nothing moved, or when there is no list yet.
+ */
+export function repairStoredKeys() {
+  return withStorage(async (area) => {
+    const raw = await readKey(area, SAVED_KEY);
+    if (raw === undefined || raw === null) return { ok: true, repaired: 0 };
+    const { state, changed } = repairSavedKeys(normalizeSavedState(raw), await getData());
+    if (changed > 0) await writeSaved(area, state);
+    return { ok: true, repaired: changed };
+  });
+}
+
 if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onInstalled) {
   chrome.runtime.onInstalled.addListener(() => {
     migrateStoredSettings();
+    repairStoredKeys();
   });
 }
 
@@ -1290,10 +1306,12 @@ export async function handleSiteSet(site, off) {
 
 /**
  * Recent lookups ADDENDUM: {type:"recentAdd", entry} → put one lookup at the
- * top of the recent list. Nothing is written while the setting is off.
+ * top of the recent list. Nothing is written while the setting is off, or
+ * for a lookup made in a private window.
  * @returns {Promise<{ok:true, added:boolean}|{ok:false, error:string}>}
  */
-export async function handleRecentAdd(entry) {
+export async function handleRecentAdd(entry, isPrivate) {
+  if (isPrivate === true) return { ok: true, added: false };
   return withStorage(async (area) => {
     const settings = await readSettings(area);
     if (settings.recentLookups === false) return { ok: true, added: false };
@@ -1305,14 +1323,16 @@ export async function handleRecentAdd(entry) {
 }
 
 /**
- * Recent lookups ADDENDUM: {type:"recentGet"} → the list, newest first.
+ * Recent lookups ADDENDUM: {type:"recentGet"} → the list, newest first. With
+ * native words off a native entry has no card to open, so it is left out.
  * @returns {Promise<{ok:true, items:object[]}|{ok:false, error:string}>}
  */
 export async function handleRecentGet() {
   return withStorage(async (area) => {
     const settings = await readSettings(area);
     if (settings.recentLookups === false) return { ok: true, items: [] };
-    return { ok: true, items: normalizeRecent(await readKey(area, RECENT_KEY)).items };
+    const { items } = normalizeRecent(await readKey(area, RECENT_KEY));
+    return { ok: true, items: items.filter((item) => item.kind !== "native" || settings.nativeWords) };
   });
 }
 
@@ -1471,8 +1491,7 @@ export async function handleSavedExport(selection, format) {
 }
 
 /**
- * The message router, as a lookup map: the nested ternary it replaces stopped
- * being readable at sixteen types. Each entry takes the raw message and
+ * The message router, as a lookup map. Each entry takes the raw message and
  * returns the handler's promise. Exported so the tests can assert the routed
  * set against the SPEC without a chrome.runtime.
  */
@@ -1496,7 +1515,7 @@ export const MESSAGE_HANDLERS = {
   settingsGet: () => handleSettingsGet(),
   settingsSet: (m) => handleSettingsSet(m.patch),
   siteSet: (m) => handleSiteSet(m.site, m.off === true),
-  recentAdd: (m) => handleRecentAdd(m.entry),
+  recentAdd: (m, sender) => handleRecentAdd(m.entry, sender?.tab?.incognito === true),
   recentGet: () => handleRecentGet(),
   recentClear: () => handleRecentClear(),
   savedExport: (m) =>
@@ -1505,16 +1524,16 @@ export const MESSAGE_HANDLERS = {
 };
 
 /** The routed handler for a message, or null when nothing handles it. */
-function routeMessage(message) {
+function routeMessage(message, sender) {
   if (!message || typeof message.type !== "string") return null;
   if (!Object.prototype.hasOwnProperty.call(MESSAGE_HANDLERS, message.type)) return null;
-  return MESSAGE_HANDLERS[message.type](message);
+  return MESSAGE_HANDLERS[message.type](message, sender);
 }
 
 // Guarded so this module can also be imported by Node (tests) without chrome.
 if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage) {
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    const handler = routeMessage(message);
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    const handler = routeMessage(message, sender);
     if (handler === null) return false;
     handler.then(sendResponse, (err) => {
       sendResponse({ ok: false, error: toErrorMessage(err) });
@@ -1651,8 +1670,7 @@ function openSearchTab(text, disposition, scope) {
  * Native words ADDENDUM: the omnibox flow has no client page to carry the
  * toggle, so the worker reads it from chrome.storage itself: the ONE
  * exception to the per-request flag model. The raw stored record is read
- * directly (not through normalizeSettings) so this module needs no schema
- * dependency; absent or malformed means off.
+ * directly, not through normalizeSettings; absent or malformed means off.
  */
 async function readNativeToggle() {
   const area = storageArea();

@@ -23,6 +23,7 @@
   --page-edge: rgba(0, 0, 0, 0.12);
   --page-rule: rgba(0, 0, 0, 0.09);
   --page-accent: #2f57c9;
+  --page-on-accent: #ffffff;
   --field-bg: #f6f6f9;
   --field-edge: rgba(0, 0, 0, 0.14);
   --scroll-thumb: rgba(0, 0, 0, 0.22);
@@ -43,6 +44,7 @@
     --page-edge: rgba(255, 255, 255, 0.14);
     --page-rule: rgba(255, 255, 255, 0.12);
     --page-accent: #96b4ff;
+    --page-on-accent: #16161b;
     --field-bg: rgba(255, 255, 255, 0.06);
     --field-edge: rgba(255, 255, 255, 0.18);
     --scroll-thumb: rgba(255, 255, 255, 0.24);
@@ -780,7 +782,7 @@ body {
 
 .settings-segment[aria-checked="true"] {
   background: var(--page-accent);
-  color: #fff;
+  color: var(--page-on-accent);
   font-weight: 600;
   cursor: default;
 }

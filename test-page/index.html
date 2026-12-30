@@ -4481,6 +4481,14 @@
       !hvCards[1].hasAttribute("aria-label") &&
       api.viewKeys().length === 1 && api.viewLabels()[0] === "보여주고" && !api.query(".word-body"),
       formNotes().join("|") + " " + api.panelText());
+    // Negation (SPEC ADDENDUM 2026-12-29): the adverb is named where it stands.
+    var ngEat = await sendNative("안먹었어");
+    api.showAt(anchor, ngEat.matches, "안먹었어", undefined, ngEat.nativeMatches);
+    await wait(60);
+    check("a negated verb names both parts in the order they are written, the verb's card first",
+      formNotes().join("|") === "안먹었어 → 안 + 먹다" && nativeSurfaces().join("|") === "먹다|안" &&
+      api.query(".card.native").getAttribute("aria-label") === "안먹었어, 안 + 먹다",
+      formNotes().join("|") + " " + nativeSurfaces().join("|"));
     // Reading-and-word ADDENDUM: a selected syllable that is a hanja reading
     // and a native word shows the native card above the reading list.
     var rwMal = await sendNative("말");
@@ -5632,10 +5640,86 @@
     check("site: another site's entry leaves this one alone",
       fake.__calls > callsOff && api.isVisible(),
       "calls " + callsOff + " → " + fake.__calls);
+
+    // --- What counts as a new selection (SPEC ADDENDUM 2026-12-29) ---------
+    var hostEl = document.querySelector("[data-hanja-hover]");
+    function key(type, name) {
+      window.dispatchEvent(new KeyboardEvent(type, { key: name, bubbles: true }));
+    }
+    key("keydown", "Escape");
+    var callsKept = fake.__calls;
+    key("keyup", "ArrowDown");
+    await wait(60);
+    check("selection: after Escape, an arrow key that leaves the selection alone opens nothing",
+      !api.isVisible() && fake.__calls === callsKept, "calls " + callsKept + " → " + fake.__calls);
+    selectReadingSyllable();
+    await wait(60);
+    check("selection: selecting the same text again looks it up again", api.isVisible());
+    key("keydown", "Escape");
+    window.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 2 }));
+    window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 2 }));
+    await wait(60);
+    check("selection: a right click on the selection opens nothing", !api.isVisible());
+    selectReadingSyllable();
+    await wait(60);
+    api.query(".panel, .view").dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, composed: true }));
+    getSelection().removeAllRanges();
+    window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    await wait(60);
+    check("selection: a drag that starts in the popup and ends on the page keeps the popup",
+      api.isVisible());
+    selectReadingSyllable();
+    await wait(60);
+    var ticker = document.createElement("div");
+    document.body.appendChild(ticker);
+    ticker.dispatchEvent(new Event("scroll"));
+    var afterTicker = api.isVisible();
+    document.dispatchEvent(new Event("scroll"));
+    check("scroll: a scroller elsewhere leaves the popup; one that moves the selection dismisses it",
+      afterTicker && !api.isVisible(), "after ticker: " + afterTicker);
+    ticker.remove();
+    var modal = document.createElement("dialog");
+    modal.textContent = "국민";
+    document.body.appendChild(modal);
+    modal.showModal();
+    getSelection().selectAllChildren(modal);
+    window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    await wait(60);
+    check("placement: a selection in a modal dialog moves the popup into the dialog",
+      api.isVisible() && hostEl.parentNode === modal, hostEl.parentNode && hostEl.parentNode.nodeName);
+    modal.close();
+    modal.remove();
+    selectReadingSyllable();
+    await wait(60);
+    check("placement: the next selection on the page brings it back",
+      api.isVisible() && hostEl.parentNode === document.documentElement);
+    var hostile = document.createElement("style");
+    hostile.textContent = "* { letter-spacing: 7px; transition: all 3s; }";
+    document.head.appendChild(hostile);
+    var hostLook = getComputedStyle(hostEl);
+    check("a page rule on every element reaches neither the host nor the text inside it",
+      hostLook.letterSpacing === "normal" && parseFloat(hostLook.transitionDuration) === 0 &&
+      getComputedStyle(api.query(".view")).letterSpacing === "normal",
+      hostLook.letterSpacing + " " + hostLook.transitionDuration + " " +
+      getComputedStyle(api.query(".view")).letterSpacing);
+    hostile.remove();
     api.hide();
     getSelection().removeAllRanges();
 
     api.setSettings(null);
+    // Two rows tapped before the first is answered: only the second opens.
+    api.showAt(anchor, fake.__lookup("國民").matches, "國民");
+    await wait(60);
+    var twoRows = api.queryAll(".compound-row.nav");
+    if (twoRows.length > 1) {
+      twoRows[0].click();
+      twoRows[1].click();
+      await wait(80);
+    }
+    check("navigation: a second tap cancels the first one's unanswered request",
+      twoRows.length > 1 && api.viewDepth() === 2, "rows " + twoRows.length + " depth " + api.viewDepth());
+    api.hide();
     function lastRecentAdd() {
       var adds = siteStore.recentAddCalls();
       return adds.length ? adds[adds.length - 1] : null;

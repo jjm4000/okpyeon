@@ -3177,7 +3177,8 @@ no tables of forms.
   candidate cap (DECONJUGATE_CAP, 64) bounds the output, so the worst
   input degrades by truncation. Input is the run itself, already under
   the relevant-character cap.
-- REFERENCE: pipeline/spike_deconjugation.py is the measured Python
+- REFERENCE (removed 2026-12-29; test/deconjugate.test.mjs measures the
+  shipped generator directly): pipeline/spike_deconjugation.py was the Python
   rule set the module ports (not part of the build); the node test
   below is what pins the port.
 
@@ -4316,6 +4317,95 @@ however the popup scrolls; it takes up too much room.
   and scrolls with them: a short popup ends in it, a long one shows it
   once scrolled to the end. Everything else about it is unchanged.
 - Test: harness (the footer's position is static, right after the view).
+
+## Everyday verb forms and unspaced words (ADDENDUM 2026-12-29, measured)
+
+From a review of the whole codebase. A sample of subtitle tokens the rules
+were never tuned on showed common forms finding nothing (있거든요, 할수) or a
+hanja word inside the form: 하지마 ("don't") answered 夏至, 보고싶어 ("I miss
+you") 寶庫, 가야겠어 ("I should go") 伽倻.
+
+- ONE READING PER RUN: readRun (lookup.js) decides how the flagged path
+  reads a hangul run, once. buildMatches, buildNativeMatches and coverageOf
+  act on its answer; each used to derive it separately. The change alone was
+  byte-identical over 280,651 lookups.
+- ENDINGS: 거든 도록 느라 길래 자마자 더라도 더라고 려는 다는 단다 다니 다며 답니다
+  는걸 ㄹ지도 ㄹ까봐 나봐 야지 야죠 야만, 야겠 as a tense layer (해야겠어), their
+  -요 forms, and ㄹ께 for ㄹ게. The one-syllable contractions 진 긴 단 곤 질 길 군
+  (싶진, 있긴, 좋군) are a second tier the caller asks for only when the full
+  inventory explains nothing, so 가진 stays 가지다's; 군 follows a closed
+  syllable only (누군 is 누구).
+- PRECISION, each checked against Wiktionary's conjugation tables:
+  - Irregular restorations are refused for the regular stems of each class
+    (ㄷ 뜯굳받믿얻쏟곧뻗돋, ㅂ 잡씹입접뽑집좁업, ㅅ 빗웃씻벗앗솟뭇뺏, ㅎ
+    낳닿빻찧땋좋놓넣쌓). 밀었어 offered 믿다 before 밀다, 낼 offered 넣다 and 낳다,
+    씨와 answered 씹다.
+  - The 여 endings are 하다's alone: 죽였어 offered 죽다 ("die") before 죽이다
+    ("kill").
+  - An ㄹ stem takes no 은, 을 or 으: 말을 is the noun 말.
+  - ㄹ drops before 나요 (아나요 is 알다's), and before the bare 나 for 알다 only.
+  - The 러-irregular past (이르렀다).
+  - Recall over 310,899 (form, lemma) pairs: 99.92% (was 99.90%). Forms with
+    a single lemma: 98.3%.
+- UNSPACED BOUND NOUNS: 수 때 텐데 테니 줄 만하다 만큼 뿐 대로 듯 동안 적 after a
+  modifier form claim the verb, as 거 and 것 do (할수있어, 있을때). They are
+  ordinary syllables too, so a word that covers the part in front keeps them
+  out (사실대로 is 事實). 대로 만큼 뿐 엔 join the particle list; 침대로 stays 寢臺
+  + 로. 겁니다 and the spelling 꺼 join 거.
+- HELPERS AFTER OTHER CONNECTIVES, with the helper split's one note: 지 +
+  않다 말다 못하다 (하지마 → 하다 + 말다), 고 + 있다 싶다 계시다 (보고싶어 → 보다 +
+  싶다), 야 + 하다 되다 (가야해 → 가다 + 하다).
+- NEGATION: 안 and 못 typed against a verb ride as the form's `helper`
+  (안했어: 하다, then 안, the adverb), under the note "안했어 → 안 + 하다". Asked
+  after the particle split, and never when the run is a hanja word (안전, 안내).
+- NOUN OR VERB: 물을 is 물 + 을 and also 묻다's. When the first syllable is one
+  of 62 everyday nouns and the verb is not in lemma bucket 0 to 2, both cards
+  show; the noun leads when the verb is in bucket 4 or rarer, or before 을.
+- INVISIBLE CHARACTERS: a zero-width space or joiner, a soft hyphen or a
+  variation selector inside a selection is dropped. It used to split the word.
+- Measured on the 20,000 most frequent subtitle tokens: nothing found for
+  3.22% of the token mass (was 3.69%).
+
+## Saved words across a data rebuild (ADDENDUM 2026-12-29)
+
+The saved list stores spellings, and a rebuild can re-spell an entry. 1.3 to
+1.5 filed 腦 under 匘, so 44 words (匘卒中, 뇌졸중) would have come up as "no
+longer in the dictionary" after the next update; 1.1 and 1.2 users had 11
+more. On install and update the worker checks the list once: a key the tables
+do not know is re-spelled character by character through variants.json, plus
+匘 to 腦, and kept only if the result is an entry. Two items that become the
+same entry keep the first. Checked against the tables of every tagged
+release: no saved key from any of them is lost.
+
+## Popup and sidebar behaviour (ADDENDUM 2026-12-29)
+
+- A NEW SELECTION is one the page reported (selectionchange) since the last
+  answer, or one with different ends or text. After Escape, an arrow key that
+  scrolls the page opens nothing. Only the main mouse button counts, and a
+  press that began inside the popup never does, wherever it ends.
+- DISMISS ON SCROLL, narrowed: only a scroller that contains the selected
+  text dismisses the popup. A chat log scrolling by itself does not.
+- PLACEMENT: for a selection inside a modal dialog or a full screen element
+  the host moves into it, since both are drawn above the whole page. The
+  panel never exceeds the viewport less 16px. On a page without a doctype the
+  body is the viewport.
+- The host sets `all: initial` inline, so page rules on every element
+  (letter-spacing, transition) reach neither it nor its text.
+- One request per drill-down: a second tap, or a crumb, cancels a row's
+  unanswered request.
+- In the sidebar the results box is the scroller, so back, eumhun chips and
+  "Show 5 more" scroll it. A card that loads its short compound list by
+  itself does not scroll.
+- The Korean message table loads with the first selection on a page, not with
+  the page.
+- PRIVATE WINDOWS: a lookup made in one is not added to Recent lookups.
+- SAVED VIEW: actions reach only what the filter shows; changing the filter
+  closes an open form; "Move to…" with nothing checked asks first; an export
+  that leaves entries out says how many; rows and folder bands work from the
+  keyboard; the CSV starts with a byte order mark, which Excel needs to read
+  hangul, and dates are the reader's own calendar day.
+- SETTINGS: the page re-reads when another surface writes, except while a
+  site name is being typed.
 
 ## Verification expectations
 

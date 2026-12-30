@@ -16,10 +16,10 @@
   /* ------------------------------------------------------------------ *
    * Runtime shim
    *
-   * In the real extension `chrome.runtime` always exists, so the stub is
-   * never reached. It only kicks in when the script is loaded into a plain
-   * page (test-page/index.html) for visual testing. A page may install its
-   * own fake at globalThis.__hanjaHoverTestRuntime before this script runs.
+   * In the real extension `chrome.runtime` always exists. A plain page (the
+   * test pages, the screenshot staging pages) installs its own fake at
+   * globalThis.__hanjaHoverTestRuntime before this script runs; without one,
+   * every request goes unanswered and nothing renders.
    * ------------------------------------------------------------------ */
 
   var HAS_CHROME_RUNTIME =
@@ -28,69 +28,10 @@
     typeof globalThis.chrome.runtime !== "undefined" &&
     globalThis.chrome.runtime !== null;
 
-  function makeFallbackRuntime() {
-    // Minimal canned fixture so the script is still demoable with no test page
-    // harness installed. The test page normally overrides this.
-    var CHARS = {
-      "國": {
-        kind: "char", surface: "國", canonical: "國",
-        eumhun: [{ hun: "나라", eum: "국" }], readings: ["국"],
-        glosses: ["country; state; nation"],
-        compounds: [{ hangul: "국민", hanja: "國民", gloss: "the people of a nation" }]
-      },
-      "民": {
-        kind: "char", surface: "民", canonical: "民",
-        eumhun: [{ hun: "백성", eum: "민" }], readings: ["민"],
-        glosses: ["people; populace"],
-        compounds: [{ hangul: "국민", hanja: "國民", gloss: "the people of a nation" }]
-      }
-    };
-    var WORD = {
-      kind: "word", canonical: "國民", hangul: "국민",
-      glosses: ["the people; citizens of a nation"], chars: ["國", "民"]
-    };
-    function respond(msg) {
-      if (msg && msg.type === "compounds") return { ok: true, compounds: [] };
-      if (msg && msg.type === "usedIn") return { ok: true, words: [] };
-      var text = (msg && msg.text) || "";
-      var out = [];
-      var seen = Object.create(null);
-      // A lone hangul syllable browses homophones.
-      if (text === "국") {
-        return { ok: true, matches: [{
-          kind: "reading", surface: "국", eum: "국",
-          candidates: [{ char: "國", hun: "나라", eum: "국", gloss: "country; state; nation" }]
-        }] };
-      }
-      var hangulHit = text.indexOf("국민") >= 0;
-      var hanjaHit = text.indexOf("國民") >= 0;
-      if (hangulHit || hanjaHit) {
-        var w = {};
-        for (var k in WORD) { if (Object.prototype.hasOwnProperty.call(WORD, k)) w[k] = WORD[k]; }
-        w.surface = hanjaHit ? "國民" : "국민";
-        out.push(w);
-        out.push(CHARS["國"], CHARS["民"]);
-        seen["國"] = seen["民"] = true;
-      }
-      for (var i = 0; i < text.length; i++) {
-        var ch = text.charAt(i);
-        if (CHARS[ch] && !seen[ch]) { seen[ch] = true; out.push(CHARS[ch]); }
-      }
-      return { ok: true, matches: out };
-    }
-    return {
-      __isStub: true,
-      sendMessage: function (msg, cb) {
-        var resp = respond(msg);
-        if (typeof cb === "function") { setTimeout(function () { cb(resp); }, 0); return undefined; }
-        return Promise.resolve(resp);
-      }
-    };
-  }
-
   var RUNTIME = HAS_CHROME_RUNTIME
     ? globalThis.chrome.runtime
-    : (globalThis.__hanjaHoverTestRuntime || makeFallbackRuntime());
+    : (globalThis.__hanjaHoverTestRuntime ||
+      { sendMessage: function () { return Promise.resolve(null); } });
   var IS_STUB = !HAS_CHROME_RUNTIME;
 
   /* ------------------------------------------------------------------ *
@@ -154,7 +95,7 @@
   var GAP = 8;          // gap between selection rect and popup
   var VIEWPORT_MARGIN = 8;
   var Z_INDEX = "2147483646";
-  // Resize bounds (stage 1: no persistence — a size lasts for the page visit).
+  // Resize bounds. A size lasts for the page visit, by design (ROADMAP).
   var MIN_PANEL_W = 280;
   var MIN_PANEL_H = 220;
   var MAX_PANEL_VW = 0.9;
@@ -210,7 +151,8 @@
     "  --native-bg: #e6f1ec; --native-fg: #2e6b57;",
     "  --native-edge: rgba(46, 107, 87, 0.28);",
     "  width: 340px;",
-    "  max-height: 360px;",
+    "  max-width: calc(100vw - 16px);",
+    "  max-height: min(360px, calc(100vh - 16px));",
     "  overflow-y: auto;",
     // The panel IS the scroll container, which is exactly what `resize` needs
     // (it only applies when the computed overflow is not `visible`). The size
@@ -283,6 +225,7 @@
      * not as a floating card sitting on it. */
     ".panel.embed {",
     "  width: 100%;",
+    "  max-width: none;",
     "  max-height: none;",
     "  height: auto;",
     "  overflow: visible;",
@@ -884,7 +827,12 @@
     "}"
   ].join("\n");
 
+  // Inline and !important, so a page rule on `div` or `*` loses. `all` goes
+  // first: it resets every property the page may have set on the host
+  // (letter-spacing, line-height, a transition), which `:host` in the
+  // stylesheet cannot, since a page's own rules beat it.
   var HOST_STYLE = {
+    all: "initial",
     position: "fixed",
     top: "0px",
     left: "0px",
@@ -918,6 +866,7 @@
   // container, so it drops the fixed-position anchor, the coordinates and the
   // stacking context. `display` is still toggled by showAt/hide.
   var EMBED_HOST_STYLE = {
+    all: "initial",
     position: "static",
     margin: "0",
     padding: "0",
@@ -1049,8 +998,29 @@
     (document.documentElement || document.body).appendChild(host);
   }
 
+  // Where the popup must sit to be seen: an open modal dialog and a full
+  // screen element are drawn above the whole page, whatever its z-index, so
+  // for a selection inside one the host moves into it.
+  function placeHost() {
+    if (IS_EMBED || !host) return;
+    var home = document.documentElement || document.body;
+    var node = selectionNode();
+    var dialog = node && node.closest ? node.closest("dialog[open]") : null;
+    var full = document.fullscreenElement;
+    if (dialog && dialog.matches(":modal")) home = dialog;
+    else if (full && node && full.contains(node)) home = full;
+    if (host.parentNode !== home) home.appendChild(host);
+  }
+
+  // The element the page's selection starts in, or null.
+  function selectionNode() {
+    var sel = typeof window.getSelection === "function" ? window.getSelection() : null;
+    var node = sel && sel.rangeCount ? sel.anchorNode : null;
+    return node && node.nodeType !== 1 ? node.parentElement : node;
+  }
+
   /* ------------------------------------------------------------------ *
-   * Resizing (stage 1 — no persistence)
+   * Resizing (a size lasts for the page visit)
    *
    * The panel carries `resize: both`. Its bounds are applied inline at the
    * start of the first drag rather than in the stylesheet, because the
@@ -1064,7 +1034,10 @@
    * ------------------------------------------------------------------ */
 
   function viewportSize() {
-    var doc = document.documentElement;
+    // On a page without a doctype it is the body whose client box is the
+    // viewport; the root's is the whole document.
+    var doc = document.compatMode === "BackCompat" && document.body
+      ? document.body : document.documentElement;
     return {
       w: (doc && doc.clientWidth) || window.innerWidth || 0,
       h: (doc && doc.clientHeight) || window.innerHeight || 0
@@ -1254,7 +1227,7 @@
     closeSaveBubble();
     anchorRect = null;
     resetSession();
-    if (!host) return;
+    if (!host || !visible) return;
     // Reset the scroll container while it still has layout, so the next
     // selection cannot inherit this popup's scroll position.
     if (panel) panel.scrollTop = 0;
@@ -1371,9 +1344,21 @@
    * change event rather than the storage event.
    * -------------------------------------------------------------------- */
 
+  var languageWanted = IS_EMBED || IS_STUB;
+
   function applyLanguage(record) {
     if (!I18N) return;
+    if (!languageWanted) return;
     I18N.setLanguage(record && typeof record.language === "string" ? record.language : "en");
+  }
+
+  // In a page the message table is fetched with the first selection, ahead of
+  // its lookup: Korean copy comes from the worker, and asking for it on every
+  // page load would wake the worker for pages where nothing is ever selected.
+  function wantLanguage() {
+    if (languageWanted) return;
+    languageWanted = true;
+    applyLanguage(settingsCache);
   }
 
   if (I18N) {
@@ -1596,6 +1581,11 @@
     };
   }
 
+  function inPrivateWindow() {
+    return typeof chrome !== "undefined" && !!chrome && !!chrome.extension &&
+      chrome.extension.inIncognitoContext === true;
+  }
+
   function recentEntryFor(view) {
     if (!view) return null;
     if (view.nativeLead === true) return nativeRecentEntry(asArray(view.native)[0]);
@@ -1623,6 +1613,8 @@
   }
 
   function recordRecent(view) {
+    // A private window leaves no trace.
+    if (inPrivateWindow()) return;
     var settings = sectionSettings();
     if (settings && settings.recentLookups === false) return;
     var entry = recentEntryFor(view);
@@ -1940,9 +1932,15 @@
   // the browser would otherwise restore the previous offset.
   var pendingScrollTop = null;
 
+  // The element that scrolls: the panel in the popup, the page's own results
+  // container in the sidebar, where the panel is as tall as its content.
+  function scroller() {
+    return IS_EMBED && embedContainer ? embedContainer : panel;
+  }
+
   function applyPendingScroll() {
     if (pendingScrollTop === null) return;
-    panel.scrollTop = pendingScrollTop;
+    scroller().scrollTop = pendingScrollTop;
     pendingScrollTop = null;
   }
 
@@ -2466,11 +2464,17 @@
       // Typing must not reach the page underneath. Escape is unaffected: the
       // window listener that closes the bubble runs in the CAPTURE phase, so
       // it has already fired by the time this one is reached.
+      // keypress and keyup too, since pages bind single-letter shortcuts to
+      // either. An Enter that ends a Korean composition commits the syllable
+      // and is not the reader's Enter.
       input.addEventListener("keydown", function (ev) {
         ev.stopPropagation();
-        if (ev.key !== "Enter") return;
+        if (ev.key !== "Enter" || ev.isComposing) return;
         ev.preventDefault();
         create();
+      });
+      ["keypress", "keyup"].forEach(function (type) {
+        input.addEventListener(type, function (ev) { ev.stopPropagation(); });
       });
 
       var controls = el("div", "savebubble-controls");
@@ -2769,23 +2773,24 @@
       navigateTo(ch);
       return false;
     }
-    var panelBox = panel.getBoundingClientRect();
-    var cardBox = card.getBoundingClientRect();
-    scrollPanelTo(panel.scrollTop + (cardBox.top - panelBox.top) - 8);
+    var box = scroller();
+    scrollPanelTo(box.scrollTop + (card.getBoundingClientRect().top -
+      box.getBoundingClientRect().top) - 8);
     if (!prefersReducedMotion()) flashCard(card);
     return true;
   }
 
   // Smooth where it is wanted, instant under reduced motion.
   function scrollPanelTo(top) {
-    var limit = Math.max(0, panel.scrollHeight - panel.clientHeight);
+    var box = scroller();
+    var limit = Math.max(0, box.scrollHeight - box.clientHeight);
     var target = Math.max(0, Math.min(limit, top));
-    if (prefersReducedMotion() || typeof panel.scrollTo !== "function") {
-      panel.scrollTop = target;
+    if (prefersReducedMotion() || typeof box.scrollTo !== "function") {
+      box.scrollTop = target;
       return;
     }
-    var startTop = panel.scrollTop;
-    panel.scrollTo({ top: target, behavior: "smooth" });
+    var startTop = box.scrollTop;
+    box.scrollTo({ top: target, behavior: "smooth" });
     // Smooth scrolling is driven by animation frames. A host that is not
     // compositing (background tab, hidden pane) never ticks them and the
     // request silently does nothing, which would strand the user. If the
@@ -2795,8 +2800,8 @@
     if (scrollSettleTimer) clearTimeout(scrollSettleTimer);
     scrollSettleTimer = setTimeout(function () {
       scrollSettleTimer = null;
-      if (panel.scrollTop === startTop && startTop !== target) {
-        panel.scrollTop = target;
+      if (box.scrollTop === startTop && startTop !== target) {
+        box.scrollTop = target;
       }
     }, SCROLL_SETTLE_MS);
   }
@@ -2826,11 +2831,11 @@
       if (busy) return;
       busy = true;
       row.setAttribute("aria-busy", "true");
-      var seq = requestSeq;
+      var current = navTicket();
       fetchUsedIn(word).then(function (words) {
-        if (seq !== requestSeq) return;
         busy = false;
         row.removeAttribute("aria-busy");
+        if (!current()) return;
         // Failure (or an empty list): stay on the card, keep the row pressable.
         if (!words || !words.length) return;
         pushView({
@@ -3130,13 +3135,16 @@
     note.appendChild(document.createTextNode(" "));
     note.appendChild(el("span", "formnote-arrow", "→"));
     note.appendChild(document.createTextNode(" "));
-    note.appendChild(document.createTextNode(helper !== null
-      ? t("form.helper", { LEMMA: word, HELPER: helper })
-      : t("form.note", { LEMMA: word })));
+    // 안 and 못 stand in front of their verb: 안했어 → 안 + 하다.
+    var negated = helper === "안" || helper === "못";
+    var parts = helper === null ? t("form.note", { LEMMA: word })
+      : t("form.helper", negated ? { LEMMA: helper, HELPER: word } : { LEMMA: word, HELPER: helper });
+    note.appendChild(document.createTextNode(parts));
     card.appendChild(note);
-    card.setAttribute("aria-label", helper !== null
-      ? t("aria.helperOf", { FORM: form, LEMMA: word, HELPER: helper })
-      : t("aria.formOf", { FORM: form, LEMMA: word }));
+    card.setAttribute("aria-label", helper === null
+      ? t("aria.formOf", { FORM: form, LEMMA: word })
+      : negated ? form + ", " + parts
+        : t("aria.helperOf", { FORM: form, LEMMA: word, HELPER: helper }));
   }
 
   /* ---- Hybrid parts: the mixed spelling and COMPONENT WORDS -------------- *
@@ -3252,7 +3260,7 @@
       items: [m], index: 0, card: null, body: null, chips: [],
       natives: [],
       partsBox: null, partsList: null,
-      componentsBox: null, componentList: null, owned: []
+      componentsBox: null, componentList: null
     };
     var cardEl = buildWordGroupCard(state);
     cardEl.classList.add("component", "hybrid-word");
@@ -3260,7 +3268,6 @@
       var info = charDataIndex[ch];
       if (!info) return;
       state.componentList.appendChild(buildNestedCharCard(info));
-      state.owned.push(ch);
     });
     if (state.componentList.firstChild) {
       state.componentsBox.appendChild(el("div", "label", t("section.componentHanja")));
@@ -3352,9 +3359,9 @@
     var target = nonEmptyString(word);
     if (!target) return;
     if (reenterCurrentView("native:" + target)) return;
-    var seq = requestSeq;
+    var current = navTicket();
     fetchLookup(target).then(function (response) {
-      if (seq !== requestSeq) return;
+      if (!current()) return;
       if (!response || response.ok !== true) return;
       var entries = nativeEntriesOf(response).filter(function (entry) {
         return entry.word === target;
@@ -3948,11 +3955,11 @@
       if (busy) return;
       busy = true;
       row.setAttribute("aria-busy", "true");
-      var seq = requestSeq;
+      var current = navTicket();
       fetchFoundIn(char).then(function (chars) {
-        if (seq !== requestSeq) return;
         busy = false;
         row.removeAttribute("aria-busy");
+        if (!current()) return;
         // Failure (or an empty list): stay on the card, keep the row pressable.
         if (!chars || !chars.length) return;
         pushView({
@@ -4048,12 +4055,12 @@
   // so pressing "show more" never leaves the control off-screen.
   function keepInView(node) {
     if (!node || !node.isConnected || !panel) return;
-    var box = panel.getBoundingClientRect();
+    var box = scroller().getBoundingClientRect();
     var target = node.getBoundingClientRect();
     if (target.bottom > box.bottom - 2) {
-      panel.scrollTop += target.bottom - box.bottom + 6;
+      scroller().scrollTop += target.bottom - box.bottom + 6;
     } else if (target.top < box.top + 2) {
-      panel.scrollTop -= box.top - target.top + 6;
+      scroller().scrollTop -= box.top - target.top + 6;
     }
   }
 
@@ -4127,7 +4134,9 @@
       allButton.hidden = false;
     }
 
-    function revealNext() {
+    // `pressed`: the reader asked for more rows, so the control must stay in
+    // view. A card that loads its short index on its own leaves the scroll be.
+    function revealNext(pressed) {
       while (pending.length) {
         var c = pending[0];
         var hanja = nonEmptyString(c.hanja);
@@ -4151,10 +4160,10 @@
       // popup for its new height, then make sure it is still reachable.
       var anchorEl = button.isConnected ? button : box.lastChild;
       refreshLayout();
-      keepInView(anchorEl);
+      if (pressed) keepInView(anchorEl);
     }
 
-    function loadIndex(onFail) {
+    function loadIndex(pressed, onFail) {
       var seq = requestSeq;     // dismissal or a new selection cancels this
       button.disabled = true;
       fetchCompounds(char).then(function (list) {
@@ -4168,7 +4177,7 @@
         });
         indexTotal = list.length;
         remaining = pending.length;
-        revealNext();
+        revealNext(pressed);
       });
     }
 
@@ -4176,19 +4185,19 @@
       ev.preventDefault();
       ev.stopPropagation();     // never read as a click on a compound row
       if (button.disabled) return;
-      if (pending) { revealNext(); return; }
-      loadIndex();
+      if (pending) { revealNext(true); return; }
+      loadIndex(true);
     });
 
     allButton.addEventListener("click", function (ev) {
       ev.preventDefault();
       ev.stopPropagation();     // never read as a click on a compound row
       if (allButton.disabled) return;
-      var seq = requestSeq;     // dismissal or a new selection cancels this
+      var current = navTicket();
       allButton.disabled = true;
       fetchCompounds(char).then(function (list) {
-        if (seq !== requestSeq) return;
         allButton.disabled = false;
+        if (!current()) return;
         // Failure (or an empty index): stay on the card, keep the control
         // pressable as the retry path, like the used-in row.
         if (!list || !list.length) return;
@@ -4214,7 +4223,7 @@
       // failed fetch can fall back to the press-to-retry path.
       button.hidden = true;
       allButton.hidden = true;
-      loadIndex(function () { button.hidden = false; allButton.hidden = false; });
+      loadIndex(false, function () { button.hidden = false; allButton.hidden = false; });
     }
   }
 
@@ -4361,7 +4370,6 @@
     wordStates.forEach(function (state) {
       clearNode(state.componentsBox);
       state.componentList = el("div", "component-list");
-      state.owned = [];
     });
     charGroups.forEach(function (group) {
       if (group.box) clearNode(group.box);
@@ -4381,7 +4389,6 @@
         var cardEl = buildCharCard(m);
         cardEl.classList.add("component");
         state.componentList.appendChild(cardEl);
-        state.owned.push(ch);
         rendered[ch] = true;
         charCardIndex[ch] = cardEl;
         count++;
@@ -4509,7 +4516,7 @@
         items: group, index: 0, card: null, body: null, chips: [],
         natives: nativeGroup ? nativeGroup.entries : [],
         partsBox: null, partsList: null,
-        componentsBox: null, componentList: null, owned: []
+        componentsBox: null, componentList: null
       };
       wordStates.push(state);
       viewRoot.appendChild(buildWordGroupCard(state));
@@ -4668,7 +4675,7 @@
   function saveCurrentViewState() {
     var view = viewStack[viewStack.length - 1];
     if (!view) return;
-    view.scrollTop = panel.scrollTop;
+    view.scrollTop = scroller().scrollTop;
     view.selection = wordStates.map(function (state) { return state.index; });
   }
 
@@ -4966,8 +4973,20 @@
     return list.length > 0 && list.every(function (m) { return m.kind === "reading"; });
   }
 
+  // One ticket per drill-down. An answer may land only while its ticket is
+  // the newest and the popup session is the one it was asked in: tapping a
+  // crumb or a second row cancels the first row's still-unanswered request.
+  var navSeq = 0;
+
+  function navTicket() {
+    var session = requestSeq;
+    var mine = ++navSeq;
+    return function () { return session === requestSeq && mine === navSeq; };
+  }
+
   function goToDepth(index) {
     if (index < 0 || index >= viewStack.length - 1) return; // last = current
+    navSeq++;
     saveCurrentViewState();
     viewStack.length = index + 1;
     renderCurrentView();
@@ -5017,9 +5036,9 @@
     if (reenterCurrentView("word:" + target) ||
         reenterCurrentView("char:" + target)) return;
 
-    var seq = requestSeq;
+    var current = navTicket();
     fetchLookup(target).then(function (response) {
-      if (seq !== requestSeq) return;                 // dismissed or superseded
+      if (!current()) return;                 // dismissed or superseded
       if (!response || response.ok !== true) return;  // keep the current view
       var list = usableMatches(response.matches);
       var natives = nativeRenderOn() ? nativeEntriesOf(response) : [];
@@ -5080,9 +5099,9 @@
       return;
     }
 
-    var seq = requestSeq;
+    var current = navTicket();
     fetchLookup(target).then(function (response) {
-      if (seq !== requestSeq) return;
+      if (!current()) return;
       if (!response || response.ok !== true) return;
       var list = usableMatches(response.matches);
       var natives = nativeRenderOn() ? nativeEntriesOf(response) : [];
@@ -5150,9 +5169,9 @@
 
   // rect is in viewport coordinates (position: fixed uses the same frame).
   function positionAt(rect) {
-    var doc = document.documentElement;
-    var vw = (doc && doc.clientWidth) || window.innerWidth || 0;
-    var vh = (doc && doc.clientHeight) || window.innerHeight || 0;
+    var viewport = viewportSize();
+    var vw = viewport.w;
+    var vh = viewport.h;
 
     var size = panel.getBoundingClientRect();
     var w = size.width || 340;
@@ -5247,6 +5266,7 @@
       return false;
     }
     anchorRect = rect;
+    placeHost();
     // Make it measurable but not visible, measure, place, then reveal.
     host.style.setProperty("visibility", "hidden", "important");
     host.style.setProperty("display", "block", "important");
@@ -5433,6 +5453,21 @@
     return promise;
   }
 
+  // The selection the popup last answered, as its range ends and text. A key
+  // or click that leaves it as it was is not a new selection: after Escape,
+  // Down scrolls the page and must not bring the popup back. The page's
+  // selectionchange clears it, so selecting the same word again looks it up.
+  var answeredSelection = null;
+
+  function selectionMark(sel) {
+    var live = window.getSelection();
+    return live ? [live.anchorNode, live.anchorOffset, live.focusNode, live.focusOffset, sel.text] : null;
+  }
+
+  function sameMark(a, b) {
+    return !!a && !!b && a.every(function (part, i) { return part === b[i]; });
+  }
+
   function handleSelection() {
     // Popup off per site ADDENDUM: on a site the reader turned off, selecting
     // text does nothing at all, not even a lookup.
@@ -5442,6 +5477,10 @@
       hide();
       return;
     }
+    var mark = selectionMark(sel);
+    if (sameMark(mark, answeredSelection)) return;
+    answeredSelection = mark;
+    wantLanguage();
     var seq = ++requestSeq;
     sendLookup(sel.text).then(function (response) {
       if (seq !== requestSeq) return; // superseded by a newer selection
@@ -5485,13 +5524,25 @@
   // tear the panel down. Selection lookups are likewise the host page's call
   // (it drives searchFor instead).
   if (!IS_EMBED) {
+    // A press that began inside the popup (copying a gloss, dragging the
+    // resize corner) belongs to the popup wherever the button comes up.
+    var pressedInside = false;
+
+    document.addEventListener("selectionchange", function () {
+      answeredSelection = null;
+    }, true);
+
     window.addEventListener("mousedown", function (e) {
-      if (eventInsidePopup(e)) return; // clicks inside must not dismiss
+      pressedInside = eventInsidePopup(e);
+      if (pressedInside) return; // clicks inside must not dismiss
       if (visible) hide();
     }, true);
 
     window.addEventListener("mouseup", function (e) {
-      if (eventInsidePopup(e)) return; // mouseup inside the popup: ignore entirely
+      var fromInside = pressedInside;
+      pressedInside = false;
+      if (fromInside || eventInsidePopup(e)) return;
+      if (e.button !== 0) return; // a right click opens the page's menu
       lastPointer = { x: e.clientX, y: e.clientY };
       // Let the browser finish updating the selection first.
       setTimeout(handleSelection, 0);
@@ -5516,13 +5567,20 @@
         closeSaveBubble();
         return;
       }
+      if (!visible) return;
+      // The key closed the popup; a page's own lightbox stays open.
+      e.stopPropagation();
       hide();
     }, true);
 
     // Capture phase catches scrolls in any scroller, not just the document.
+    // Only one that moves the selected text dismisses: a chat log or a
+    // carousel scrolling by itself elsewhere on the page does not.
     window.addEventListener("scroll", function (e) {
       if (!visible) return;
       if (eventInsidePopup(e)) return; // scrolling the popup's own list is fine
+      var node = selectionNode();
+      if (node && e.target && e.target.nodeType === 1 && !e.target.contains(node)) return;
       hide();
     }, true);
 

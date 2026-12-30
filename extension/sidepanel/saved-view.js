@@ -189,15 +189,17 @@
     return items.filter(function (item) { return item.folderId === id; });
   }
 
+  // Only what the filter shows: an item checked under another folder is out of
+  // sight, and an action must never reach one the user cannot see.
   function selectedIds() {
-    return items
+    return filteredItems()
       .filter(function (item) { return selected[item.id] === true; })
       .map(function (item) { return item.id; });
   }
 
   // In folder order, and never f0: the default folder cannot be deleted.
   function selectedFolderIds() {
-    return folders
+    return shownFolders()
       .filter(function (folder) {
         return folder.id !== "f0" && selectedFolders[folder.id] === true;
       })
@@ -299,6 +301,9 @@
     filter.className = "saved-filter";
     filter.addEventListener("change", function () {
       filterId = filter.value;
+      // An open form or question was about the folder that was showing.
+      closeBarInline();
+      closeActionsInline();
       renderList();
       renderBar();
       renderActions();
@@ -400,6 +405,7 @@
   // because the two differ only in their starting value and their message.
   function openNameForm(mode) {
     if (mode === "rename" && !filterId) return;
+    var target = filterId;    // the folder the form names, whatever shows later
     var form = el("div", "saved-nameform");
     form.setAttribute("data-mode", mode);
 
@@ -428,7 +434,7 @@
       }
       var message = mode === "new"
         ? { type: "folderCreate", name: name }
-        : { type: "folderRename", id: filterId, name: name };
+        : { type: "folderRename", id: target, name: name };
       sendToWorker(message).then(function (res) {
         if (!res || res.ok !== true) {
           error.textContent = (res && res.error) ? String(res.error) : t("saved.failed");
@@ -447,7 +453,8 @@
     okBtn.addEventListener("click", submit);
     cancelBtn.addEventListener("click", closeBarInline);
     input.addEventListener("keydown", function (ev) {
-      if (ev.key === "Enter") { ev.preventDefault(); submit(); }
+      // An Enter that ends a Korean composition commits the syllable.
+      if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); submit(); }
       else if (ev.key === "Escape") { ev.preventDefault(); closeBarInline(); }
     });
 
@@ -462,6 +469,7 @@
   // bigger interruption than the thing it is guarding.
   function openDeleteConfirm() {
     if (!filterId || filterId === "f0") return;
+    var target = filterId;    // the folder the question names
     var box = el("div", "saved-confirm saved-confirm--folder");
     var count = itemsInFolder(filterId).length;
     // The items land in the folder that always exists, named by its stored
@@ -475,7 +483,6 @@
     var yes = button("saved-confirm-yes", t("saved.delete"));
     var no = button("saved-confirm-no", t("saved.cancel"));
     yes.addEventListener("click", function () {
-      var target = filterId;
       sendToWorker({ type: "folderDelete", id: target }).then(function () {
         if (filterId === target) filterId = "";
         closeBarInline();
@@ -565,6 +572,7 @@
       var gloss = firstGloss(item);
       if (gloss) text.appendChild(el("span", "saved-gloss", gloss));
     }
+    onKeyActivate(text, "link", function () { openInSearch(item.key); });
     row.appendChild(text);
 
     // The row is a link to the card: anywhere but the checkbox opens it in the
@@ -618,7 +626,15 @@
     // The triangle is decorative; the header itself carries the state, so a
     // screen reader is told by aria-expanded rather than by a rotated glyph.
     header.appendChild(el("span", "saved-tri", "▸"));
-    header.appendChild(el("span", "saved-folder-name", folder.name));
+    var name = el("span", "saved-folder-name", folder.name);
+    name.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
+    onKeyActivate(name, "button", function () {
+      toggleFolder(folder.id);
+      // The list was rebuilt; the keyboard stays on the band it folded.
+      var again = els.list.querySelector('[data-folder="' + folder.id + '"] .saved-folder-name');
+      if (again) again.focus();
+    });
+    header.appendChild(name);
     header.appendChild(el("span", "saved-folder-count", String(rows.length)));
     header.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
 
@@ -629,11 +645,28 @@
       if (ev.target === check || (ev.target.closest && ev.target.closest(".saved-hit"))) {
         return;
       }
-      if (collapsed[folder.id] === true) delete collapsed[folder.id];
-      else collapsed[folder.id] = true;
-      renderList();
+      toggleFolder(folder.id);
     });
     return header;
+  }
+
+  function toggleFolder(id) {
+    if (collapsed[id] === true) delete collapsed[id];
+    else collapsed[id] = true;
+    renderList();
+  }
+
+  // Puts an element in the tab order and gives it Enter and Space. Its row
+  // keeps the mouse: the row also holds a checkbox, so the row itself cannot
+  // be the control.
+  function onKeyActivate(node, role, action) {
+    node.setAttribute("role", role);
+    node.tabIndex = 0;
+    node.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      ev.preventDefault();
+      action();
+    });
   }
 
   // The header's checkbox reads checked for a folder picked as a whole, or
@@ -709,18 +742,11 @@
       if (!target) return;
       var ids = effectiveIds();
       if (!ids.length) return;
-      sendToWorker({ type: "savedMove", ids: ids, folderId: target }).then(function (res) {
-        // Moves are reversible, so no confirmation — but not silent either:
-        // under a folder filter the moved rows vanish from view, which reads
-        // as deletion without this note (user-raised).
-        if (res && res.ok === true) {
-          var folder = folders.filter(function (f) { return f.id === target; })[0];
-          flashCount(t("saved.moved", {
-            COUNT: ids.length, FOLDER: folder ? folder.name : t("saved.folder")
-          }));
-        }
-        refresh();
-      });
+      // Checked items are moved as asked. With nothing checked the move takes
+      // everything shown, out of folders it cannot put back, so it asks
+      // first: on Windows one arrow key on the closed list picks a folder.
+      if (selectedIds().length || selectedFolderIds().length) moveTo(ids, target);
+      else openMoveConfirm(ids, target);
     });
     main.appendChild(move);
 
@@ -781,6 +807,35 @@
     els.actionsInline.appendChild(node);
     els.actionsInline.hidden = false;
     setActionsMainHidden(true);
+  }
+
+  // Not silent: under a folder filter the moved rows vanish from view, which
+  // reads as deletion without this note (user-raised).
+  function moveTo(ids, target) {
+    sendToWorker({ type: "savedMove", ids: ids, folderId: target }).then(function (res) {
+      if (res && res.ok === true) {
+        flashCount(t("saved.moved", {
+          COUNT: ids.length, FOLDER: folderName(target) || t("saved.folder")
+        }));
+      }
+      refresh();
+    });
+  }
+
+  function openMoveConfirm(ids, target) {
+    var box = el("div", "saved-confirm saved-confirm--move");
+    box.appendChild(el("span", "saved-confirm-text",
+      t("saved.moveN", { COUNT: ids.length, FOLDER: folderName(target) })));
+    var yes = button("saved-confirm-yes", t("saved.move"));
+    var no = button("saved-confirm-no", t("saved.cancel"));
+    yes.addEventListener("click", function () {
+      closeActionsInline();
+      moveTo(ids, target);
+    });
+    no.addEventListener("click", closeActionsInline);
+    box.appendChild(yes);
+    box.appendChild(no);
+    openActionsInline(box);
   }
 
   // Two steps, in place: the first click arms, cancel disarms, confirm removes.
@@ -855,8 +910,10 @@
   }
 
   // Blob + a download click, filename from the worker, then revoke. The object
-  // URL is released on a later turn: revoking it in the same tick can cancel
-  // the download Chrome has only just started.
+  // URL is released well after: a browser may still be reading it (Firefox
+  // can wait on a Save dialog first).
+  var REVOKE_MS = 60000;
+
   function runExport(ids, format) {
     sendToWorker({ type: "savedExport", ids: ids, format: format }).then(function (res) {
       if (!res || res.ok !== true || typeof res.tsv !== "string") {
@@ -872,7 +929,10 @@
       var filename = res.filename ||
         (format === "csv" ? "okpyeon-saved.csv" : "okpyeon-anki.txt");
       var type = format === "csv" ? "text/csv" : "text/plain";
-      var url = URL.createObjectURL(new Blob([res.tsv], { type: type + ";charset=utf-8" }));
+      // Excel reads a CSV without a byte order mark in the system code page,
+      // which garbles hangul and hanja. Anki reads its file as UTF-8 anyway.
+      var parts = format === "csv" ? ["\uFEFF", res.tsv] : [res.tsv];
+      var url = URL.createObjectURL(new Blob(parts, { type: type + ";charset=utf-8" }));
       var anchor = els.anchor;
       anchor.href = url;
       anchor.download = filename;
@@ -888,8 +948,10 @@
         count: res.count, skipped: res.skipped
       };
       anchor.click();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 0);
+      setTimeout(function () { URL.revokeObjectURL(url); }, REVOKE_MS);
       closeActionsInline();
+      // An entry the dictionary no longer has is left out of the file.
+      if (res.skipped > 0) flashCount(t("saved.exportSkipped", { COUNT: res.skipped }));
     });
   }
 

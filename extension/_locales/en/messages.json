@@ -625,6 +625,28 @@
   "saved_moveTo": {
     "message": "Move to…"
   },
+  "saved_moveN": {
+    "message": "Move all $COUNT$ shown to $FOLDER$?",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "folder": {
+        "content": "$2"
+      }
+    }
+  },
+  "saved_move": {
+    "message": "Move"
+  },
+  "saved_exportSkipped": {
+    "message": "$COUNT$ left out: no longer in the dictionary",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "saved_moved": {
     "message": "Moved $COUNT$ to $FOLDER$",
     "placeholders": {

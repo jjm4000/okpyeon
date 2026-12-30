@@ -745,6 +745,39 @@
     });
   }
 
+  // Another surface can write while this page shows: a second window, or a
+  // page popup turning a site off. A control here holds the value it was
+  // rendered with, and a checkset writes all of its boxes, so a stale page
+  // would undo the other write. Re-read, except while a site is being typed.
+  function handleStorageChanged(changes, area) {
+    if (area !== "local" || !changes) return false;
+    if (!changes.okpSettings && !changes.okpSaved && !changes.okpRecent) return false;
+    if (!body || !shown || sameSettings(changes)) return false;
+    var focused = document.activeElement;
+    if (focused && body.contains(focused) && focused.type === "text") return false;
+    render();
+    return true;
+  }
+
+  // The event of a write this page made itself, already on screen.
+  function sameSettings(changes) {
+    return !!changes.okpSettings && !changes.okpSaved && !changes.okpRecent &&
+      JSON.stringify(changes.okpSettings.newValue) === JSON.stringify(settings);
+  }
+
+  var shown = false;
+
+  (function () {
+    var chromeObj = globalThis.chrome;
+    var runtime = chromeObj && chromeObj.runtime;
+    var storage = chromeObj && chromeObj.storage;
+    if (!runtime || !runtime.id || !storage || !storage.onChanged ||
+        typeof storage.onChanged.addListener !== "function") {
+      return;
+    }
+    storage.onChanged.addListener(handleStorageChanged);
+  })();
+
   sidebar.registerView({
     key: "settings",
     labelKey: "tab.settings",
@@ -760,7 +793,11 @@
       container.appendChild(body);
       render();
     },
+    onHide: function () {
+      shown = false;
+    },
     onShow: function () {
+      shown = true;
       // Folders and the default folder can both have changed in the saved
       // view since the last visit, so every show re-reads.
       render();
@@ -770,6 +807,7 @@
   globalThis.__okpyeonSettingsView = {
     schema: SETTINGS_SCHEMA,
     render: render,
+    handleStorageChanged: handleStorageChanged,
     settings: function () { return settings; },
     folders: function () { return folders.slice(); },
     controlId: controlId
