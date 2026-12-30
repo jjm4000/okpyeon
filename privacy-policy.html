@@ -52,8 +52,13 @@
   <p>When you highlight text on a page, or type a query into the extension's
   sidebar or the address bar, the text is passed to the extension's own local
   lookup code, matched against a dictionary bundled inside the extension, and
-  rendered on screen. The text never leaves your computer and is never sent
-  anywhere.</p>
+  rendered on screen. Okpyeon never sends it anywhere.</p>
+
+  <h2>Links to dictionaries</h2>
+  <p>A card can link to its entry on English Wiktionary or, in Korean, on
+  우리말샘 (Urimalsaem). Clicking the link opens that website in a new tab, with
+  the entry in the address, as any link would. Nothing is sent to either site
+  unless you click.</p>
 
   <h2>Recent lookups</h2>
   <p>So that the sidebar can list what you looked up last, Okpyeon keeps the
@@ -61,7 +66,8 @@
   definition, not the page it came from or the text around it. The list is
   stored with <code>chrome.storage.local</code> on your own computer, is never
   transmitted anywhere, and is deleted when you remove the extension. You can
-  clear it or turn it off in Settings; turning it off also clears it.</p>
+  clear it or turn it off in Settings; turning it off also clears it. In
+  versions after 1.5, lookups made in a private window are not added to it.</p>
 
   <h2>Saved words</h2>
   <p>You can save dictionary entries to a list with folders. This list exists
@@ -73,16 +79,19 @@
   writes a file to your computer and nothing else.</p>
 
   <h2>No network activity</h2>
-  <p>The entire dictionary ships inside the extension package. Okpyeon makes no
-  network requests of any kind and functions with no internet connection. The
+  <p>The entire dictionary ships inside the extension package. Okpyeon itself
+  makes no network requests and works with no internet connection. The
   only file reads it performs are of its own bundled data files, using
   <code>chrome.runtime.getURL</code>.</p>
 
   <h2>Permissions and storage</h2>
-  <p>The extension declares two Chrome permissions and no host permissions:</p>
+  <p>The popup works on any page, so the extension runs on every site you
+  visit. There it reads only the text you select, to look it up. Your browser
+  lists this as access to your data on all websites. Beyond that the extension
+  declares:</p>
   <ul>
-    <li><code>sidePanel</code>, which lets the dictionary open in the browser's
-    side panel. It grants no access to any data.</li>
+    <li><code>sidePanel</code> (Chrome only), which lets the dictionary open in
+    the browser's side panel. It grants no access to any data.</li>
     <li><code>storage</code>, which provides the local storage described above.
     Okpyeon uses it solely for your saved words, folders, settings, and recent
     lookups, all of which stay on your device.</li>
@@ -106,16 +115,19 @@
   collected. Okpyeon contains no third-party code, trackers, or advertising.</p>
 
   <h2>Dictionary sources</h2>
-  <p>The bundled dictionary was compiled ahead of release from English Wiktionary
-  (via the kaikki.org machine-readable extracts) and the Unicode Unihan database.
-  This happened during development. The published extension does not contact
-  those sources, or any other, while running.</p>
+  <p>The bundled dictionary was compiled ahead of release from English and Korean
+  Wiktionary (via the kaikki.org machine-readable extracts), 우리말샘 (the open
+  Korean dictionary of the National Institute of Korean Language), the Unicode
+  Unihan database, JMdict, and the BabelStone character decompositions, with
+  school character lists from Wikipedia. This happened during development. The
+  published extension does not contact those sources, or any other, while
+  running.</p>
 
   <h2>Changes</h2>
   <p>If a future version changes how data is handled, this policy will be updated
   before that version is published.</p>
 
   <footer>
-    Last updated 26 October 2026. Applies to Okpyeon version 1.0.0 and later.
+    Last updated 29 December 2026. Applies to Okpyeon version 1.0.0 and later.
   </footer>
 </main>
