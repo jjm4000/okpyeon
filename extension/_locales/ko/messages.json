@@ -62,6 +62,9 @@
   "pos_name": {
     "message": "지명"
   },
+  "pos_proper": {
+    "message": "고유명사"
+  },
   "marker_phonetic": {
     "message": "소리"
   },
@@ -139,6 +142,14 @@
     "message": "$LEMMA$의 활용형",
     "placeholders": {
       "lemma": {
+        "content": "$1"
+      }
+    }
+  },
+  "native_sameAs": {
+    "message": "같은 말: $WORD$",
+    "placeholders": {
+      "word": {
         "content": "$1"
       }
     }
@@ -523,6 +534,9 @@
   "omnibox_suggestion": {
     "message": "옥편에서 <match>%s</match> 검색"
   },
+  "menu_lookup": {
+    "message": "옥편에서 ‘%s’ 찾기"
+  },
   "saved_filter": {
     "message": "폴더별 보기"
   },
@@ -773,6 +787,51 @@
   },
   "defaultFolder_label": {
     "message": "새로 저장하는 항목의 기본 폴더"
+  },
+  "backup_label": {
+    "message": "저장한 단어 백업"
+  },
+  "backup_sub": {
+    "message": "파일에는 저장한 단어와 폴더가 들어 있습니다. 백업을 불러오면 그 단어를 목록에 더하고, 목록에 있던 단어는 지우지 않습니다."
+  },
+  "backup_save": {
+    "message": "백업 저장"
+  },
+  "backup_load": {
+    "message": "백업 불러오기"
+  },
+  "backup_saved": {
+    "message": "파일에 저장한 항목: $COUNT$개.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backup_added": {
+    "message": "추가: $COUNT$개.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backup_already": {
+    "message": "이미 있음: $COUNT$개.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backup_invalid": {
+    "message": "옥편 백업 파일이 아닙니다."
+  },
+  "backup_newer": {
+    "message": "더 새로운 버전의 옥편에서 만든 백업입니다. 옥편을 업데이트한 뒤 다시 불러오세요."
+  },
+  "backup_failed": {
+    "message": "백업하지 못했습니다. 다시 시도해 주세요."
   },
   "anki_wordFront": {
     "message": "단어 카드: 앞면"

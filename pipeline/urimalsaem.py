@@ -80,7 +80,7 @@ RAW_URL = ("https://raw.githubusercontent.com/spellcheck-ko/korean-dict-nikl/"
            "master/opendict/%s")
 
 CAP = 2                       # definitions per entry (SPEC: numbered, cap two)
-INTERMEDIATE_VERSION = 5
+INTERMEDIATE_VERSION = 7
 
 # Sense selection (SPEC, user-approved). Senses of any type but 일반어 are
 # dropped (방언, 옛말, 북한어). PROPER_NOUN_CATS drops the encyclopedic
@@ -169,12 +169,23 @@ POS_MAP = collections.OrderedDict([
     # this pseudo-POS as well (SPEC "Place names and origin markers"), so a
     # native.json place row ("hangul|name") gets its definition.
     ("지명", "name"),
+    # The same for the senses PROPER_NOUN_CATS keeps off the 명사 key (다윈
+    # the naturalist beside the city): a name row reads them (SPEC "Other
+    # spellings, short forms and names").
+    ("고유명", "proper"),
 ])
 POS_RANK = {p: i for i, p in enumerate(POS_MAP)}
 # 우리말샘 word_type -> native.json origin (SPEC "Origin markers"). 한자어
 # never reaches the natives lane; anything else unlisted stays unmarked.
 WORD_TYPE_ORIGIN = {"고유어": "native", "외래어": "loan", "혼종어": "hybrid"}
 PLACE_POS = "지명"
+NAME_POS = "고유명"
+# Name rows whose 명사 or 지명 entry is something else (이브 the evening
+# before, 요크셔 the pig): they show the English meaning in both languages.
+NAME_OTHER_WORD = frozenset({
+    "구글", "루카", "베냐민", "빌립보", "수리아", "요크셔", "윈도", "윈도우",
+    "트위터", "후지",
+})
 # Word types routed to the natives lane (integrator rule): everything that
 # is not a pure hanja-origin word, so loanwords (가드) and mixed words
 # (가공되다) reach their native.json rows too. An item with an all-한자
@@ -195,7 +206,25 @@ KO_OVERRIDES = {
         # second for historical text.
         "韓國": [59082, 28152],
     },
-    "natives": {},
+    # The person or place a name row means, where the corpus lists another
+    # first: Erasmus Darwin before Charles, the pig breed beside 요크셔.
+    "natives": {
+        "다니엘|proper": [122663],
+        "다윈|proper": [120622],
+        "라파엘|proper": [514578],
+        "마리아|proper": [93],
+        "메카|proper": [404525, 408308],
+        "사자자리|proper": [44379],
+        "송나라|proper": [14601, 66189],
+        "시몬|proper": [209238, 464105],
+        "아리랑|proper": [464916],
+        "아마존|proper": [1533510, 217735],
+        "알라|proper": [216486],
+        "처칠|proper": [288976],
+        "카라치|proper": [436904],
+        "크렘린|proper": [373638, 374912],
+        "호세아|proper": [333899],
+    },
     "chars": {},
 }
 
@@ -555,7 +584,8 @@ def preprocess(chunks=None):
                 # Override codes are collected before any filter: the
                 # curator may point at a sense the rules would drop.
                 for lane, keys in (("words", hkeys), ("chars", char_keys),
-                                   ("natives", [word + "|" + POS_MAP[pos]]
+                                   ("natives", [word + "|" + POS_MAP[pos]] +
+                                    ([word + "|proper"] if pos == "명사" else [])
                                     if native_key and pos in POS_MAP
                                     else [])):
                     for k in keys:
@@ -569,6 +599,7 @@ def preprocess(chunks=None):
                 for c in cats:
                     cats_seen[c] += 1
                 reason = None
+                name_sense = False
                 if stype != "일반어":
                     reason = "type " + (stype or "(none)")
                 elif not d:
@@ -577,7 +608,10 @@ def preprocess(chunks=None):
                     reason = "cross-reference stub"
                 elif any(c in PROPER_NOUN_CATS for c in cats):
                     if "지명" not in cats:
-                        reason = "proper-noun cat"
+                        name_sense = (native_key is not None and pos == "명사"
+                                      and not any(p in d for p in WORK_OR_SLANG))
+                        if not name_sense:
+                            reason = "proper-noun cat"
                 elif any(p in d for p in WORK_OR_SLANG):
                     reason = "work or slang"
                     pattern_hits[next(p for p in WORK_OR_SLANG
@@ -589,7 +623,12 @@ def preprocess(chunks=None):
                 # A 지명 sense is held per key and promoted only on an
                 # otherwise empty key (resolved after the last chunk).
                 tier = 0
-                if "지명" in cats:
+                if name_sense:
+                    soft["name key"] += 1
+                    hkeys, char_keys = [], []
+                    native_key = word + "|" + NAME_POS
+                    pos = NAME_POS
+                elif "지명" in cats:
                     tier = 1
                     soft["지명"] += 1
                     if char_keys:
@@ -607,7 +646,7 @@ def preprocess(chunks=None):
                     kept += 1
                 rm = RE_ROOT.match(d)
                 root = RE_WORD_MARK.sub("", rm.group(1)) if rm else None
-                if tier == 0 and root is None and word in targets:
+                if tier == 0 and root is None and word in targets and not name_sense:
                     stem = hanja_stem(alts[0]) if alts else ""
                     first_sense.setdefault(word, {}).setdefault(
                         stem, (code, d))
@@ -815,7 +854,7 @@ def hanja_stem(segs):
 # Keys the rules below get wrong, by the hanja stem to take ("" the native
 # word): 구하다 is to seek (求) before it is to rescue (救), and 심심하다 is
 # to be bored, not 甚深.
-DOMINANT_OVERRIDES = {"구하다|동사": "求", "심심하다|형용사": ""}
+DOMINANT_OVERRIDES = {"구하다|동사": "求", "심심하다|형용사": "", "한나라|명사": "漢"}
 
 
 def pick_dominant(inter, words_out, mixed_stems, means, compounds_of,
@@ -1108,6 +1147,11 @@ def build(inter, words_out, native_words, chars_out, variant_map,
             unmapped[upos] += 1
             continue
         nkey = hangul + "|" + npos
+        # A name row with no proper-noun sense reads the 명사 key, then 지명.
+        better = {"명사": (NAME_POS,), PLACE_POS: (NAME_POS, "명사")}.get(upos)
+        if (better and nkey not in native_rows and hangul not in NAME_OTHER_WORD
+                and not any(hangul + "|" + b in inter["natives"] for b in better)):
+            nkey = hangul + "|proper"
         if nkey not in native_rows:
             miss_native += 1
             continue
@@ -1118,6 +1162,22 @@ def build(inter, words_out, native_words, chars_out, variant_map,
         rows, held_only, _ = merge(parts, "natives")
         natives_rescued += held_only
         ko_natives[nkey] = {"d": _defs(rows), "s": rows[0][0]}
+
+    # Another spelling with no headword of its own reads its full word's; a
+    # hanja word's is the spelling whose meanings the row carries.
+    bare = [(h, r) for h, rows in native_words.items() for r in rows
+            if "alt" in r and h + "|" + r["pos"] not in ko_natives]
+    full_of = {r["alt"]: [] for _, r in bare}
+    for k, senses in words_out.items():
+        for s in senses:
+            if s["hangul"] in full_of:
+                full_of[s["hangul"]].append((s["glosses"], k))
+    for hangul, r in bare:
+        full = ko_natives.get(r["alt"] + "|" + r["pos"]) or next(
+            (ko_words[k] for glosses, k in full_of[r["alt"]]
+             if glosses == r["glosses"] and k in ko_words), None)
+        if full is not None:
+            ko_natives[hangul + "|" + r["pos"]] = dict(full)
 
     by_char = collections.defaultdict(list)  # canonical -> parts
     miss_chars = 0

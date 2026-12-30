@@ -3935,6 +3935,35 @@
       getComputedStyle(ntvLoanTag).textTransform === "uppercase" &&
       api.query(".card.native .gloss-text").textContent === "London",
       JSON.stringify(api.panelText()));
+    // Names and other spellings (SPEC ADDENDUM 2026-12-29).
+    var ntvXmas = await sendNative("크리스마스");
+    api.showAt(anchor, ntvXmas.matches, "크리스마스", undefined, ntvXmas.nativeMatches);
+    await wait(60);
+    check("a name that is no place is chipped Name, and names no full word",
+      api.query(".card.native .pos-chip").textContent === "Name" &&
+      api.query(".card.native .gloss-text").textContent === "Christmas" &&
+      !api.query(".fullword"),
+      JSON.stringify(api.panelText()));
+    check("a long word's labels stay clear of the star",
+      api.query(".card.native .native-tag").getBoundingClientRect().right <=
+        api.query(".card.native .save").getBoundingClientRect().left,
+      api.query(".card.native .native-tag").getBoundingClientRect().right + " vs " +
+        api.query(".card.native .save").getBoundingClientRect().left);
+    var ntvShort = await sendNative("갖다");
+    api.showAt(anchor, ntvShort.matches, "갖다", undefined, ntvShort.nativeMatches);
+    await wait(60);
+    var fullLine = api.query(".card.native .fullword");
+    check("a short form says which word it stands for, between its head and its meaning",
+      !!fullLine && fullLine.textContent === "Same as 가지다" &&
+      fullLine.previousElementSibling.classList.contains("head") &&
+      api.query(".card.native .gloss-text").textContent === "To have",
+      fullLine ? fullLine.textContent : viewHtml());
+    fullLine.querySelector(".rnav").click();
+    await wait(60);
+    check("and the word opens its own card",
+      api.viewKeys().join(",") === "native:갖다,native:가지다" &&
+      api.query(".card.native .surface").textContent === "가지다" && !api.query(".fullword"),
+      api.viewKeys().join(","));
     var ntvTable = await sendNative("밥상");
     api.showAt(anchor, ntvTable.matches, "밥상", undefined, ntvTable.nativeMatches);
     await wait(60);
@@ -5422,6 +5451,16 @@
         koSeoulLink.href === URIMALSAEM + "30002",
         api.query(".card.native").textContent);
       sweepKo("서울 ko");
+      var koShort = await sendKo("갖다", { native: true });
+      api.showAt(anchor, koShort.matches, "갖다", undefined, koShort.nativeMatches);
+      await wait(60);
+      check("KO: the full word line, in Korean",
+        api.query(".fullword").textContent === "같은 말: 가지다", api.query(".card.native").textContent);
+      var koXmas = await sendKo("크리스마스", { native: true });
+      api.showAt(anchor, koXmas.matches, "크리스마스", undefined, koXmas.nativeMatches);
+      await wait(60);
+      check("KO: a name that is no place is 고유명사",
+        api.query(".card.native .pos-chip").textContent === "고유명사", api.query(".card.native").textContent);
       var koLondon = await sendKo("런던", { native: true });
       api.showAt(anchor, koLondon.matches, "런던", undefined, koLondon.nativeMatches);
       await wait(60);
@@ -5667,6 +5706,73 @@
     check("site: another site's entry leaves this one alone",
       fake.__calls > callsOff && api.isVisible(),
       "calls " + callsOff + " → " + fake.__calls);
+
+    // --- Frames (SPEC ADDENDUM 2026-12-29) ----------------------------------
+    // The same scripts in a frame of this page: a tall one that starts above
+    // the window and runs on below it, as a Naver cafe post does.
+    api.hide();
+    async function openFrame(css, body) {
+      var frame = document.createElement("iframe");
+      frame.style.cssText = "position:fixed;border:0;background:#fff;z-index:9;" + css;
+      frame.srcdoc = "<!doctype html><base href='" + location.href + "'>" +
+        "<body style='margin:0;font:16px sans-serif'>" + body +
+        ["fixture.js", "../extension/i18n.js", "../extension/content/content.js"]
+          .map(function (src) { return "<script src='" + src + "'></" + "script>"; }).join("");
+      await new Promise(function (loaded) {
+        frame.addEventListener("load", loaded);
+        document.body.appendChild(frame);
+      });
+      await frame.contentWindow.__hanjaHoverTestRuntime.ready;
+      return frame;
+    }
+    async function selectIn(frame) {
+      var win = frame.contentWindow;
+      var range = win.document.createRange();
+      range.selectNodeContents(win.document.getElementById("w"));
+      win.getSelection().removeAllRanges();
+      win.getSelection().addRange(range);
+      win.dispatchEvent(new win.MouseEvent("mouseup", { bubbles: true }));
+      await wait(250);
+      return win.__hanjaHover;
+    }
+    var spacer = function (px) { return "<div style='height:" + px + "px'></div>"; };
+    var tall = await openFrame("left:0;top:-1000px;width:600px;height:4000px",
+      spacer(1000 + vh - 60) + "<span id=w>국민</span>" + spacer(2000));
+    var tallApi = await selectIn(tall);
+    var tallHost = tall.contentDocument.querySelector("[data-hanja-hover]");
+    var tallBox = tallHost ? tallHost.getBoundingClientRect() : null;
+    check("frames: a frame answers a selection of its own, with the address bar's site in the footer",
+      tallApi.isVisible() && tallApi.panelText().indexOf("國民") >= 0 &&
+      tallApi.siteBar().querySelector(".sitebar-off b").textContent === pageHostName &&
+      !api.isVisible(),
+      tallApi.panelText());
+    check("frames: in a frame taller than the window the popup stays in the window",
+      !!tallBox && tallBox.height > 0 && tallBox.top - 1000 >= 0 && tallBox.bottom - 1000 <= vh,
+      tallBox ? (tallBox.top - 1000) + " to " + (tallBox.bottom - 1000) + " of " + vh : "no popup");
+    tallApi.setSettings({ offSites: [pageHostName] });
+    tallApi.hide();
+    await selectIn(tall);
+    check("frames: turning this site off covers its frames", !tallApi.isVisible());
+    tall.remove();
+    var tiny = await openFrame("left:0;top:0;width:240px;height:150px", "<span id=w>국민</span>");
+    var tinyApi = await selectIn(tiny);
+    check("frames: a frame too small for a card opens none",
+      !tinyApi.isVisible() && tiny.contentWindow.__hanjaHoverTestRuntime.__calls === 0);
+    selectReadingSyllable();
+    await wait(60);
+    var openBefore = api.isVisible();
+    tiny.contentWindow.focus();
+    window.dispatchEvent(new FocusEvent("blur"));
+    await wait(30);
+    check("frames: moving to a frame of the page dismisses the page's popup",
+      openBefore && !api.isVisible(), openBefore + " → " + api.isVisible());
+    window.focus();
+    tiny.remove();
+    selectReadingSyllable();
+    await wait(60);
+    window.dispatchEvent(new FocusEvent("blur"));
+    await wait(30);
+    check("frames: leaving for another window keeps it", api.isVisible());
 
     // --- What counts as a new selection (SPEC ADDENDUM 2026-12-29) ---------
     var hostEl = document.querySelector("[data-hanja-hover]");

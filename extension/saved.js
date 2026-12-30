@@ -245,6 +245,84 @@ export function repairSavedKeys(state, data) {
   return { state: changed > 0 ? { ...state, items } : state, changed };
 }
 
+/** Schema version of a backup file (Backup of saved words ADDENDUM). */
+export const BACKUP_VERSION = 1;
+const BACKUP_KIND = "saved-words";
+
+/** The backup file's text: every folder and every saved item. */
+export function buildBackup(state, now) {
+  const { folders, items } = normalizeSavedState(state);
+  return `${JSON.stringify({
+    app: "okpyeon",
+    kind: BACKUP_KIND,
+    v: BACKUP_VERSION,
+    exportedAt: new Date(now).toISOString(),
+    folders,
+    items: items.map(({ kind, key, folderId, addedAt }) => ({ kind, key, folderId, addedAt })),
+  }, null, 1)}\n`;
+}
+
+/**
+ * The saved state a backup file holds, or why there is none: "newer" for a
+ * file from a later Okpyeon, "invalid" for anything else.
+ * @returns {{state:object|null, error:"newer"|"invalid"|null}}
+ */
+export function readBackup(text) {
+  let file = null;
+  try {
+    file = JSON.parse(String(text).replace(/^\uFEFF/, ""));
+  } catch {
+    // Not JSON: invalid, below.
+  }
+  if (file === null || typeof file !== "object" || file.app !== "okpyeon" ||
+      file.kind !== BACKUP_KIND || !Number.isInteger(file.v)) {
+    return { state: null, error: "invalid" };
+  }
+  if (file.v > BACKUP_VERSION) return { state: null, error: "newer" };
+  return { state: normalizeSavedState(file), error: null };
+}
+
+/**
+ * Add a backup's words to the saved list. Nothing in the list is removed,
+ * moved or renamed: an item already saved stays in its folder. A backup
+ * folder is matched by name (the default folder by being the default), and
+ * is made where the list has none, unless every item it held is saved
+ * already.
+ * @returns {{state:object, added:number, already:number}}
+ */
+export function mergeBackup(state, backup) {
+  const mine = normalizeSavedState(state);
+  const seen = new Set(mine.items.map((item) => savedMapKey(item.kind, item.key)));
+  const fresh = backup.items.filter((item) => !seen.has(savedMapKey(item.kind, item.key)));
+  const folders = mine.folders.slice();
+  const folderFor = { [DEFAULT_FOLDER_ID]: DEFAULT_FOLDER_ID };
+  let nextFolder = mine.nextFolder;
+  for (const { id, name } of backup.folders) {
+    if (id === DEFAULT_FOLDER_ID) continue;
+    const same = folders.find((folder) => folder.name === name);
+    if (same) {
+      folderFor[id] = same.id;
+      continue;
+    }
+    if (backup.items.some((item) => item.folderId === id) &&
+        !fresh.some((item) => item.folderId === id)) continue;
+    folderFor[id] = `f${nextFolder}`;
+    folders.push({ id: folderFor[id], name });
+    nextFolder += 1;
+  }
+  const items = fresh.map((item, i) => ({
+    ...item, id: `i${mine.nextItem + i}`, folderId: folderFor[item.folderId],
+  }));
+  return {
+    state: {
+      ...mine, folders, items: [...mine.items, ...items],
+      nextFolder, nextItem: mine.nextItem + items.length,
+    },
+    added: items.length,
+    already: backup.items.length - items.length,
+  };
+}
+
 /** The first valid token, else the default. */
 function oneOf(value, allowed, fallback) {
   return typeof value === "string" && allowed.includes(value) ? value : fallback;

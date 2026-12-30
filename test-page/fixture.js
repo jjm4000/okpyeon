@@ -432,6 +432,11 @@
     "밥상": [{ pos: "noun", glosses: ["dining table"], origin: "hybrid" }],
     "사인": [{ pos: "noun", glosses: ["signature; autograph"], origin: "loan" }],
     "담배": [{ pos: "noun", glosses: ["tobacco"] }],
+    // Names and other spellings (SPEC ADDENDUM 2026-12-29): a name that is
+    // no place, and a short form beside its full word.
+    "크리스마스": [{ pos: "proper", glosses: ["Christmas"], origin: "loan" }],
+    "가지다": [{ pos: "verb", glosses: ["to have"], origin: "native" }],
+    "갖다": [{ pos: "verb", glosses: ["to have"], origin: "native", alt: "가지다" }],
     // Hybrid parts (SPEC ADDENDUM 2026-09-05): 가공되다 carries its segments
     // (加工 is a fixture word, 되다 a fixture native entry, so both chips
     // navigate); 공부하다 carries segments the tables lack (工夫 is no
@@ -655,7 +660,8 @@
     settingsGet: 1, settingsSet: 1, savedExport: 1,
     // Popup off per site and recent lookups ADDENDUM (2026-10-26): storage
     // traffic too, never counted as lookups.
-    siteSet: 1, recentAdd: 1, recentGet: 1, recentClear: 1
+    siteSet: 1, recentAdd: 1, recentGet: 1, recentClear: 1,
+    backupGet: 1, backupLoad: 1
   };
 
   // Test harness ADDENDUM (2026-10-25): every answer below goes through
@@ -824,6 +830,19 @@
     if (msg.type === "recentClear") {
       recentRecord = S.normalizeRecent(null);
       return { ok: true };
+    }
+
+    if (msg.type === "backupGet") {
+      return { ok: true, body: S.buildBackup(state, SAVED_ADDED_AT), count: state.items.length,
+               filename: needReal().B.exportFilename("backup", SAVED_EXPORT_DATE) };
+    }
+
+    if (msg.type === "backupLoad") {
+      var backup = S.readBackup(msg.text);
+      if (backup.error !== null) return { ok: false, error: backup.error };
+      var loaded = S.mergeBackup(state, backup.state);
+      savedRecord = loaded.state;
+      return { ok: true, added: loaded.added, already: loaded.already };
     }
 
     if (msg.type === "savedExport") {

@@ -77,6 +77,10 @@
 
   var IS_EMBED = globalThis.__okpyeonEmbed === true;
 
+  // Frames ADDENDUM: the script runs in every frame of a page, and each frame
+  // draws its own popup (a Naver blog post is a frame of the blog's page).
+  var IN_FRAME = !IS_EMBED && window.top !== null && window.top !== window;
+
   /* ------------------------------------------------------------------ *
    * Constants
    * ------------------------------------------------------------------ */
@@ -98,6 +102,9 @@
   // Resize bounds. A size lasts for the page visit, by design (ROADMAP).
   var MIN_PANEL_W = 280;
   var MIN_PANEL_H = 220;
+  // The smallest frame that gets a popup (Frames ADDENDUM).
+  var MIN_FRAME_W = 280;
+  var MIN_FRAME_H = 180;
   var MAX_PANEL_VW = 0.9;
   var MAX_PANEL_VH = 0.85;
   var RESIZE_ZONE = 18;      // hit area of the native handle, bottom-right
@@ -528,7 +535,8 @@
     "  color: var(--chip-fg); background: var(--chip-bg);",
     "  border: 1px solid var(--chip-edge);",
     "}",
-    ".native-meta { display: flex; align-items: center; gap: 6px; margin-top: 3px; }",
+    // The two labels stack beside a long word (크리스마스), clear of the star.
+    ".native-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; margin-top: 3px; }",
     // Hybrid parts ADDENDUM: the mixed-script spelling beside the hangul head
     // (加工되다), the 한자 병기 form. The hanja part is a nav chip (.rnav
     // carries the accent, as on every head: accent-coloured text navigates),
@@ -680,6 +688,8 @@
     "}",
     ".formnote b { font-weight: 600; color: var(--fg); }",
     ".formnote-arrow { color: var(--faint); }",
+    /* ---- the full word a short form or another spelling stands for ---- */
+    ".fullword { margin: 3px 0 7px; font-size: 12px; line-height: 1.4; color: var(--muted); }",
     /* ---- homograph spelling selector ---- */
     ".spellings { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }",
     ".spell-chip {",
@@ -1480,12 +1490,33 @@
    * -------------------------------------------------------------------- */
 
   // The page's host name, lowercased; "" where there is none (a local file).
+  // In a frame it is the site in the address bar, which is the one the reader
+  // means by "this site". A browser that hides that from the frame (Firefox,
+  // when the frame comes from another site) leaves the frame's own.
   function pageHost() {
     try {
       var host = typeof location !== "undefined" && location ? location.hostname : "";
+      if (IN_FRAME) {
+        var above = location.ancestorOrigins;
+        try {
+          host = above && above.length
+            ? originHost(above[above.length - 1])
+            : window.top.location.hostname;
+        } catch (e) {
+          host = host || originHost(self.origin);
+        }
+      }
       return typeof host === "string" ? host.toLowerCase() : "";
     } catch (e) {
       return "";
+    }
+  }
+
+  function originHost(origin) {
+    try {
+      return new URL(origin).hostname;
+    } catch (e) {
+      return ""; // "null": a page with no site of its own
     }
   }
 
@@ -1683,6 +1714,9 @@
       // the marker alone), never a half-rendered chip row.
       var parts = hybridPartsOf(e);
       if (parts !== null) entry.parts = parts;
+      // Other spellings ADDENDUM: the full word a short form stands for.
+      var alt = nonEmptyString(e.alt);
+      if (alt) entry.alt = alt;
       // The Korean entry rides through as the worker attached it.
       if (e.ko && typeof e.ko === "object") entry.ko = e.ko;
       // Deconjugation ADDENDUM: the conjugated surface a lemma was reached
@@ -3045,8 +3079,9 @@
   // native.json's POS codes render through the message table (the ko
   // sweep missed them: capitalized codes are not table values); an unknown
   // code falls back to the capitalized code, as before. "name" (place names
-  // ADDENDUM) is a place: the chip reads Place / 지명.
-  var POS_CODES = ["noun", "verb", "adj", "adv", "intj", "pron", "num", "det", "name"];
+  // ADDENDUM) is a place: the chip reads Place / 지명. "proper" is any other
+  // name (크리스마스, 하느님).
+  var POS_CODES = ["noun", "verb", "adj", "adv", "intj", "pron", "num", "det", "name", "proper"];
   function posLabel(code) {
     return POS_CODES.indexOf(code) >= 0 ? t("pos." + code) : capitalizeSense(code);
   }
@@ -3100,6 +3135,7 @@
     appendCardActions(head, { kind: "native", word: word });
     appendSourceLinkFor(head, linkEntry, word, word);
     card.appendChild(head);
+    appendFullWord(card, entries);
 
     if (entries.length === 1) {
       appendDefinitions(card, entries[0], entries[0].glosses);
@@ -3115,6 +3151,26 @@
     if (nested !== true) appendHybridParts(card, partsEntry);
     appendSameSoundSpellings(card, spellings);
     return card;
+  }
+
+  // Other spellings ADDENDUM: "Same as 가지다" under the head of 갖다. The
+  // full word is a chip that opens its own card.
+  function appendFullWord(card, entries) {
+    var full = uniqStrings(entries.map(function (entry) { return entry.alt || ""; })
+      .filter(Boolean));
+    if (!full.length) return;
+    var line = el("div", "fullword");
+    tRender(line, "native.sameAs", { WORD: full.join(", ") }, {
+      WORD: function () {
+        var chips = el("span", null);
+        full.forEach(function (word, i) {
+          if (i) chips.appendChild(document.createTextNode(", "));
+          chips.appendChild(navChip(word));
+        });
+        return chips;
+      }
+    });
+    card.appendChild(line);
   }
 
   /* ---- Deconjugation: the form note (SPEC ADDENDUM 2026-09-05) ----------- *
@@ -5192,11 +5248,53 @@
    * Positioning
    * ------------------------------------------------------------------ */
 
+  // Frames ADDENDUM: a frame can be taller than the window (a Naver cafe post
+  // is one long frame that the page around it scrolls), so its own viewport
+  // does not say what the reader can see. The browser does, through an
+  // IntersectionObserver, a frame of animation later: measureInView stores
+  // the visible box and resolves. Null means the whole viewport.
+  var IN_VIEW_WAIT = 150;
+  var inView = null;
+
+  function measureInView() {
+    if (!IN_FRAME || typeof IntersectionObserver !== "function") return Promise.resolve();
+    return new Promise(function (resolve) {
+      var observer = new IntersectionObserver(function (entries) {
+        finish(entries[entries.length - 1]);
+      });
+      var timer = setTimeout(finish, IN_VIEW_WAIT);
+      function finish(entry) {
+        clearTimeout(timer);
+        observer.disconnect();
+        inView = entry && entry.isIntersecting ? visibleBox(entry) : null;
+        resolve();
+      }
+      observer.observe(document.documentElement);
+    });
+  }
+
+  // The visible part of the page is also cut off where the page itself ends,
+  // which hides nothing: only a cut inside the page is the window's edge.
+  function visibleBox(entry) {
+    var seen = entry.intersectionRect;
+    var page = entry.boundingClientRect;
+    var viewport = viewportSize();
+    return {
+      left: seen.left > Math.max(page.left, 0) + 1 ? seen.left : 0,
+      top: seen.top > Math.max(page.top, 0) + 1 ? seen.top : 0,
+      right: seen.right < Math.min(page.right, viewport.w) - 1 ? seen.right : viewport.w,
+      bottom: seen.bottom < Math.min(page.bottom, viewport.h) - 1 ? seen.bottom : viewport.h
+    };
+  }
+
   // rect is in viewport coordinates (position: fixed uses the same frame).
   function positionAt(rect) {
     var viewport = viewportSize();
-    var vw = viewport.w;
-    var vh = viewport.h;
+    var box = inView || { left: 0, top: 0, right: viewport.w, bottom: viewport.h };
+    var minLeft = box.left + VIEWPORT_MARGIN;
+    var minTop = box.top + VIEWPORT_MARGIN;
+    var maxRight = box.right - VIEWPORT_MARGIN;
+    var maxBottom = box.bottom - VIEWPORT_MARGIN;
 
     var size = panel.getBoundingClientRect();
     var w = size.width || 340;
@@ -5204,20 +5302,20 @@
 
     // Vertical: below by default, flip above when it would overflow the bottom.
     var top = rect.bottom + GAP;
-    if (top + h > vh - VIEWPORT_MARGIN) {
+    if (top + h > maxBottom) {
       var above = rect.top - GAP - h;
-      top = above >= VIEWPORT_MARGIN ? above : vh - VIEWPORT_MARGIN - h;
+      top = above >= minTop ? above : maxBottom - h;
     }
     // Final clamp: the anchor rect can itself sit outside the viewport (e.g. a
     // selection left over from before a programmatic scroll), so never let the
     // popup escape. When it is taller than the viewport, pin to the top.
-    if (top + h > vh - VIEWPORT_MARGIN) top = vh - VIEWPORT_MARGIN - h;
-    if (top < VIEWPORT_MARGIN) top = VIEWPORT_MARGIN;
+    if (top + h > maxBottom) top = maxBottom - h;
+    if (top < minTop) top = minTop;
 
     // Horizontal: left-align to the selection, clamped to the viewport.
     var left = rect.left;
-    if (left + w > vw - VIEWPORT_MARGIN) left = vw - VIEWPORT_MARGIN - w;
-    if (left < VIEWPORT_MARGIN) left = VIEWPORT_MARGIN;
+    if (left + w > maxRight) left = maxRight - w;
+    if (left < minLeft) left = minLeft;
 
     host.style.setProperty("left", Math.round(left) + "px", "important");
     host.style.setProperty("top", Math.round(top) + "px", "important");
@@ -5232,7 +5330,14 @@
     // anchor to, so they all become no-ops here rather than at each call site.
     if (IS_EMBED) return;
     if (!visible || !anchorRect) return;
-    positionAt(anchorRect);
+    if (!IN_FRAME) {
+      positionAt(anchorRect);
+      return;
+    }
+    // The page around the frame may have scrolled since the last measure.
+    measureInView().then(function () {
+      if (visible && anchorRect) positionAt(anchorRect);
+    });
   }
 
   function showAt(rect, matches, srcText, interpretations, nativeMatches) {
@@ -5497,6 +5602,11 @@
     // Popup off per site ADDENDUM: on a site the reader turned off, selecting
     // text does nothing at all, not even a lookup.
     if (popupOffHere()) return;
+    // Frames ADDENDUM: no room for a card in a button or a banner.
+    if (IN_FRAME) {
+      var room = viewportSize();
+      if (room.w < MIN_FRAME_W || room.h < MIN_FRAME_H) return;
+    }
     var sel = readSelection();
     if (!sel) {
       hide();
@@ -5507,7 +5617,8 @@
     answeredSelection = mark;
     wantLanguage();
     var seq = ++requestSeq;
-    sendLookup(sel.text).then(function (response) {
+    Promise.all([sendLookup(sel.text), measureInView()]).then(function (answers) {
+      var response = answers[0];
       if (seq !== requestSeq) return; // superseded by a newer selection
       if (!response || response.ok !== true) {
         hide();
@@ -5614,6 +5725,28 @@
     }, true);
 
     window.addEventListener("pagehide", hide, true);
+
+    // Frames ADDENDUM: a click in another frame of the page dismisses the
+    // popup, as a click anywhere else on the page does, but its mousedown
+    // stays in that frame. Here it shows as the window losing focus. Leaving
+    // for another window or the sidebar keeps the popup.
+    window.addEventListener("blur", function (e) {
+      if (!visible || e.target !== window) return;
+      setTimeout(function () {
+        if (visible && focusWentToAnotherFrame()) hide();
+      }, 0);
+    }, true);
+  }
+
+  function focusWentToAnotherFrame() {
+    var active = document.activeElement;
+    if (active && (active.tagName === "IFRAME" || active.tagName === "FRAME")) return true;
+    if (!IN_FRAME || document.hasFocus()) return false;
+    try {
+      return window.top.document.hasFocus();
+    } catch (e) {
+      return true; // a page from another site: no way to ask
+    }
   }
 
   /* ------------------------------------------------------------------ *

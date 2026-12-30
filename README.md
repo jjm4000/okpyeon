@@ -44,6 +44,11 @@ typing `hj` in the address bar searches from anywhere.
 - **Export.** Saved words export as an Anki text file or as CSV. Settings
   picks the Anki card fields and the default folder, and folder names become
   Anki tags.
+- **Backup.** Settings saves the list and its folders to a file, and adds the
+  words in such a file to the list.
+- **Right-click.** "Look up in Okpyeon" in the browser's menu opens the
+  selected text in the sidebar. It works in PDFs and text boxes, where the
+  popup cannot open.
 - **Wiktionary links.** Every card links to its Wiktionary entry.
 - **Native words.** Native Korean words show nothing rather than a forced
   match. A native word that shares its sound with an obscure hanja spelling
@@ -51,7 +56,8 @@ typing `hj` in the address bar searches from anywhere.
 - **Native Korean words.** Native words get their own cards and an All
   words search scope, making Okpyeon a dictionary of all Korean. A
   conjugated form opens its dictionary form: 먹었어 is a form of 먹다,
-  and 할거야 of 하다. One setting turns native words off.
+  and 할거야 of 하다. A short form names its full word: 갖다 is the same as
+  가지다. One setting turns native words off.
 - **Japanese and Chinese readings (optional).** Two settings add the
   on'yomi and pinyin beside the Korean reading, on character cards and on
   word cards: 學 is 학 in Korean, ガク in Japanese, xué in Mandarin, and

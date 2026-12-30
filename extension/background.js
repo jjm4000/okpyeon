@@ -22,16 +22,19 @@ import {
   SETTINGS_VERSION,
   addRecent,
   buildAnkiTsv,
+  buildBackup,
   buildCsv,
   checkKeys,
   createFolder,
   deleteFolder,
   joinItems,
+  mergeBackup,
   moveItems,
   normalizeRecent,
   normalizeRecentEntry,
   normalizeSavedState,
   normalizeSettings,
+  readBackup,
   removeItems,
   renameFolder,
   repairSavedKeys,
@@ -885,7 +888,8 @@ let pendingQuery = null;
  * Native words ADDENDUM: the scope riding with the pending query. "all" when
  * the omnibox flow was native-flagged (the panel must open the query in All
  * words scope whatever scope an open panel is in), null
- * otherwise. Set and cleared strictly alongside pendingQuery.
+ * otherwise. Set and cleared strictly alongside pendingQuery. May be a promise
+ * of either: a right click has no keystroke before it to read the setting.
  * @type {"all"|null}
  */
 let pendingScope = null;
@@ -893,7 +897,7 @@ let pendingScope = null;
 /** Store the query (and its scope) the next panel boot should search. Exported for the tests. */
 export function setPendingQuery(text, scope) {
   pendingQuery = typeof text === "string" && text !== "" ? text : null;
-  pendingScope = pendingQuery !== null && scope === "all" ? "all" : null;
+  pendingScope = pendingQuery !== null ? scope : null;
 }
 
 /**
@@ -906,11 +910,12 @@ export function setPendingQuery(text, scope) {
  */
 export async function handleGetPendingQuery() {
   const query = pendingQuery;
-  const scope = pendingScope;
+  const pending = pendingScope;
   pendingQuery = null;
   pendingScope = null;
+  const scope = await pending;
   const response = { ok: true, query };
-  if (query !== null && scope !== null) response.scope = scope;
+  if (query !== null && scope === "all") response.scope = "all";
   return response;
 }
 
@@ -1077,12 +1082,14 @@ export function mergeSettings(settings, patch) {
 
 /**
  * Export filename, dated by the worker: okpyeon-anki-YYYYMMDD.txt for the Anki
- * file, okpyeon-saved-YYYYMMDD.csv for the spreadsheet. Pure; exported for
- * the test fixture, which passes a fixed date.
+ * file, okpyeon-saved-YYYYMMDD.csv for the spreadsheet,
+ * okpyeon-backup-YYYYMMDD.json for a backup. Pure; exported for the test
+ * fixture, which passes a fixed date.
  */
 export function exportFilename(format, date = new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
   const stamp = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
+  if (format === "backup") return `okpyeon-backup-${stamp}.json`;
   return format === "csv" ? `okpyeon-saved-${stamp}.csv` : `okpyeon-anki-${stamp}.txt`;
 }
 
@@ -1292,6 +1299,8 @@ export async function handleSettingsSet(patch) {
     if (settings.recentLookups === false && current.recentLookups !== false) {
       await area.set({ [RECENT_KEY]: normalizeRecent(null) });
     }
+    // Right-click lookup ADDENDUM: the menu item is in the stored language.
+    if (settings.language !== current.language) buildMenu();
     return { ok: true, settings };
   });
 }
@@ -1501,6 +1510,41 @@ export async function handleSavedExport(selection, format) {
 }
 
 /**
+ * {type:"backupGet"} → the saved list as a backup file (Backup of saved words
+ * ADDENDUM). Unlike an export it leaves out nothing and joins nothing.
+ * @returns {Promise<{ok:true, body:string, count:number, filename:string}|{ok:false, error:string}>}
+ */
+export async function handleBackupGet() {
+  return withStorage(async (area) => {
+    const state = await readSaved(area);
+    return {
+      ok: true,
+      body: buildBackup(state, Date.now()),
+      count: state.items.length,
+      filename: exportFilename("backup"),
+    };
+  });
+}
+
+/**
+ * {type:"backupLoad", text} → add a backup file's words to the saved list.
+ * An old backup can spell an entry the way older tables did, so it is
+ * repaired as a stored list is on an update. The error is "invalid" or
+ * "newer" when the file cannot be read as a backup.
+ * @returns {Promise<{ok:true, added:number, already:number}|{ok:false, error:string}>}
+ */
+export async function handleBackupLoad(text) {
+  return withStorage(async (area) => {
+    const backup = readBackup(text);
+    if (backup.error !== null) return { ok: false, error: backup.error };
+    const repaired = repairSavedKeys(backup.state, await getData());
+    const { state, added, already } = mergeBackup(await readSaved(area), repaired.state);
+    await writeSaved(area, state);
+    return { ok: true, added, already };
+  });
+}
+
+/**
  * The message router, as a lookup map. Each entry takes the raw message and
  * returns the handler's promise. Exported so the tests can assert the routed
  * set against the SPEC without a chrome.runtime.
@@ -1530,6 +1574,8 @@ export const MESSAGE_HANDLERS = {
   recentClear: () => handleRecentClear(),
   savedExport: (m) =>
     handleSavedExport({ ids: m.ids, folderIds: m.folderIds, all: m.all }, m.format),
+  backupGet: () => handleBackupGet(),
+  backupLoad: (m) => handleBackupLoad(m.text),
   messagesGet: (m) => handleMessagesGet(m.lang),
 };
 
@@ -1635,7 +1681,7 @@ if (typeof chrome !== "undefined" && chrome.windows && chrome.windows.getLastFoc
  * query anyway. Read-once semantics are untouched — only getPendingQuery
  * clears the query, so exactly one panel consumes it.
  */
-function pokePanelPages() {
+function pokePanelPages(windowId) {
   if (typeof chrome === "undefined" || !chrome.runtime ||
       typeof chrome.runtime.sendMessage !== "function") {
     return;
@@ -1643,7 +1689,7 @@ function pokePanelPages() {
   try {
     const sent = chrome.runtime.sendMessage({
       type: "pendingQueryChanged",
-      windowId: focusedWindowId,
+      windowId,
     });
     if (sent && typeof sent.catch === "function") sent.catch(() => {});
   } catch {
@@ -1673,6 +1719,45 @@ function openSearchTab(text, disposition, scope) {
     // newForegroundTab (and any unknown disposition) opens focused;
     // newBackgroundTab stays behind. Extension pages need no permission.
     chrome.tabs.create({ url, active: disposition !== "newBackgroundTab" });
+  }
+}
+
+/**
+ * Open the sidebar on a query, or the search tab when the browser will not
+ * open it. Called inside a user gesture and awaits nothing before open(): an
+ * awaited call costs the gesture (see focusedWindowId). The query is left
+ * pending for the sidebar to pull; on the tab path it is dropped again, since
+ * the URL carries it and a leftover would re-run this search the next time
+ * the sidebar opens. `scope` is "all", null, or a promise of either.
+ *
+ * Firefox ADDENDUM: the same handshake through sidebarAction.open(). Firefox
+ * may not count omnibox Enter as a user action; then open() throws or rejects
+ * and the tab stands in.
+ */
+function searchInSidebar(text, scope, windowId, disposition) {
+  const inTab = () => {
+    setPendingQuery(null);
+    if (scope !== null && typeof scope === "object") {
+      scope.then((s) => openSearchTab(text, disposition, s));
+    } else {
+      openSearchTab(text, disposition, scope);
+    }
+  };
+  const sidebar = firefoxSidebar();
+  const canOpen = sidebar !== null ||
+    (chrome.sidePanel && chrome.sidePanel.open && windowId !== null);
+  if (!canOpen) {
+    inTab();
+    return;
+  }
+  setPendingQuery(text, scope);
+  try {
+    // Two-argument then(), not .then().catch(), so the fallback stays tied
+    // to open() failing.
+    (sidebar !== null ? sidebar.open() : chrome.sidePanel.open({ windowId }))
+      .then(() => pokePanelPages(windowId), inTab);
+  } catch {
+    inTab();
   }
 }
 
@@ -1784,53 +1869,59 @@ if (typeof chrome !== "undefined" && chrome.omnibox && chrome.omnibox.onInputCha
     })();
   });
 
-  // Sidebar ADDENDUM: Enter on an omnibox row opens the PANEL and leaves the
-  // query for it to pull at boot. Only if the panel refuses to open does the
-  // old tab behavior stand in — and then the pending query is dropped, since
-  // the tab path carries the query in its URL and a leftover would re-run this
-  // search the next time the panel opens for any other reason.
+  // Sidebar ADDENDUM: Enter on an omnibox row opens the sidebar on the query.
+  // Native words ADDENDUM: a native-flagged flow opens it in All words scope,
+  // read from the keystroke-cached value, never awaited here.
   chrome.omnibox.onInputEntered.addListener((text, disposition) => {
-    // Native words ADDENDUM: a native-flagged flow hands the panel All words
-    // scope: via the pending query on the panel path, via the URL on the tab
-    // path. Read from the keystroke-cached value, never awaited here.
-    const scope = omniboxNative ? "all" : null;
-    // Firefox ADDENDUM: the same handshake through sidebarAction.open(),
-    // called synchronously for the same gesture reason. Firefox may not count
-    // omnibox Enter as a user action; then open() throws or rejects, the
-    // pending query is dropped, and the search tab stands in, as in Chrome.
-    const sidebar = firefoxSidebar();
-    if (sidebar !== null) {
-      setPendingQuery(text, scope);
-      try {
-        sidebar.open().then(pokePanelPages, () => {
-          setPendingQuery(null);
-          openSearchTab(text, disposition, scope);
-        });
-      } catch {
-        setPendingQuery(null);
-        openSearchTab(text, disposition, scope);
-      }
-      return;
-    }
-    // No panel API, or the worker somehow has no window id yet: straight to
-    // the tab path (which needs no gesture and carries the query in its URL).
-    if (!chrome.sidePanel || !chrome.sidePanel.open || focusedWindowId === null) {
-      openSearchTab(text, disposition, scope);
-      return;
-    }
-    setPendingQuery(text, scope);
-    try {
-      // Called SYNCHRONOUSLY in the gesture — see the focusedWindowId note.
-      // The poke goes in the RESOLVE half, never before open(): an awaited
-      // call here would cost the gesture. Two-argument then(), not
-      // .then().catch(), so the fallback stays tied to open() failing.
-      chrome.sidePanel.open({ windowId: focusedWindowId }).then(pokePanelPages, () => {
-        setPendingQuery(null);
-        openSearchTab(text, disposition, scope);
-      });
-    } catch {
-      setPendingQuery(null);
-      openSearchTab(text, disposition, scope);
-    }
+    searchInSidebar(text, omniboxNative ? "all" : null, focusedWindowId, disposition);
+  });
+}
+
+/**
+ * Right-click lookup ADDENDUM: "Look up … in Okpyeon" in the browser's own
+ * menu for selected text. It works where the popup cannot run: Chrome's PDF
+ * viewer, and text boxes.
+ */
+const MENU_ID = "okpyeon-lookup";
+/** The longest selection the menu searches for, as in the page popup. */
+const MENU_TEXT_MAX = 30;
+/** The English title, for when the message table cannot be read. */
+export const MENU_FALLBACK = "Look up “%s” in Okpyeon";
+
+/** A selection as one line of search text, cut to MENU_TEXT_MAX characters. */
+export function menuQuery(selection) {
+  const line = typeof selection === "string" ? selection.replace(/\s+/g, " ").trim() : "";
+  return [...line].slice(0, MENU_TEXT_MAX).join("").trim();
+}
+
+/** (Re)create the menu item in the stored language. */
+async function buildMenu() {
+  if (typeof chrome === "undefined" || !chrome.contextMenus) return;
+  // Asked for as the settings page asks, so a first run settles its language.
+  const answer = await handleSettingsGet();
+  const title = await messageText(answer.ok ? answer.settings.language : "en",
+    "menu_lookup", MENU_FALLBACK);
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: MENU_ID, title, contexts: ["selection"] }, () => {
+      // Read so Chrome logs nothing when two builds overlap.
+      void chrome.runtime.lastError;
+    });
+  });
+}
+
+if (typeof chrome !== "undefined" && chrome.contextMenus && chrome.contextMenus.onClicked) {
+  // The browser keeps the item between worker runs, so it is made on install
+  // and update, and again at each start for browsers that forget it.
+  chrome.runtime.onInstalled.addListener(buildMenu);
+  if (chrome.runtime.onStartup) chrome.runtime.onStartup.addListener(buildMenu);
+
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId !== MENU_ID) return;
+    const text = menuQuery(info.selectionText);
+    if (text === "") return;
+    // The PDF viewer can report a tab without a window.
+    const windowId = tab && tab.windowId >= 0 ? tab.windowId : focusedWindowId;
+    searchInSidebar(text, readNativeToggle().then((on) => (on ? "all" : null)),
+      windowId, "newForegroundTab");
   });
 }

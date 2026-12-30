@@ -642,6 +642,17 @@ interjections, 1 pronoun) enter this way; by subtitle frequency the top
 ten are 정말, 그녀, 선생님, 세상에, 전혀, 별로, 충분히, 특히, 사실은 and
 절대로.
 
+**Names and short forms.** Two more kinds of row (SPEC "Other spellings,
+short forms and names"). `add_names` admits the extract's `name` entries
+that are no place, given name or surname, with pos `proper` (크리스마스).
+`add_alternatives` admits its "alternative form of" entries for hangul with
+no row of its own; the row copies the full word's glosses and names it in
+`alt` (갖다: 가지다). `NOT_NAME_OVERRIDES` and `NOT_ALTERNATIVES` hold the
+reviewed exclusions. The preprocess keeps 우리말샘's proper-noun senses under
+"<word>|고유명", read by `proper` rows only, and `KO_OVERRIDES` points fifteen
+of them at the right sense. Measured 2026-12-29: 371 of 497 names and 382
+of 627 short forms admitted.
+
 **Dominant homograph.** A natives-lane key can carry several 우리말샘
 headwords (연습하다: 練習하다 and 沿襲하다). `pick_dominant`, run by the
 build once `words.json` has its frequency buckets, chooses one per key:

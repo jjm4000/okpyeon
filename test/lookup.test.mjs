@@ -58,11 +58,13 @@ import {
 import {
   repairSavedKeys,
   buildAnkiTsv,
+  buildBackup,
   buildCsv,
   checkKeys,
   createFolder,
   deleteFolder,
   joinItems,
+  mergeBackup,
   moveItems,
   addRecent,
   normalizeRecent,
@@ -70,6 +72,7 @@ import {
   normalizeSettings,
   normalizeSite,
   normalizeSites,
+  readBackup,
   removeItems,
   renameFolder,
   resolveExportSelection,
@@ -1955,6 +1958,72 @@ test("repairSavedKeys: a re-spelled entry is found again, an unknown one is left
   assert.equal(again.state, fixed, "nothing to repair, nothing to write");
 });
 
+test("backup: a file made from a list and loaded into an empty one gives the list back", () => {
+  let state = normalizeSavedState(null);
+  state = createFolder(state, "동사").state;
+  state = createFolder(state, "Empty").state;
+  state = toggleItem(state, "word", "國民", "f0", 5).state;
+  state = toggleItem(state, "native", "먹다", "f1", 6).state;
+  const text = buildBackup(state, Date.UTC(2026, 11, 29));
+  const file = JSON.parse(text);
+  assert.deepEqual([file.app, file.kind, file.v, file.exportedAt],
+    ["okpyeon", "saved-words", 1, "2026-12-29T00:00:00.000Z"]);
+  const read = readBackup(`\uFEFF${text}`);
+  assert.equal(read.error, null);
+  const { state: back, added, already } = mergeBackup(null, read.state);
+  assert.deepEqual([added, already], [2, 0]);
+  const flat = (s) => s.items.map((i) => [i.kind, i.key, i.addedAt,
+    s.folders.find((f) => f.id === i.folderId).name]);
+  assert.deepEqual(flat(back), flat(state));
+  assert.deepEqual(back.folders.map((f) => f.name), ["Saved", "동사", "Empty"]);
+});
+
+test("backup: loading adds to the list and never moves, renames or removes", () => {
+  let mine = normalizeSavedState({ folders: [{ id: "f0", name: "내 단어" }] });
+  mine = createFolder(mine, "Food").state;
+  mine = createFolder(mine, "Verbs").state;
+  mine = toggleItem(mine, "word", "國民", "f2", 50).state;
+  const theirs = normalizeSavedState({
+    folders: [{ id: "f0", name: "Saved" }, { id: "f1", name: "Verbs" }, { id: "f2", name: "Old" },
+      { id: "f3", name: "Done" }],
+    items: [
+      { id: "i0", kind: "word", key: "國民", folderId: "f3", addedAt: 1 },
+      { id: "i1", kind: "native", key: "먹다", folderId: "f1", addedAt: 2 },
+      { id: "i2", kind: "char", key: "國", folderId: "f2", addedAt: 3 },
+      { id: "i3", kind: "word", key: "學校", folderId: "f0", addedAt: 4 },
+    ],
+  });
+  const before = JSON.stringify(mine);
+  const { state, added, already } = mergeBackup(mine, theirs);
+  assert.equal(JSON.stringify(mine), before, "the input state is left alone");
+  assert.deepEqual([added, already], [3, 1]);
+  assert.deepEqual(state.folders.map((f) => `${f.id}:${f.name}`),
+    ["f0:내 단어", "f1:Food", "f2:Verbs", "f3:Old"],
+    "Done held only a word that is already saved, so it is not made");
+  assert.deepEqual(state.items.map((i) => [i.id, i.key, i.folderId, i.addedAt]), [
+    ["i0", "國民", "f2", 50], ["i1", "먹다", "f2", 2], ["i2", "國", "f3", 3], ["i3", "學校", "f0", 4],
+  ]);
+  assert.deepEqual(normalizeSavedState(state), state, "a state the worker can store as it is");
+  assert.deepEqual([state.nextFolder, state.nextItem], [4, 4]);
+  // The same file again changes nothing.
+  const again = mergeBackup(state, theirs);
+  assert.deepEqual([again.added, again.already], [0, 4]);
+  assert.deepEqual(again.state, state);
+});
+
+test("backup: another file is refused, and so is one from a later version", () => {
+  for (const junk of ["", "nope", "null", "[]", "{}", '{"app":"okpyeon"}', undefined,
+    '{"app":"other","kind":"saved-words","v":1}', '{"app":"okpyeon","kind":"saved-words","v":"1"}']) {
+    assert.deepEqual(readBackup(junk), { state: null, error: "invalid" }, String(junk));
+  }
+  assert.deepEqual(readBackup('{"app":"okpyeon","kind":"saved-words","v":2}'),
+    { state: null, error: "newer" });
+  // Damaged entries are dropped like damaged storage.
+  const { state } = readBackup(JSON.stringify({ app: "okpyeon", kind: "saved-words", v: 1,
+    items: [{ kind: "word", key: "國民", folderId: "gone" }, { kind: "word" }, null] }));
+  assert.deepEqual(state.items.map((i) => [i.key, i.folderId]), [["國民", "f0"]]);
+});
+
 test("a native word is saved, checked, joined and exported under its own kind", () => {
   let { state, saved, item } = toggleItem(null, "native", "눈", "f0", 5);
   assert.equal(saved, true);
@@ -2631,12 +2700,15 @@ await testAsync("the router carries every SPEC message type", async () => {
     "recentGet",
     "recentClear",
     "savedExport",
+    "backupGet",
+    "backupLoad",
     "messagesGet",
   ];
   assert.deepEqual(Object.keys(MESSAGE_HANDLERS).sort(), types.slice().sort());
   // Routed saved messages reach the storage guard, not a crash.
   for (const type of types.filter((t) => t.startsWith("saved") || t.startsWith("folder") ||
-    t.startsWith("settings") || t.startsWith("site") || t.startsWith("recent"))) {
+    t.startsWith("settings") || t.startsWith("site") || t.startsWith("recent") ||
+    t.startsWith("backup"))) {
     assert.deepEqual(await MESSAGE_HANDLERS[type]({ type }), {
       ok: false,
       error: "storage unavailable",
@@ -4475,6 +4547,32 @@ test("place names: pos name matches, dedupes, and orders like a noun", () => {
   assert.deepEqual(lookup("서울", nativeData), { ok: true, matches: [] });
 });
 
+test("names and full words: a name is a whole run, a short form names its word", () => {
+  const words = {
+    ...native.words,
+    마가: [{ pos: "proper", glosses: ["Mark"] }],
+    크리스마스: [{ pos: "proper", glosses: ["Christmas"], origin: "loan" }],
+    가지다: [{ pos: "verb", glosses: ["to have"], origin: "native" }],
+    갖다: [{ pos: "verb", glosses: ["to have"], origin: "native", alt: "가지다" }],
+    머무르다: [{ pos: "verb", glosses: ["to stay"], origin: "native" }],
+    머물다: [{ pos: "verb", glosses: ["to stay"], origin: "native", alt: "머무르다" }],
+  };
+  const all = { ...data, native: { ...native, words } };
+  const ask = (text) => (lookup(text, all, { native: true }).nativeMatches || []);
+  assert.deepEqual(ask("크리스마스"), [
+    { kind: "native", word: "크리스마스", pos: "proper", glosses: ["Christmas"], origin: "loan" },
+  ]);
+  assert.deepEqual(ask("크리스마스에는").map((m) => m.word), ["크리스마스"]);
+  assert.deepEqual(ask("마가는").map((m) => m.word), ["마가"]);
+  assert.deepEqual(ask("마가렛"), [], "a name inside another word is not that name");
+  // The short form carries its full word, also when reached by a form.
+  assert.deepEqual(ask("갖다").map((m) => [m.word, m.alt]), [["갖다", "가지다"]]);
+  assert.deepEqual(ask("갖고").map((m) => [m.word, m.alt, m.form]), [["갖다", "가지다", "갖고"]]);
+  // A form both verbs make is the full word's alone.
+  assert.deepEqual(ask("머물러").map((m) => [m.word, "alt" in m]), [["머무르다", false]]);
+  assert.deepEqual(ask("머물고").map((m) => m.word), ["머물다"]);
+});
+
 test("origin markers: origin rides the match only as one of the three classes", () => {
   assert.deepEqual([...NATIVE_ORIGINS], ["native", "loan", "hybrid"]);
   assert.equal(nativeOriginOf({ origin: "loan" }), "loan");
@@ -6084,6 +6182,20 @@ await testAsync("smoke: real native.json resolves 하늘 / 사랑 / 무리 / tog
   assert.ok(!JSON.stringify(warPart.lookup).includes('"lookup"'));
   assert.ok(!JSON.stringify(hadaPart.lookup).includes('"lookup"'));
 
+  // Names and other spellings ADDENDUM: everyday words that found nothing.
+  const first = (text) => {
+    const m = (lookup(text, all, { native: true }).nativeMatches || [])[0];
+    return m ? [m.word, m.pos, m.alt ?? ""].join(" ") : "";
+  };
+  for (const [text, want] of [
+    ["크리스마스에", "크리스마스 proper "], ["하느님의", "하느님 proper "],
+    ["하나님은", "하나님 proper "], ["갖고", "갖다 verb 가지다"], ["재밌어요", "재밌다 adj 재미있다"],
+    ["이따", "이따 adv 이따가"], ["아뇨", "아뇨 intj 아니요"], ["빌게", "빌다 verb "],
+    ["싶어", "싶다 adj "],
+    // First names, and names inside other names, stay out.
+    ["헨리", ""], ["마가렛", ""], ["조나단", ""],
+  ]) assert.equal(first(text), want, text);
+
   // The declared cap is the real longest key.
   const nativeKeys = Object.keys(realNative.words);
   assert.equal(realNative.maxLen, Math.max(...nativeKeys.map((k) => [...k].length)));
@@ -7244,6 +7356,10 @@ await testAsync("every message key the surfaces read exists in the English table
   assert.equal(manifest.description, "__MSG_appDesc__");
   assert.equal(manifest.default_locale, "en");
   assert.deepEqual(manifest.content_scripts[0].js, ["i18n.js", "content/content.js"]);
+  // Frames ADDENDUM: Naver blog and cafe posts are frames of the page.
+  assert.equal(manifest.content_scripts[0].all_frames, true);
+  assert.equal(manifest.content_scripts[0].match_origin_as_fallback, true);
+  assert.deepEqual(manifest.permissions, ["sidePanel", "storage", "contextMenus"]);
 });
 
 test("settings: language normalizes to en | ko, default en", () => {
@@ -7436,6 +7552,15 @@ await testAsync("first run: the default folder takes the language's name from th
     globalThis.fetch = realFetch;
     delete globalThis.chrome;
   }
+});
+
+await testAsync("right-click lookup: the menu's English title and its query", async () => {
+  const { MENU_FALLBACK, menuQuery } = await import("../extension/background.js");
+  assert.equal(MENU_FALLBACK, EN_FILE.menu_lookup.message);
+  assert.ok(KO_FILE.menu_lookup.message.includes("%s"));
+  assert.equal(menuQuery("  대한\n 민국 "), "대한 민국");
+  assert.equal(menuQuery("가".repeat(80)), "가".repeat(30));
+  for (const junk of [undefined, null, "", " \n "]) assert.equal(menuQuery(junk), "");
 });
 
 await testAsync("omnibox copy follows the stored language; the English fallbacks are the en table's", async () => {

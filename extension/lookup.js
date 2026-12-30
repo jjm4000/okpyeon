@@ -928,6 +928,17 @@ const COMMON_LEMMA_F = 1;
 
 /** Usable entries of one native key: objects with a string pos, else []. */
 function usableNativeEntries(nativeWords, word) {
+  return allNativeEntries(nativeWords, word).filter((e) => e.pos !== NAME_POS);
+}
+
+/**
+ * Names ADDENDUM (2026-12-29): 크리스마스, 하느님, 노아. A name answers as the
+ * whole run or under particles (nameClaim) and nowhere else, or 마가 (Mark)
+ * would turn up inside 마가렛.
+ */
+const NAME_POS = "proper";
+
+function allNativeEntries(nativeWords, word) {
   if (!hasOwn(nativeWords, word)) return [];
   const raw = nativeWords[word];
   return (Array.isArray(raw) ? raw : []).filter(
@@ -993,6 +1004,7 @@ function conjugatingEntries(nativeWords, lemma) {
  * takes off the run the others never see. The claims, in order; the first
  * that holds wins:
  *
+ *   0. a name, alone or under particles (nameClaim): 하느님의 is 하느님;
  *   1. a native headword for the whole run, but for a trailing syllable
  *      (nativeWholeLength): 가공되다가 is 가공되다;
  *   2. a conjugated verb or adjective (deconjugatedClaim): 먹었어 is 먹다;
@@ -1021,6 +1033,11 @@ function decideRun(chars, bundle) {
     return read;
   };
 
+  const name = nameClaim(chars, bundle);
+  if (name !== "") {
+    read.words.push({ word: name, pos: null });
+    return take(chars.length);
+  }
   const whole = nativeWholeLength(chars, bundle);
   if (whole > 0) {
     read.words.push({ word: chars.slice(0, whole).join(""), pos: null });
@@ -1071,6 +1088,22 @@ function decideRun(chars, bundle) {
   }
   if (second === null && start === null) read.form = formBesideWord(chars, bundle);
   return read;
+}
+
+/** The name a run is, particles aside, or "" (Names ADDENDUM). */
+function nameClaim(chars, bundle) {
+  const nativeWords = (bundle.native && bundle.native.words) || {};
+  const byHangul = (bundle.words && bundle.words.byHangul) || {};
+  for (let length = chars.length; length >= MIN_HANGUL_WORD_LEN; length -= 1) {
+    const head = chars.slice(0, length).join("");
+    // A word reaching further, or as far, is the answer.
+    if (hasOwn(byHangul, head) || usableNativeEntries(nativeWords, head).length > 0) return "";
+    if (allNativeEntries(nativeWords, head).length > 0) {
+      const rest = chars.slice(length).join("");
+      return rest === "" || onlyParticles(rest, 3) ? head : "";
+    }
+  }
+  return "";
 }
 
 /**
@@ -1420,7 +1453,10 @@ function dictionaryLemmas(candidates, nativeWords) {
     }
     if (!out.includes(lemma)) out.push(lemma);
   }
-  return out;
+  // Other spellings ADDENDUM: 머물러 is 머무르다's, so its short form 머물다
+  // adds nothing beside it.
+  return out.filter((lemma) =>
+    !conjugatingEntries(nativeWords, lemma).some((e) => out.includes(e.alt)));
 }
 
 /* ---------------------------------------------------------------------------
@@ -1781,6 +1817,8 @@ function nativeEntryMatch(word, entry) {
   };
   const origin = nativeOriginOf(entry);
   if (origin !== null) match.origin = origin;
+  // Other spellings ADDENDUM: the full word this one stands for (갖다: 가지다).
+  if (isHangulString(entry.alt)) match.alt = entry.alt;
   return match;
 }
 
@@ -1833,7 +1871,9 @@ export function buildNativeMatches(text, data) {
   /** @type {Map<string, object>} "word|pos" -> the emitted match */
   const seen = new Map();
 
-  const entriesOf = (word) => usableNativeEntries(nativeWords, word);
+  // Only the claim itself names a name (Names ADDENDUM); every other caller
+  // tests isWord first, which never sees one.
+  const entriesOf = (word) => allNativeEntries(nativeWords, word);
 
   // Deconjugation ADDENDUM: `form` is the claimed surface a lemma was reached
   // through (먹었어 on the 먹다 match), absent on a direct match. Dedupe by
@@ -1892,7 +1932,7 @@ export function buildNativeMatches(text, data) {
   // greedy fallthrough that strips a trailing josa.
   const nativePass = (chars) => {
     if (chars.length === 0) return;
-    const isWord = (key) => entriesOf(key).length > 0;
+    const isWord = (key) => usableNativeEntries(nativeWords, key).length > 0;
     for (const seg of greedySegment(asItems(chars), isWord, MIN_HANGUL_WORD_LEN, nativeMaxLen)) {
       if (seg.kind === "word") joinNative(seg.surface);
     }

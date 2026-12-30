@@ -929,6 +929,7 @@ body {
 }
 
 .settings-site button,
+.settings-backup button,
 .settings-site-add button {
   flex: none;
   font: inherit;
@@ -943,7 +944,26 @@ body {
 }
 
 .settings-site button:hover,
+.settings-backup button:hover,
 .settings-site-add button:hover { background: var(--action-hover); }
+
+/* Backup of saved words ADDENDUM: two buttons and a line for the result. */
+.settings-backup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-backup-status {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--page-muted);
+}
+
+.settings-backup-status:empty { display: none; }
+.settings-backup-status.is-error { color: var(--danger); }
 
 .settings-site-error {
   margin: 0;

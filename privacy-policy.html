@@ -49,8 +49,9 @@
   information. It has no servers, no analytics, and no accounts.</p>
 
   <h2>What the extension does with your data</h2>
-  <p>When you highlight text on a page, or type a query into the extension's
-  sidebar or the address bar, the text is passed to the extension's own local
+  <p>When you highlight text on a page, look it up from the right-click menu, or
+  type a query into the extension's sidebar or the address bar, the text is
+  passed to the extension's own local
   lookup code, matched against a dictionary bundled inside the extension, and
   rendered on screen. Okpyeon never sends it anywhere.</p>
 
@@ -75,8 +76,9 @@
   folder names you create, and your display preferences, including any sites
   where you turned the popup off. It is stored with
   <code>chrome.storage.local</code> on your own computer, is never transmitted
-  anywhere, and is deleted when you remove the extension. Exporting the list
-  writes a file to your computer and nothing else.</p>
+  anywhere, and is deleted when you remove the extension. Exporting the list or
+  saving a backup of it writes a file to your computer and nothing else.
+  Loading a backup reads only the file you choose.</p>
 
   <h2>No network activity</h2>
   <p>The entire dictionary ships inside the extension package. Okpyeon itself
@@ -95,6 +97,9 @@
     <li><code>storage</code>, which provides the local storage described above.
     Okpyeon uses it solely for your saved words, folders, settings, and recent
     lookups, all of which stay on your device.</li>
+    <li><code>contextMenus</code> (from version 1.6), which adds "Look up in
+    Okpyeon" to the right-click menu for selected text. Okpyeon receives the
+    selected text only when you choose that entry.</li>
   </ul>
   <p>Nothing else is retained between sessions. Beyond the recent-lookups list
   described above, which you can turn off, no lookup history is kept, and the

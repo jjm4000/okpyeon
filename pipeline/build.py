@@ -606,6 +606,55 @@ NOT_PLACE_OVERRIDES = {
     "빠리", "미러", "순이", "자이",
 }
 
+# Names that are neither places nor people's given names (SPEC "Other
+# spellings, short forms and names"): 크리스마스, 하느님, 셰익스피어.
+NAME_POS = "proper"
+NAME_MIN_LEN, NAME_MAX_LEN = 2, 10
+RE_PERSON_NAME = re.compile(r"\b(?:given name|surname|family name|male name)", re.I)
+# hangul -> [glosses], in extract order.
+name_entries = {}
+# Reviewed out, in the NOT_RARE discipline: every hangul here must be a name
+# the rules would otherwise admit.
+NOT_NAME_OVERRIDES = {
+    # A particle, a first name and an English word first; Wiktionary has Esau,
+    # medieval Rus and a university abbreviation.
+    "에서", "루시", "스카이",
+    # A volleyball toss before it is a payment app.
+    "토스",
+    # First names Wiktionary does not label as such.
+    "브라이언", "신시아", "시드",
+}
+# Names neither 우리말샘 nor the subtitle list has, and every reader does.
+NAME_ALWAYS = {
+    "카카오톡", "카톡", "닌텐도", "나무위키", "마인크래프트", "토트넘",
+}
+
+# Other spellings and short forms (same SPEC section): Wiktionary's "alt-of"
+# senses, hangul -> [(pos, the full word, the meaning it names)], for the
+# hangul with no entry of their own. Regional, North Korean and old forms are
+# left out: a reader who selects 베리 means the berry, not Hamgyong's star.
+alternatives = {}
+ALT_SKIP_TAGS = {
+    "Gyeongsang", "Jeolla", "Gangwon", "Yukjin", "Hamgyong", "Yanbian",
+    "Chungcheong", "Jeju", "Pyongan", "Gyeonggi", "North-Korea", "Russia",
+    "China", "US", "Canada", "Australia", "Northern", "North", "Southern",
+    "Southwestern", "Northwestern", "Western", "Southeastern", "dialectal",
+    "obsolete", "archaic", "dated", "historical", "literary", "poetic",
+    "Leet", "romanization", "letter", "symbol", "morpheme", "hanja",
+    "form-of", "misconstruction"}
+NOT_ALTERNATIVES = {
+    # The nominal form of 아니다 far more often than a short 아니면.
+    "아님",
+    # The runtime reads these as 이야기 and 이야기하다 already.
+    "얘기", "얘기하다",
+    # Rare variants whose forms are an everyday verb's: 싶어 is 싶다's, 그랬어
+    # 그렇다's, 그는 the pronoun, 모는 몰다's.
+    "싶으다", "그래다", "글다", "모다",
+    # A bra inside 브라이언 and 브라운; 헤더 is a header, not 헤딩; 젓갈 is
+    # salted seafood before it is a short 젓가락.
+    "브라", "헤더", "젓갈",
+}
+
 RE_HANGUL_ANY = re.compile(r"[가-힣]")
 
 # Hybrid parts (SPEC "Whole-word native precedence and hybrid parts"): the
@@ -766,6 +815,113 @@ def collect_place(o, hangul):
             continue
         push_gloss(glosses, clean_gloss(gl[-1]), 2)
     note_etym_origin(o, hangul, "name")
+
+
+
+def collect_name(o, hangul):
+    """The other `name` entries: holidays, gods, books, companies, historical
+    people. Place entries have their own lane; a given name or a surname
+    (헨리) says nothing the reader did not know."""
+    if not (NAME_MIN_LEN <= len(hangul) <= NAME_MAX_LEN) or is_place_entry(o):
+        return
+    cats = list(o.get("categories") or [])
+    for s in o.get("senses") or []:
+        cats.extend(s.get("categories") or [])
+    labels = [str((c.get("name") if isinstance(c, dict) else c) or "") for c in cats]
+    if any(RE_PERSON_NAME.search(x) for x in labels):
+        return
+    glosses = []
+    for s in o.get("senses") or []:
+        tags = set(s.get("tags") or [])
+        gl = s.get("glosses") or []
+        if (not gl or RE_PERSON_NAME.search(gl[-1] or "")
+                or tags & (NATIVE_SKIP_SENSE | {"derogatory", "offensive", "Leet"})
+                or s.get("alt_of") or s.get("form_of")
+                or RE_SKIP_GLOSS.match(gl[-1] or "")
+                or not re.search("[A-Za-z]", gl[-1] or "")):
+            continue
+        push_gloss(glosses, clean_gloss(gl[-1]), 2)
+    if glosses:
+        known = name_entries.setdefault(hangul, [])
+        for g in glosses:
+            push_gloss(known, g, 2)
+        note_etym_origin(o, hangul, NAME_POS)
+
+
+def collect_alternative(o, hangul):
+    """Another spelling or a short form of a word: 갖다 of 가지다, 케익 of
+    케이크. One syllable is left to the runtime's own contractions."""
+    pos = o.get("pos") or ""
+    if len(hangul) < 2 or not (pos in NATIVE_POS or pos == "name"):
+        return
+    if pos in ("verb", "adj") and not hangul.endswith("다"):
+        return
+    for s in o.get("senses") or []:
+        tags = set(s.get("tags") or [])
+        if "alt-of" not in tags or tags & ALT_SKIP_TAGS:
+            continue
+        targets = s.get("alt_of") or []
+        extra = str(targets[0].get("extra") or "") if len(targets) == 1 else "+"
+        # Short for several words (담주, 다음 + 주): no one word says it.
+        if "+" in extra:
+            continue
+        full = str(targets[0].get("word") or "").strip()
+        known = alternatives.setdefault(hangul, [])
+        if is_hangul(full) and full != hangul and full not in [k[1] for k in known if k[0] == pos]:
+            known.append((pos, full, " ".join(re.findall("“([^”]*)”", extra))))
+
+
+def add_names(native_words, by_hangul, ko_keys, freq):
+    """Admit name_entries into native_words -> sorted admitted hangul."""
+    admitted = []
+    for hangul in sorted(name_entries):
+        if hangul in by_hangul or hangul in native_words or hangul in inflected_hangul:
+            continue
+        if not (hangul + "|명사" in ko_keys
+                or hangul + "|" + urimalsaem.NAME_POS in ko_keys
+                or hangul + "|" + urimalsaem.PLACE_POS in ko_keys
+                or freq.get(hangul) or hangul in NAME_ALWAYS):
+            continue
+        admitted.append(hangul)
+    dead = NOT_NAME_OVERRIDES - set(admitted)
+    if dead:
+        raise SystemExit("dead not-name override(s): " + " ".join(sorted(dead)))
+    admitted = [h for h in admitted if h not in NOT_NAME_OVERRIDES]
+    for hangul in admitted:
+        native_words[hangul] = [{"pos": NAME_POS, "glosses": name_entries[hangul]}]
+    return admitted
+
+
+def add_alternatives(native_words, by_hangul, words_out):
+    """Give each alternative a row of its own, with the full word's meanings
+    and `alt` naming it -> sorted admitted hangul."""
+    full_words = dict(native_words)
+    admitted = []
+    for hangul in sorted(alternatives):
+        if hangul in full_words or hangul in by_hangul or hangul in NOT_ALTERNATIVES:
+            continue
+        rows = []
+        for pos, full, meant in alternatives[hangul]:
+            own = full_words.get(full, ())
+            src = [r for r in own if r["pos"] == pos] or list(own[:1])
+            if src:
+                pos, glosses = src[0]["pos"], src[0]["glosses"]
+            else:
+                # A hanja word: 챙피 is 창피, 猖披.
+                glosses = next((s["glosses"] for sp in by_hangul.get(full, ())
+                                for s in words_out[sp]
+                                if s["hangul"] == full and s["glosses"]), ())
+            # The sense Wiktionary names first: 바램 is 바람 the hope, not the wind.
+            meant = set(re.findall("[a-z]{4,}", meant.lower()))
+            glosses = sorted(glosses, key=lambda g: not meant & set(
+                re.findall("[a-z]{4,}", g.lower())))
+            if glosses and not any(r["pos"] == pos for r in rows):
+                rows.append({"pos": pos, "glosses": list(glosses), "alt": full})
+        if rows:
+            native_words[hangul] = rows
+            admitted.append(hangul)
+    return admitted
+
 
 stats = {"lines": 0, "parsed": 0, "char_senses": 0, "alt_senses": 0,
          "examples": 0, "hanja_headwords": 0}
@@ -1062,8 +1218,10 @@ def handle_word_entry(o):
         # no hanja at all: a native word competing for this hangul reading
         if any(s.get("glosses") for s in (o.get("senses") or [])):
             native_hangul.add(hangul)
+        collect_alternative(o, hangul)
         if o.get("pos") == "name":
             collect_place(o, hangul)
+            collect_name(o, hangul)
         else:
             collect_native(o, hangul)
         return
@@ -1610,12 +1768,21 @@ def attach_lemma_freq(native_words):
     string, so 하다 (rank 1) gets 0 and a lemma at rank 300 gets 4. Rows of
     any other POS and lemmas without a count are left alone. Returns
     (lemmas ranked, rows given `f`)."""
-    lemmas = sorted(
-        (h for h, rows in native_words.items()
-         if h in lemma_form_counts
-         and any(r["pos"] in ("verb", "adj") for r in rows)),
-        key=lambda h: (-lemma_form_counts[h], h))
+    verbs = [h for h, rows in native_words.items()
+             if h in lemma_form_counts
+             and any(r["pos"] in ("verb", "adj") for r in rows)]
+    lemmas = sorted((h for h in verbs if "alt" not in native_words[h][0]),
+                    key=lambda h: (-lemma_form_counts[h], h))
     n_rows = 0
+    # Another spelling (갖다) takes the bucket its count would land in and
+    # moves no other lemma.
+    for h in verbs:
+        if "alt" in native_words[h][0]:
+            above = sum(lemma_form_counts[x] > lemma_form_counts[h] for x in lemmas)
+            for r in native_words[h]:
+                if r["pos"] in ("verb", "adj"):
+                    r["f"] = freq_bucket(above + 1)
+                    n_rows += 1
     for i, h in enumerate(lemmas):
         for r in native_words[h]:
             if r["pos"] in ("verb", "adj"):
@@ -2657,6 +2824,25 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
             add("native origin: %s %s" % (h, want),
                 origin(h, pos) == want,
                 json.dumps(nw.get(h), ensure_ascii=False))
+        # Names and other spellings (SPEC "Other spellings, short forms and
+        # names"): the everyday ones are in, first names and names that are
+        # other words first are out, and every short form names an entry.
+        def lead(h):
+            e = (nw.get(h) or [{}])[0]
+            return e.get("pos"), e.get("alt")
+
+        for h, want in (("크리스마스", ("proper", None)), ("하느님", ("proper", None)),
+                        ("하나님", ("proper", None)), ("갖다", ("verb", "가지다")),
+                        ("재밌다", ("adj", "재미있다")), ("아뇨", ("intj", "아니요")),
+                        ("이따", ("adv", "이따가")), ("헨리", (None, None)),
+                        ("에서", (None, None)), ("토스", (None, None))):
+            add("names and short forms: %s is %s" % (h, want), lead(h) == want,
+                json.dumps(nw.get(h), ensure_ascii=False))
+        astray = [h for h, es in nw.items() for e in es
+                  if "alt" in e and e["alt"] not in nw
+                  and e["alt"] not in words_obj["byHangul"]]
+        add("short forms: the full word has an entry of its own", not astray,
+            " ".join(astray[:20]))
         # Hybrid parts (SPEC "Whole-word native precedence and hybrid
         # parts"): the SPEC's anchors, never on a non-hybrid, and every
         # parts list reassembles its headword (hanja parts one syllable
@@ -2944,6 +3130,13 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
     # --- ko.json (SPEC "Korean language mode" addendum) ----------------
     if ko_obj is not None:
         kw, kn, kc = ko_obj["words"], ko_obj["natives"], ko_obj["chars"]
+        for k, start in (("크리스마스|proper", "예수가 태어난 날"),
+                         ("다윈|proper", "찰스"), ("사자자리|proper", "큰곰자리와"),
+                         ("갖다|verb", "손이나 몸"), ("요크셔|proper", None),
+                         ("구글|proper", None)):
+            d = (kn.get(k) or {"d": [""]})["d"][0]
+            add("ko name or short form: %s" % k,
+                d.startswith(start) if start else k not in kn, d)
 
         def kd(tbl, k):
             e = tbl.get(k)
@@ -4148,6 +4341,15 @@ def main(argv):
         place_why["NOT_PLACE_OVERRIDES"] += 1
     for hangul, glosses in place_admit.items():
         native_words[hangul] = [{"pos": "name", "glosses": glosses}]
+    names = add_names(native_words, by_hangul, ko_natives_keys, ext_freq)
+    log("  names: %s of %s candidates admitted; most frequent: %s"
+        % (format(len(names), ","), format(len(name_entries), ","),
+           " ".join(sorted(names, key=lambda h: (-ext_freq.get(h, 0), h))[:20])))
+    alts = add_alternatives(native_words, by_hangul, words_out)
+    log("  other spellings and short forms: %s of %s admitted; most frequent: %s"
+        % (format(len(alts), ","), format(len(alternatives), ","),
+           " ".join("%s=%s" % (h, native_words[h][0]["alt"]) for h in
+                    sorted(alts, key=lambda h: (-ext_freq.get(h, 0), h))[:20])))
     by_source = collections.Counter(
         "우리말샘" if (h + "|" + urimalsaem.PLACE_POS in ko_natives_keys
                     or h + "|명사" in ko_natives_keys)
@@ -4234,14 +4436,20 @@ def main(argv):
         for r in rows:
             origin = None
             ukey = None
-            for upos, npos in urimalsaem.POS_MAP.items():
-                if npos != r["pos"]:
-                    continue
+            uposes = [u for u, n in urimalsaem.POS_MAP.items() if n == r["pos"]]
+            if r["pos"] == NAME_POS and hangul not in urimalsaem.NAME_OTHER_WORD:
+                uposes.append("명사")
+            for upos in uposes:
                 ukey = hangul + "|" + upos
                 origin = urimalsaem.WORD_TYPE_ORIGIN.get(
                     native_types.get(ukey))
                 if origin:
                     break
+            # The corpus's 아마존 is a plant first; the name's own etymology
+            # says it is borrowed.
+            if (r["pos"] == NAME_POS
+                    and etym_origins.get((hangul, NAME_POS)) == "loan"):
+                origin = "loan"
             src = "우리말샘"
             forms = mixed_forms.get((hangul, r["pos"]))
             if not origin:
@@ -4285,6 +4493,14 @@ def main(argv):
             else:
                 parts_counts["without"] += 1
                 parts_why[why] += 1
+    # An alternative the sources give no origin takes its full word's.
+    for hangul in alts:
+        for r in native_words[hangul]:
+            full = [f for f in native_words.get(r["alt"], ()) if f.get("origin")]
+            if "origin" not in r and full and full[0]["origin"] != "hybrid":
+                r["origin"] = full[0]["origin"]
+                origin_counts[r["origin"]] += 1
+                origin_counts["unmarked"] -= 1
     log("  origin: native %s, loan %s, hybrid %s, unmarked %s "
         "(%s rows; 우리말샘 %s, wiktionary mixed form %s, wiktionary "
         "etymology %s)"

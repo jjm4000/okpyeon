@@ -24,10 +24,13 @@ async function test(name, fn) {
 
 const listeners = {};
 const tabCalls = [];
+const menuItems = [];
+const installed = [];
+const stored = {};
 globalThis.chrome = {
   runtime: {
     onMessage: { addListener(fn) { listeners.message = fn; } },
-    onInstalled: { addListener() {} },
+    onInstalled: { addListener(fn) { installed.push(fn); } },
     getURL: (path) => `moz-extension://okpyeon/${path}`,
     sendMessage: () => Promise.resolve(),
   },
@@ -37,6 +40,15 @@ globalThis.chrome = {
     onInputEntered: { addListener(fn) { listeners.entered = fn; } },
   },
   action: { onClicked: { addListener(fn) { listeners.clicked = fn; } } },
+  contextMenus: {
+    onClicked: { addListener(fn) { listeners.menu = fn; } },
+    removeAll(done) { menuItems.length = 0; done(); },
+    create(item, done) { menuItems.push(item); done(); },
+  },
+  storage: { local: {
+    get: async (key) => ({ [key]: stored[key] }),
+    set: async (patch) => { Object.assign(stored, patch); },
+  } },
   tabs: {
     create(options) { tabCalls.push(["create", options]); },
     update(options) { tabCalls.push(["update", options]); },
@@ -118,6 +130,54 @@ await test("a throwing open() falls back the same way, honouring currentTab", as
   assert.equal(pending.query, null);
   assert.deepEqual(tabCalls.map((c) => c[0]), ["update"]);
   assert.match(tabCalls[0][1].url, /q=%ED%95%98%EB%8A%98$/);
+});
+
+const click = (selectionText, tab) =>
+  listeners.menu({ menuItemId: menuItems[0].id, selectionText }, tab);
+
+await test("the right-click item is made on install, for selected text", async () => {
+  for (const fn of installed) fn();
+  for (let i = 0; i < 20 && menuItems.length === 0; i += 1) await settle();
+  assert.equal(menuItems.length, 1);
+  assert.deepEqual(menuItems[0].contexts, ["selection"]);
+  assert.equal(menuItems[0].title, bg.MENU_FALLBACK);
+});
+
+await test("a right-click lookup opens the sidebar synchronously, in All words when native words are on", async () => {
+  await bg.handleGetPendingQuery();
+  tabCalls.length = 0;
+  openImpl = () => Promise.resolve();
+  for (const [nativeWords, want] of [[true, { ok: true, query: "국민", scope: "all" }],
+    [false, { ok: true, query: "국민" }]]) {
+    stored.okpSettings = { v: 2, nativeWords };
+    const before = openCalls;
+    click(" 국민\n", { id: 1, windowId: 7 });
+    assert.equal(openCalls, before + 1, "open() ran inside the handler, before any await");
+    assert.deepEqual(await bg.handleGetPendingQuery(), want);
+  }
+  click("  ", { id: 1, windowId: 7 });
+  assert.equal((await bg.handleGetPendingQuery()).query, null, "an empty selection asks nothing");
+  assert.equal(tabCalls.length, 0);
+});
+
+await test("in Chrome it opens the clicked tab's window, or a search tab when there is none", async () => {
+  const opened = [];
+  globalThis.chrome.sidePanel = { open: (where) => { opened.push(where); return Promise.resolve(); } };
+  stored.okpSettings = { v: 2, nativeWords: true };
+  try {
+    tabCalls.length = 0;
+    click("국민", { id: 1, windowId: 7 });
+    assert.deepEqual(opened, [{ windowId: 7 }]);
+    assert.equal((await bg.handleGetPendingQuery()).query, "국민");
+    // The PDF viewer can report a tab with no window.
+    click("하늘", { id: -1, windowId: -1 });
+    for (let i = 0; i < 20 && tabCalls.length === 0; i += 1) await settle();
+    assert.equal(opened.length, 1);
+    assert.match(tabCalls[0][1].url, /\?q=%ED%95%98%EB%8A%98&scope=all$/);
+    assert.equal((await bg.handleGetPendingQuery()).query, null);
+  } finally {
+    delete globalThis.chrome.sidePanel;
+  }
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

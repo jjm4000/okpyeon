@@ -4,7 +4,7 @@ Working list of planned changes. Ordering within a release is not priority
 order. The next store upload ships whatever is merged and verified when the
 current review clears.
 
-## Since 1.5: merged on main, not yet released
+## 1.6: packaged, not yet uploaded
 
 - **Japanese new forms that found nothing, and 腦.** Jesse found that
   selecting 払 showed nothing: no variant source linked it to 拂. The
@@ -63,9 +63,20 @@ current review clears.
 - **The popup's "Turn off on <site>" line scrolls with the cards.** It
   was pinned to the popup's bottom edge and took a line from every view;
   now it sits after the cards.
-- **Listing counts for the next release** (both listings' WHAT IS INSIDE):
-  9,423 characters, 3,917 variant mappings, 9,137 decompositions with the
-  sound part marked on 7,161, Korean definitions for 3,985 characters.
+- **Naver blogs and cafes.** Their posts are frames of the page, where
+  selecting text did nothing. The popup now works in every frame.
+- **Everyday words that found nothing.** Short forms and other spellings
+  (갖다, 재밌다, 아뇨) open a card that names the full word, and names such as
+  크리스마스 and 하느님 have cards. Nothing found for 2.92% of the token mass,
+  down from 3.22%.
+- **Backup of saved words.** Two buttons in Settings save the list to a file
+  and load one. Loading adds and never removes.
+- **Right-click lookup.** "Look up … in Okpyeon" in the browser's menu opens
+  the selection in the sidebar, which also covers PDFs and text boxes. Try it
+  in a PDF by hand before uploading.
+- **Listing for 1.6**: both listings are drafted for Jesse's edit, with every
+  WHAT IS INSIDE count taken from the built data. The Privacy tab needs a
+  contextMenus justification.
 
 ## 1.5: packaged, submitted to Mozilla
 
@@ -651,9 +662,6 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
 
 ## Later / unscheduled
 
-- **From the December 2026 review**, still open:
-  - A backup of the saved list that can be read back in.
-
 - **Grammar labels on the form note.** Deconjugation itself is done
   (Since 1.3). Mockup C from that round: "먹었어 → form of 먹다 ·
   past, casual" (한국어 "과거, 해체").
@@ -692,8 +700,8 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
   marker (today they do).
 - **A hover mode** with its own toggle, further out (per-site off shipped
   in 1.5). One settings schema entry plus its feature code.
-- Selection support inside `<textarea>`/`<input>`; `all_frames` for
-  iframes.
+- The popup itself inside `<textarea>` and `<input>` (the right-click
+  entry covers them since 1.6).
 - **대법원 인명용 badge** ("usable in given names", ~8,000 chars from the
   Supreme Court rules annex; Korean law excludes statutes and rules from
   copyright, so likely clean). Deliberately deferred; an optional badge

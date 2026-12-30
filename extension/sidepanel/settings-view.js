@@ -21,6 +21,7 @@
  *   render()      re-read settings + folders and rebuild the controls
  *   settings()    the settings object as last read
  *   folders()     the folders as last read
+ *   lastBackup()  the file Save backup last made, {filename, body}
  *   controlId(k)  the DOM id the renderer gives an entry's control
  */
 (function () {
@@ -45,7 +46,7 @@
    *   groupKey,       // message key of the heading it renders under; groups
    *                   //   appear in schema order
    *   type,           // "select" | "checkset" | "folder-select" | "toggle" | "segmented"
-   *                   //   | "site-list"
+   *                   //   | "site-list" | "backup" (two buttons, no value)
    *   labelKey,       // message key of the visible label
    *   descriptionKey, // optional: message key of the muted second line
    *   options,        // [{value, labelKey}] — omitted by folder-select, which
@@ -137,6 +138,14 @@
       type: "folder-select",
       labelKey: "defaultFolder.label",
       default: "f0"
+    },
+    // Backup of saved words ADDENDUM: not a setting, two buttons.
+    {
+      key: "backup",
+      groupKey: "group.saving",
+      type: "backup",
+      labelKey: "backup.label",
+      descriptionKey: "backup.sub"
     },
     {
       key: "anki.wordFront",
@@ -521,6 +530,99 @@
     return box;
   }
 
+  // Backup of saved words ADDENDUM: the file is made and read in this page;
+  // the worker supplies the text and does the merge.
+  var REVOKE_MS = 60000; // as in saved-view.js: a Save dialog may be open
+  var lastBackup = null;
+  // The result line, as {text: () => string, failed}. A load that adds a
+  // folder re-renders this page, so the line is drawn from here, in the
+  // language of the moment, until the view is next opened.
+  var backupResult = null;
+
+  function sayBackup(text, failed) {
+    backupResult = { text: text, failed: failed === true };
+    drawBackupResult();
+  }
+
+  function drawBackupResult() {
+    var status = body.querySelector(".settings-backup-status");
+    if (!status) return;
+    status.textContent = backupResult ? backupResult.text() : "";
+    status.classList.toggle("is-error", !!backupResult && backupResult.failed);
+  }
+
+  function said(key, subs) {
+    return function () { return t(key, subs); };
+  }
+
+  function buildBackup(entry) {
+    var box = document.createElement("div");
+    box.id = controlId(entry.key);
+    box.className = "settings-backup";
+    var save = document.createElement("button");
+    save.type = "button";
+    save.className = "settings-backup-save";
+    save.textContent = t("backup.save");
+    var load = document.createElement("button");
+    load.type = "button";
+    load.className = "settings-backup-load";
+    load.textContent = t("backup.load");
+    var file = document.createElement("input");
+    file.type = "file";
+    file.accept = ".json,application/json";
+    file.className = "settings-backup-file";
+    file.hidden = true;
+    var status = document.createElement("p");
+    status.className = "settings-backup-status";
+    status.setAttribute("role", "status");
+
+    save.addEventListener("click", function () {
+      sendToWorker({ type: "backupGet" }).then(function (res) {
+        if (!res || res.ok !== true) {
+          sayBackup(said("backup.failed"), true);
+          return;
+        }
+        var url = URL.createObjectURL(new Blob([res.body], { type: "application/json" }));
+        var anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = res.filename;
+        lastBackup = { filename: res.filename, body: res.body };
+        anchor.click();
+        setTimeout(function () { URL.revokeObjectURL(url); }, REVOKE_MS);
+        sayBackup(said("backup.saved", { COUNT: res.count }));
+      });
+    });
+
+    load.addEventListener("click", function () { file.click(); });
+    file.addEventListener("change", function () {
+      var chosen = file.files && file.files[0];
+      file.value = ""; // so the same file can be chosen again
+      if (chosen) loadBackup(chosen);
+    });
+
+    [save, load, file, status].forEach(function (node) { box.appendChild(node); });
+    return box;
+  }
+
+  function loadBackup(chosen) {
+    return chosen.text().then(function (text) {
+      return sendToWorker({ type: "backupLoad", text: text });
+    }).then(function (res) {
+      if (res && res.ok === true) {
+        sayBackup(function () {
+          return t("backup.added", { COUNT: res.added }) +
+            (res.already ? " " + t("backup.already", { COUNT: res.already }) : "");
+        });
+        return;
+      }
+      var error = res && res.error;
+      sayBackup(said(error === "invalid" ? "backup.invalid"
+        : error === "newer" ? "backup.newer" : "backup.failed"), true);
+    }, function () {
+      sayBackup(said("backup.failed"), true);
+    });
+  }
+
   // A schema entry's optional one-shot action (Clear now): sends its
   // message, then reads its done label until the next render.
   function buildAction(action) {
@@ -554,6 +656,8 @@
         return buildToggle(entry);
       case "site-list":
         return buildSiteList(entry);
+      case "backup":
+        return buildBackup(entry);
       default:
         // An unknown type is a schema mistake, not a user-facing state: say so
         // quietly rather than dropping the row and hiding the bug.
@@ -622,6 +726,7 @@
       rendered++;
     }
     body.appendChild(buildAbout());
+    drawBackupResult();
     return rendered;
   }
 
@@ -798,6 +903,7 @@
     },
     onShow: function () {
       shown = true;
+      backupResult = null;
       // Folders and the default folder can both have changed in the saved
       // view since the last visit, so every show re-reads.
       render();
@@ -810,6 +916,7 @@
     handleStorageChanged: handleStorageChanged,
     settings: function () { return settings; },
     folders: function () { return folders.slice(); },
+    lastBackup: function () { return lastBackup; },
     controlId: controlId
   };
 })();

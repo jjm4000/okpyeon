@@ -62,6 +62,9 @@
   "pos_name": {
     "message": "Place"
   },
+  "pos_proper": {
+    "message": "Name"
+  },
   "marker_phonetic": {
     "message": "PHONETIC"
   },
@@ -155,6 +158,14 @@
     "message": "form of $LEMMA$",
     "placeholders": {
       "lemma": {
+        "content": "$1"
+      }
+    }
+  },
+  "native_sameAs": {
+    "message": "Same as $WORD$",
+    "placeholders": {
+      "word": {
         "content": "$1"
       }
     }
@@ -569,6 +580,9 @@
   "omnibox_suggestion": {
     "message": "Search Okpyeon for <match>%s</match>"
   },
+  "menu_lookup": {
+    "message": "Look up “%s” in Okpyeon"
+  },
   "saved_filter": {
     "message": "Filter by folder"
   },
@@ -849,6 +863,59 @@
   },
   "defaultFolder_label": {
     "message": "By default, newly saved items go to"
+  },
+  "backup_label": {
+    "message": "Back up saved words"
+  },
+  "backup_sub": {
+    "message": "The file holds your saved words and their folders. Loading one adds its words to your list and removes nothing."
+  },
+  "backup_save": {
+    "message": "Save backup"
+  },
+  "backup_load": {
+    "message": "Load backup"
+  },
+  "backup_saved_one": {
+    "message": "$COUNT$ saved item is in the file.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backup_saved_other": {
+    "message": "$COUNT$ saved items are in the file.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backup_added": {
+    "message": "Added: $COUNT$.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backup_already": {
+    "message": "Already in your list: $COUNT$.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backup_invalid": {
+    "message": "That file is not an Okpyeon backup."
+  },
+  "backup_newer": {
+    "message": "That backup comes from a newer version of Okpyeon. Update Okpyeon, then load it again."
+  },
+  "backup_failed": {
+    "message": "The backup did not work. Try again."
   },
   "anki_wordFront": {
     "message": "Word cards: front"

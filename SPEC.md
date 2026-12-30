@@ -4503,6 +4503,98 @@ Native words have been on by default since 1.5 and could not be saved.
 - EXPORT: CSV kind `native`. For Anki, the hanja field holds the mixed
   spelling or the word itself, and the back never repeats the front.
 
+## Other spellings, short forms and names (ADDENDUM 2026-12-29, measured)
+
+갖고, 재밌다, 아뇨 and 크리스마스 found nothing. The data now has a row for each
+of two kinds of word.
+
+- OTHER SPELLINGS AND SHORT FORMS: English Wiktionary's "alternative form of"
+  entries, for hangul with no entry of its own. The row copies the full word's
+  meanings and names it in a new field, `alt` (갖다: 가지다). The sense
+  Wiktionary quotes for the form comes first (바램 is 바람 the hope, not the
+  wind). Left out: regional, North Korean and old forms; a form that is short
+  for several words (담주 is 다음 and 주); and NOT_ALTERNATIVES, ten forms that
+  mean something else first (젓갈). 382 rows.
+- NAMES: the extract's `name` entries that are no place, given name or
+  surname, as the new pos "proper". A name needs an entry in 우리말샘 or a
+  place in the subtitle list, or to be in NAME_ALWAYS (카카오톡). First names
+  stay out: 헨리 as "a male given name" tells the reader nothing. 371 rows.
+- KOREAN DEFINITIONS: the preprocess drops 우리말샘's people, books and other
+  proper nouns, so that 강산 is not a village. It now keeps those senses under
+  a key of their own ("다윈|고유명"), which only name rows read. Fifteen names
+  are pointed at the right sense by hand (Charles Darwin, not Erasmus), and
+  한나라 at 漢 (DOMINANT_OVERRIDES). Ten whose only entry is another word (요크셔 the pig) show their English meaning
+  in both languages. A short form takes its full word's definition.
+- LOOKUP: `nameClaim` runs before the other claims. A name answers when it is
+  the whole run or has only particles after it, and yields to any word that
+  reaches as far, so 마가 (Mark) never comes out of 마가렛. A short form drops
+  out when its full word is an answer too: 머물러 is 머무르다 alone.
+- RENDERING: a name's chip reads Name / 고유명사. Under the head of a short
+  form stands "Same as 가지다" / "같은 말: 가지다"; the word opens its card.
+  The part of speech and origin labels wrap beside a long word.
+- MEASURED on the subtitle tokens: nothing found for 2.92% of the commonest
+  20,000 (was 3.22%), 11.33% of the next 20,000 (was 12.01%) and 14.05% of the
+  20,000 after those (was 14.63%). Every changed answer was read. Three small
+  losses are accepted: 이따위, 애니까, 그치지. No existing row changed.
+
+## The popup inside frames (ADDENDUM 2026-12-29)
+
+A post on a Naver blog or cafe is a frame of the page (`mainFrame`,
+`cafe_main`), and the content script ran in the outer page only.
+
+- MANIFEST: `all_frames`, and `match_origin_as_fallback` for frames written
+  into the page (srcdoc, about:blank). Each frame draws its own popup.
+- SITE: "this site" is the one in the address bar, for the footer line and for
+  the per-site list. A frame reads it from `location.ancestorOrigins`, then
+  from the top window. Where the browser hides it (Firefox, a frame from
+  another site) the frame's own host stands in.
+- PLACEMENT: a cafe post is a frame of several thousand pixels that the page
+  scrolls, so the frame's viewport says nothing about what is on screen. The
+  visible box comes from an IntersectionObserver on the frame's root element,
+  measured with each lookup and each time the popup is placed again.
+- A frame smaller than 280 by 180 pixels gets no popup.
+- DISMISSAL: a click in another frame never reaches this one as a mousedown.
+  The window's blur does, and it dismisses when the focus went to another
+  frame of the page. Leaving for another window or the sidebar keeps the
+  popup.
+- COST, on a page with 40 frames: 13 ms of script and 10 MB of memory in all.
+  A page without frames is unchanged.
+
+## Backup of saved words (ADDENDUM 2026-12-29)
+
+A row in Settings under Saving: "Save backup", "Load backup" and a line for
+the result.
+
+- FILE: okpyeon-backup-YYYYMMDD.json, holding `app`, `kind` ("saved-words"),
+  `v` (1), `exportedAt`, the folders, and each item's kind, key, folder and
+  date. Settings and recent lookups are not in it.
+- LOADING ADDS. Nothing in the list is removed, moved or renamed. An item that
+  is already saved stays where it is. Folders match by name, the default
+  folder to the default folder. A missing folder is made, unless everything
+  it held is saved already. Keys are repaired as on an update ("Saved words
+  across a data rebuild").
+- A file that is no Okpyeon backup is refused, and so is one with a later
+  `v`, each with its own message.
+- Messages: `backupGet` and `backupLoad`. The merge is in saved.js.
+
+## Right-click lookup (ADDENDUM 2026-12-29)
+
+The popup cannot run in Chrome's PDF viewer, and does not see a selection in a
+text box. The browser's own menu does.
+
+- Permission `contextMenus`, which shows the user no warning. One item, for
+  selected text on any page: Look up “…” in Okpyeon / 옥편에서 ‘…’ 찾기. It is
+  made on install, update and browser start, and again when the language
+  setting changes.
+- A click opens the sidebar on the selection, made one line and cut to 30
+  characters, in All words when native words are on. It uses the omnibox's
+  handover. The sidebar has to open before anything is awaited, so the
+  setting travels as a promise that the pending query waits for.
+- With no window to open it in, or when the browser refuses, the search opens
+  in a tab, as it does for the omnibox.
+- Not tested by a script: the real menu in a PDF. A headless browser draws no
+  menu.
+
 ## Verification expectations
 
 - A: after build, spot-check in the output: 國 has eumhun 나라/국 and compounds;

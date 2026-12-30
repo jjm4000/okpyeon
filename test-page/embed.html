@@ -2826,15 +2826,15 @@
     }
 
     var settingsOk = await settingsView.render();
-    // Popup off per site and recent lookups ADDENDUM (2026-10-26): eleven
-    // entries in six groups, Sites last.
-    check("the shipped schema is the SPEC's eleven entries, in its six groups",
+    // Popup off per site and recent lookups ADDENDUM (2026-10-26), and the
+    // backup row (2026-12-29): twelve entries in six groups, Sites last.
+    check("the shipped schema is the SPEC's twelve entries, in its six groups",
       settingsOk === true &&
       settingsView.schema.map(function (e) { return e.group + "/" + e.key + ":" + e.type; })
         .join(" ") === "Language / 언어/language:segmented Search/nativeWords:toggle " +
         "Search/recentLookups:toggle " +
         "Character cards/jaReadings:toggle Character cards/zhReadings:toggle " +
-        "Saving/defaultFolderId:folder-select " +
+        "Saving/defaultFolderId:folder-select Saving/backup:backup " +
         "Anki export/anki.wordFront:select Anki export/anki.wordBack:checkset " +
         "Anki export/anki.charFront:select Anki export/anki.charBack:checkset " +
         "Sites/offSites:site-list",
@@ -3042,7 +3042,7 @@
     settingsView.schema.pop();
     await settingsView.render();
     check("removing the entry removes its row and its heading again",
-      settingsGroups().length === 6 && settingsRows().length === 11 &&
+      settingsGroups().length === 6 && settingsRows().length === 12 &&
       !settingsBody.querySelector('.settings-row[data-key="probeSetting"]'),
       "groups=" + settingsGroups().length);
 
@@ -3057,10 +3057,65 @@
     await settingsView.render();
     check("and the controls come straight back, on the values that were written",
       !settingsBody.querySelector(".settings-unavailable") &&
-      settingsRows().length === 11 &&
+      settingsRows().length === 12 &&
       byId("okp-set-anki-wordFront").value === "hangul" &&
       checkedIn("anki.charBack").join(",") === "char,eumhun,lvl",
       checkedIn("anki.charBack").join(","));
+
+    // Backup of saved words (SPEC ADDENDUM 2026-12-29).
+    var backupRow = settingsBody.querySelector('.settings-row[data-key="backup"]');
+    var backupStatus = backupRow.querySelector(".settings-backup-status");
+    check("backup: a row in Saving with its two buttons, nothing said yet",
+      backupRow.parentNode.getAttribute("data-group") === "Saving" &&
+      backupRow.querySelector(".settings-label").textContent === "Back up saved words" &&
+      backupRow.querySelector(".settings-backup-save").textContent === "Save backup" &&
+      backupRow.querySelector(".settings-backup-load").textContent === "Load backup" &&
+      backupRow.querySelector(".settings-backup-file").hidden === true &&
+      getComputedStyle(backupStatus).display === "none",
+      backupRow.textContent);
+    var backupHeld = store.state();
+    backupRow.querySelector(".settings-backup-save").click();
+    await wait(TAIL);
+    var backupMade = settingsView.lastBackup();
+    check("Save backup downloads every folder and item, and says how many",
+      !!backupMade && backupMade.filename === "okpyeon-backup-20260817.json" &&
+      JSON.parse(backupMade.body).items.length === backupHeld.items.length &&
+      JSON.parse(backupMade.body).folders.length === backupHeld.folders.length &&
+      backupStatus.textContent.indexOf(backupHeld.items.length + " saved item") === 0,
+      backupStatus.textContent);
+    async function loadBackupText(text) {
+      var chosen = new DataTransfer();
+      chosen.items.add(new File([text], "b.json", { type: "application/json" }));
+      var input = backupRow.querySelector(".settings-backup-file");
+      input.files = chosen.files;
+      input.dispatchEvent(new Event("change"));
+      await wait(TAIL);
+    }
+    await loadBackupText(JSON.stringify({
+      app: "okpyeon", kind: "saved-words", v: 1,
+      folders: [{ id: "f0", name: "Saved" }, { id: "f1", name: "From backup" }],
+      items: [{ kind: "char", key: "靴", folderId: "f1", addedAt: 1 }]
+        .concat(JSON.parse(backupMade.body).items.slice(0, 1))
+    }));
+    var backupNow = store.state();
+    check("Load backup adds what is missing, folder and all, and counts both",
+      backupNow.items.length === backupHeld.items.length + 1 &&
+      backupNow.folders.some(function (f) { return f.name === "From backup"; }) &&
+      backupStatus.textContent === "Added: 1." +
+        (backupHeld.items.length ? " Already in your list: 1." : "") &&
+      !backupStatus.classList.contains("is-error"),
+      backupStatus.textContent);
+    await settingsView.render();
+    backupStatus = settingsBody.querySelector(".settings-backup-status");
+    check("the count outlasts a redraw of the page, which a new folder brings about",
+      backupStatus.textContent.indexOf("Added: 1.") === 0, backupStatus.textContent);
+    backupRow = settingsBody.querySelector('.settings-row[data-key="backup"]');
+    await loadBackupText("not a backup");
+    check("another file is refused in words, and changes nothing",
+      backupStatus.textContent === "That file is not an Okpyeon backup." &&
+      backupStatus.classList.contains("is-error") &&
+      store.state().items.length === backupNow.items.length,
+      backupStatus.textContent);
 
     // Popup off per site and recent lookups (SPEC ADDENDUM 2026-10-26).
     var recentSetRow = settingsBody.querySelector('.settings-row[data-key="recentLookups"]');
