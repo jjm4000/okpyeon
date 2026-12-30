@@ -50,6 +50,8 @@ current review clears.
 - **Verb and hanja word together.** 가면 shows 가다 ("if you go") above 假面 (a
   mask). Option A of the mockup.
 - **A star on native cards**, saved and exported like any other word.
+- **No longer offered on Firefox for Android.** It has no sidebar, so search,
+  saved words and settings could not open there.
 - **Saved words survive the 腦 fix.** 44 saved words spelled with 匘 are
   re-spelled on update.
 - **Popup and sidebar fixes from a full review** (SPEC "Popup and sidebar

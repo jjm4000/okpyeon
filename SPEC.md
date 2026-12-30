@@ -3445,8 +3445,10 @@ store so that people can more easily find it in search".
     different id is wanted), strict_min_version "140.0",
     data_collection_permissions {"required": ["none"]} (Okpyeon collects
     nothing; Mozilla requires the declaration for new add-ons, and the
-    key exists from Firefox 140 on desktop); gecko_android
-    strict_min_version "142.0", the key's Android floor.
+    key exists from Firefox 140 on desktop). No gecko_android key, so
+    addons.mozilla.org does not offer Okpyeon on Android (removed
+    2026-12-29): Firefox for Android has no sidebar, where search, saved
+    words and settings live, and the popup was never tested there.
   - Everything else (name, description, locales, omnibox keyword,
     content scripts, icons, action) carries over unchanged.
 - The script validates its output: every file the manifest names

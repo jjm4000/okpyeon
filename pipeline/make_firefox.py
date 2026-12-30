@@ -34,7 +34,6 @@ OUT = os.path.join(ROOT, "dist", "firefox")
 
 GECKO_ID = "okpyeon@jjm4000.github.io"   # permanent once submitted to AMO
 MIN_VERSION = "140.0"          # data_collection_permissions needs 140
-MIN_ANDROID = "142.0"          # and 142 on Android
 SKIP = {"package.json"}                    # Node-only, as in make_zip.ps1
 
 
@@ -60,7 +59,6 @@ def firefox_manifest(chrome):
             "strict_min_version": MIN_VERSION,
             "data_collection_permissions": {"required": ["none"]},
         },
-        "gecko_android": {"strict_min_version": MIN_ANDROID},
     }
     return m
 
