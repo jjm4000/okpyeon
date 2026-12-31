@@ -639,20 +639,6 @@
   "saved_moveTo": {
     "message": "Move to…"
   },
-  "saved_moveN": {
-    "message": "Move all $COUNT$ shown to $FOLDER$?",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "folder": {
-        "content": "$2"
-      }
-    }
-  },
-  "saved_move": {
-    "message": "Move"
-  },
   "saved_exportSkipped": {
     "message": "$COUNT$ left out: no longer in the dictionary",
     "placeholders": {
@@ -817,8 +803,16 @@
       }
     }
   },
-  "saved_allShown": {
-    "message": "all $COUNT$ shown",
+  "saved_itemsN_one": {
+    "message": "$COUNT$ item",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "saved_itemsN_other": {
+    "message": "$COUNT$ items",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -1037,5 +1031,17 @@
   },
   "recent_clear": {
     "message": "Clear"
+  },
+  "example_hanja": {
+    "message": "a word or character in hanja"
+  },
+  "example_word": {
+    "message": "a Korean word"
+  },
+  "example_sound": {
+    "message": "every hanja read 국"
+  },
+  "example_roman": {
+    "message": "romanized: 국민"
   }
 }

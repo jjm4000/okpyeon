@@ -1158,7 +1158,9 @@ eumhun/hangul instead).
 - Row click (outside the checkbox) → set `#okp-input.value` to the key,
   `controller.search(key)`, `showView("search")`.
 - Actions bar: "Move to…" folder select, Delete, Export — all act on the
-  checked set; nothing checked = the current filter (All = everything).
+  checked set; nothing checked = the current filter (All = everything;
+  revised 2026-12-31: for Export only, see "Move and Delete wait for a
+  checkbox").
   Delete requires an INLINE two-step confirmation ("Delete N items?" →
   confirm/cancel buttons in place; no window.confirm). (Verbiage ADDENDUM,
   user-directed: the batch action says "Delete"; the save bubble's link
@@ -4405,7 +4407,8 @@ release: no saved key from any of them is lost.
   the page.
 - PRIVATE WINDOWS: a lookup made in one is not added to Recent lookups.
 - SAVED VIEW: actions reach only what the filter shows; changing the filter
-  closes an open form; "Move to…" with nothing checked asks first; an export
+  closes an open form; "Move to…" with nothing checked asks first (since
+  2026-12-31 it is off until something is checked); an export
   that leaves entries out says how many; rows and folder bands work from the
   keyboard; the CSV starts with a byte order mark, which Excel needs to read
   hangul, and dates are the reader's own calendar day.
@@ -4650,6 +4653,28 @@ Jesse: the "Turn off on this site" line takes too much room. It was 34 of the
   국민 761 to 213, 결정 823 to 248, 자본주의 1,649 to 420.
 - Test: harness. Its older sections on nested cards run in the sidebar's layout
   through a test hook.
+
+## Move and Delete wait for a checkbox (ADDENDUM 2026-12-31, user-directed)
+
+- With nothing checked, "Move to…" and Delete are disabled. They used to take
+  everything the filter shows, after a question. Export still does, and needs
+  no question since it changes nothing.
+- A checked folder with no checked item arms Delete only, as before.
+- With nothing checked the count reads "5 items" / "항목 5개". `saved.moveN`,
+  `saved.move` and `saved.allShown` are gone.
+- Test: embed.
+
+## Examples on first open (ADDENDUM 2026-12-31, user-directed)
+
+- The empty search with no recent lookups lists four examples under the hint
+  line, each with a few words on what it is: 國民, 하늘, 국 and gungmin. A click
+  searches it like typed text.
+- 하늘 is a native word. Where the search would not find one (native words off,
+  or Hanja only), the example is 학교.
+- They go once something has been looked up, and come back after Clear. With
+  recent lookups turned off in Settings the space stays empty: `recentGet`
+  then answers with `off: true`.
+- Test: embed.
 
 ## Verification expectations
 

@@ -334,8 +334,8 @@
    * In the empty search state, under the hint line: a "Recent" heading with
    * Clear, then the newest entries as rows in the Saved view's row style.
    * Clicking one searches it, the way a saved row opens. Hidden while
-   * anything else shows, and when there is nothing to list (the worker
-   * answers an empty list while the setting is off).
+   * anything else shows, and while the setting is off. With nothing looked
+   * up yet, four examples stand in for the list (First open ADDENDUM).
    * ------------------------------------------------------------------ */
 
   var RECENT_SHOWN = 8;
@@ -364,11 +364,35 @@
       }
     }
 
-    function render(items) {
+    // The word example is a native word where the search would find one.
+    function renderExamples() {
+      var shell = globalThis.__okpyeonSearchShell;
+      var controller = shell && shell.controller ? shell.controller() : null;
+      var native = !!controller && controller.findsNative();
+      [["國民", "hanja"], [native ? "하늘" : "학교", "word"], ["국", "sound"], ["gungmin", "roman"]]
+        .forEach(function (example) {
+          var row = document.createElement("button");
+          row.type = "button";
+          row.className = "example-row";
+          [["example-q", example[0]], ["example-what", t("example." + example[1])]]
+            .forEach(function (part) {
+              var span = document.createElement("span");
+              span.className = part[0];
+              span.textContent = part[1];
+              row.appendChild(span);
+            });
+          row.addEventListener("click", function () { open(example[0]); });
+          box.appendChild(row);
+        });
+      box.hidden = false;
+    }
+
+    function render(items, off) {
       while (box.firstChild) box.removeChild(box.firstChild);
       var list = items.slice(0, RECENT_SHOWN);
       if (!showing || !list.length) {
         box.hidden = true;
+        if (showing && !off) renderExamples();
         return 0;
       }
       var head = document.createElement("div");
@@ -426,7 +450,8 @@
       }
       return sendToWorker({ type: "recentGet" }).then(function (res) {
         if (mine !== seq) return 0;
-        return render(res && res.ok === true && Array.isArray(res.items) ? res.items : []);
+        var ok = !!res && res.ok === true && Array.isArray(res.items);
+        return render(ok ? res.items : [], !ok || res.off === true);
       });
     }
 

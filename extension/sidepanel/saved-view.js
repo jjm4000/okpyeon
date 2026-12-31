@@ -26,7 +26,7 @@
  *   items()                   the joined rows from the last read
  *   filter()                  the folder id the list is filtered to, or ""
  *   collapsed()               the ids of the folders currently collapsed
- *   effectiveIds()            what an action would act on right now
+ *   effectiveIds()            what Export would write right now
  *   lastDownload()            {filename, format, body, count, skipped} or null
  *   handleStorageChanged(c,a) the storage-change handler, driveable without a
  *                             real chrome.storage
@@ -215,10 +215,10 @@
     return folders.filter(function (folder) { return folder.id === filterId; });
   }
 
-  // Nothing checked means "the current filter", so every action has an obvious
-  // target without the user having to select first. A checked folder counts
-  // as something checked: with only an empty folder picked, an action must
-  // not quietly widen to everything shown.
+  // Export with nothing checked takes the current filter. A checked folder
+  // counts as something checked: with only an empty folder picked, it must not
+  // quietly widen to everything shown. Move and Delete never widen; they wait
+  // for a checkbox.
   function effectiveIds() {
     var picked = selectedIds();
     if (picked.length || selectedFolderIds().length) return picked;
@@ -743,13 +743,8 @@
       var target = move.value;
       move.value = "";
       if (!target) return;
-      var ids = effectiveIds();
-      if (!ids.length) return;
-      // Checked items are moved as asked. With nothing checked the move takes
-      // everything shown, out of folders it cannot put back, so it asks
-      // first: on Windows one arrow key on the closed list picks a folder.
-      if (selectedIds().length || selectedFolderIds().length) moveTo(ids, target);
-      else openMoveConfirm(ids, target);
+      var ids = selectedIds();
+      if (ids.length) moveTo(ids, target);
     });
     main.appendChild(move);
 
@@ -825,29 +820,13 @@
     });
   }
 
-  function openMoveConfirm(ids, target) {
-    var box = el("div", "saved-confirm saved-confirm--move");
-    box.appendChild(el("span", "saved-confirm-text",
-      t("saved.moveN", { COUNT: ids.length, FOLDER: folderName(target) })));
-    var yes = button("saved-confirm-yes", t("saved.move"));
-    var no = button("saved-confirm-no", t("saved.cancel"));
-    yes.addEventListener("click", function () {
-      closeActionsInline();
-      moveTo(ids, target);
-    });
-    no.addEventListener("click", closeActionsInline);
-    box.appendChild(yes);
-    box.appendChild(no);
-    openActionsInline(box);
-  }
-
   // Two steps, in place: the first click arms, cancel disarms, confirm removes.
   // The confirmation is one sentence per part: the item count, then each
   // checked folder in the toolbar's own words, with the count of items that
   // will move to the default folder when the folder holds any that are not
   // themselves being deleted.
   function openRemoveConfirm() {
-    var ids = effectiveIds();
+    var ids = selectedIds();
     var folderIds = selectedFolderIds();
     if (!ids.length && !folderIds.length) return;
     var going = Object.create(null);
@@ -975,9 +954,7 @@
 
     var picked = selectedIds();
     var pickedFolders = selectedFolderIds();
-    var target = (picked.length || pickedFolders.length)
-      ? picked.length
-      : filteredItems().length;
+    var target = effectiveIds().length;
     var counts = [];
     if (picked.length) counts.push(t("saved.selected", { COUNT: picked.length }));
     if (pickedFolders.length) {
@@ -987,13 +964,12 @@
       ? els.count.textContent
       : counts.length
         ? counts.join(", ")
-        : (target ? t("saved.allShown", { COUNT: target }) : "");
-    // Move and Export act on items; Delete also takes folders, so a checked
-    // empty folder is enough to arm it.
-    var inert = target === 0 || !available;
-    move.disabled = inert;
-    els.removeBtn.disabled = !available || (target === 0 && !pickedFolders.length);
-    els.exportBtn.disabled = inert;
+        : (target ? t("saved.itemsN", { COUNT: target }) : "");
+    // Move acts on checked items; Delete also takes folders, so a checked
+    // empty folder is enough to arm it. Export needs no checkbox.
+    move.disabled = !available || !picked.length;
+    els.removeBtn.disabled = !available || (!picked.length && !pickedFolders.length);
+    els.exportBtn.disabled = !available || target === 0;
     els.actions.hidden = !available;
     updateSealRoom();
   }

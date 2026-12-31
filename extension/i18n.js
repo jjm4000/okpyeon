@@ -160,8 +160,6 @@
     "saved_emptyFolder": "This folder is empty.",
     "saved_emptyAll": "Nothing saved yet. Tap the ☆ on a card to save it.",
     "saved_moveTo": "Move to…",
-    "saved_moveN": "Move all $COUNT$ shown to $FOLDER$?",
-    "saved_move": "Move",
     "saved_exportSkipped": "$COUNT$ left out: no longer in the dictionary",
     "saved_moved": "Moved $COUNT$ to $FOLDER$",
     "saved_deleteN_one": "Delete $COUNT$ item?",
@@ -190,7 +188,8 @@
     "saved_selected": "$COUNT$ selected",
     "saved_selectedFolders_one": "$COUNT$ folder selected",
     "saved_selectedFolders_other": "$COUNT$ folders selected",
-    "saved_allShown": "all $COUNT$ shown",
+    "saved_itemsN_one": "$COUNT$ item",
+    "saved_itemsN_other": "$COUNT$ items",
     "group_language": "Language / 언어",
     "language_label": "Language",
     "language_sub": "Menus, cards, and definitions",
@@ -251,7 +250,11 @@
     "recent_clearNow": "Clear now",
     "recent_cleared": "Cleared",
     "recent_heading": "Recent",
-    "recent_clear": "Clear"
+    "recent_clear": "Clear",
+    "example_hanja": "a word or character in hanja",
+    "example_word": "a Korean word",
+    "example_sound": "every hanja read 국",
+    "example_roman": "romanized: 국민"
   };
 
   var tables = { en: EN };

@@ -1356,12 +1356,13 @@ export async function handleRecentAdd(entry, isPrivate) {
 /**
  * Recent lookups ADDENDUM: {type:"recentGet"} → the list, newest first. With
  * native words off a native entry has no card to open, so it is left out.
- * @returns {Promise<{ok:true, items:object[]}|{ok:false, error:string}>}
+ * `off` tells a list turned off in Settings from one with nothing in it yet.
+ * @returns {Promise<{ok:true, items:object[], off?:true}|{ok:false, error:string}>}
  */
 export async function handleRecentGet() {
   return withStorage(async (area) => {
     const settings = await readSettings(area);
-    if (settings.recentLookups === false) return { ok: true, items: [] };
+    if (settings.recentLookups === false) return { ok: true, items: [], off: true };
     const { items } = normalizeRecent(await readKey(area, RECENT_KEY));
     return { ok: true, items: items.filter((item) => item.kind !== "native" || settings.nativeWords) };
   });

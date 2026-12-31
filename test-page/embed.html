@@ -2289,10 +2289,11 @@
         "5 selected",
       byId("okp-saved-actions").querySelector(".saved-count").textContent);
     setSelectAll(false);
-    check("nothing checked means the current filter, so an action still has a target",
+    check("with nothing checked Export takes the current filter, and Move and Delete wait",
       savedView.selection().length === 0 && savedView.effectiveIds().length === 5 &&
-      byId("okp-saved-actions").querySelector(".saved-count").textContent ===
-        "all 5 shown",
+      byId("okp-saved-export").disabled === false &&
+      byId("okp-saved-move").disabled === true && byId("okp-saved-remove").disabled === true &&
+      byId("okp-saved-actions").querySelector(".saved-count").textContent === "5 items",
       byId("okp-saved-actions").querySelector(".saved-count").textContent);
 
     folderHeads()[0].click();
@@ -2445,17 +2446,13 @@
     setFilter("");
     setSelectAll(true);
     setSelectAll(false);
-    // Nothing checked: the move would take everything shown, so it asks.
     moveSel.value = readingsId;
     fireChange(moveSel);
     await wait(TAIL);
-    var moveAsk = actsInline.querySelector(".saved-confirm--move");
-    check("Move to… with nothing checked asks before it moves everything shown",
-      !!moveAsk && moveAsk.querySelector(".saved-confirm-text").textContent ===
-        "Move all 5 shown to Readings list?" &&
+    check("Move to… with nothing checked moves nothing",
+      actsInline.hidden === true &&
       store.state().items.filter(function (it) { return it.folderId === readingsId; }).length === 1,
-      actsInline.textContent);
-    actsInline.querySelector(".saved-confirm-no").click();
+      JSON.stringify(store.state().items));
     // The keyboard: a row's text opens it, a band's name folds the band.
     var bandName = folderHeads()[0].querySelector(".saved-folder-name");
     bandName.focus();
@@ -3225,13 +3222,39 @@
       recentBox.querySelector(".recent-row .saved-primary").textContent === "學");
     recentBox.querySelector(".recent-clear").click();
     await wait(TAIL);
-    check("Clear empties the list and hides it",
-      store.recent().length === 0 && recentBox.hidden === true);
+    // First open ADDENDUM: examples stand in until something is looked up.
+    function exampleText() {
+      return Array.prototype.map.call(recentBox.querySelectorAll(".example-row"), function (row) {
+        return Array.prototype.map.call(row.children, function (s) { return s.textContent; }).join(": ");
+      }).join(" | ");
+    }
+    check("Clear empties the list, and four examples take its place",
+      store.recent().length === 0 && recentBox.hidden === false &&
+      !recentBox.querySelector(".recent-row, .recent-head") &&
+      exampleText() === "國民: a word or character in hanja | 학교: a Korean word | " +
+        "국: every hanja read 국 | gungmin: romanized: 국민", exampleText());
+    recentBox.querySelectorAll(".example-row")[3].click();
+    await wait(250);
+    check("clicking an example searches it like typed text",
+      byId("okp-input").value === "gungmin" && recentShell.state() === "results" &&
+      api.panelText().indexOf("國民") >= 0 && recentBox.hidden === true,
+      recentShell.state() + " " + api.panelText().slice(0, 80));
+    byId("okp-input").value = "";
+    await recentShell.search("");
+    await wait(TAIL);
+    check("after that lookup the list is back and the examples are gone",
+      recentBox.querySelectorAll(".recent-row").length === 1 && exampleText() === "");
+    store.setRecent([]);
+    recentShell.setNativeEnabled(true);
+    await sidebar.recent.refresh();
+    check("with native words searched, the word example is a native one",
+      exampleText().indexOf("하늘: a Korean word") >= 0, exampleText());
+    recentShell.setNativeEnabled(false);
     await fake.sendMessage({ type: "settingsSet", patch: { recentLookups: false } });
     store.setRecent([{ kind: "word", q: "國民", head: "國民", sub: "국민", gloss: "the people", at: 3 }]);
     await sidebar.recent.refresh();
-    check("with the setting off, nothing is listed",
-      recentBox.hidden === true);
+    check("with the setting off, nothing is listed, not even examples",
+      recentBox.hidden === true && recentBox.children.length === 0);
     store.reset();
     // Back to the plain shell the checks below were written against.
     shell = reinit();
@@ -4036,7 +4059,7 @@
         byId("okp-saved-new").textContent === "새 폴더" &&
         byId("okp-saved-filter").options[0].textContent === "전체 (4)" &&
         byId("okp-saved-move").options[0].textContent === "폴더로 이동…" &&
-        byId("okp-saved-actions").querySelector(".saved-count").textContent === "표시된 4개 전체" &&
+        byId("okp-saved-actions").querySelector(".saved-count").textContent === "항목 4개" &&
         byId("okp-saved-list").querySelector(".saved-missing").textContent === "사전에서 사라진 항목",
         byId("okp-saved-bar").textContent + " | " + byId("okp-saved-actions").textContent);
       violations = violations.concat(sweep(app, "saved list"));
@@ -4054,12 +4077,14 @@
       byId("okp-saved-bar").querySelector(".saved-confirm-no").click();
       byId("okp-saved-filter").value = "";
       fireChange(byId("okp-saved-filter"));
+      setSelectAll(true);
       byId("okp-saved-remove").click();
       check("the batch delete confirmation is Korean",
         byId("okp-saved-actions").querySelector(".saved-confirm-text").textContent === "4개를 삭제할까요?",
         byId("okp-saved-actions").querySelector(".saved-confirm-text").textContent);
       violations = violations.concat(sweep(byId("okp-saved-actions"), "saved delete confirm"));
       byId("okp-saved-actions").querySelector(".saved-confirm-no").click();
+      setSelectAll(false);
       byId("okp-saved-export").click();
       violations = violations.concat(sweep(byId("okp-saved-actions"), "saved export choice"));
       byId("okp-saved-actions").querySelector(".saved-export-cancel").click();

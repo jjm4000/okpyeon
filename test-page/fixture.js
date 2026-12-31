@@ -823,7 +823,7 @@
     }
 
     if (msg.type === "recentGet") {
-      if (readSettings(state).recentLookups === false) return { ok: true, items: [] };
+      if (readSettings(state).recentLookups === false) return { ok: true, items: [], off: true };
       return { ok: true, items: S.normalizeRecent(recentRecord).items };
     }
 

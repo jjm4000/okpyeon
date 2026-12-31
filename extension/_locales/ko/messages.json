@@ -593,20 +593,6 @@
   "saved_moveTo": {
     "message": "폴더로 이동…"
   },
-  "saved_moveN": {
-    "message": "표시된 항목 $COUNT$개를 모두 ‘$FOLDER$’ 폴더로 옮길까요?",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "folder": {
-        "content": "$2"
-      }
-    }
-  },
-  "saved_move": {
-    "message": "이동"
-  },
   "saved_exportSkipped": {
     "message": "사전에서 사라진 항목 $COUNT$개는 제외했습니다",
     "placeholders": {
@@ -741,8 +727,8 @@
       }
     }
   },
-  "saved_allShown": {
-    "message": "표시된 $COUNT$개 전체",
+  "saved_itemsN": {
+    "message": "항목 $COUNT$개",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -953,5 +939,17 @@
   },
   "recent_clear": {
     "message": "지우기"
+  },
+  "example_hanja": {
+    "message": "한자로 쓴 단어나 글자"
+  },
+  "example_word": {
+    "message": "한글로 쓴 단어"
+  },
+  "example_sound": {
+    "message": "‘국’으로 읽는 모든 한자"
+  },
+  "example_roman": {
+    "message": "‘국민’을 로마자로 쓴 것"
   }
 }

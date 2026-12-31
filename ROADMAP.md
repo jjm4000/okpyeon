@@ -80,6 +80,10 @@ current review clears.
 - **The popup stays off its word.** With room on neither side it covered the
   selection; it now gets shorter instead. 韓 reads 한국 한, no longer
   한국(韓國) 한, and the same on 63 other characters.
+- **Move and Delete on the Saved tab wait for a checkbox.** With nothing
+  checked they took every word in the list. Export still does.
+- **Examples on first open.** The empty sidebar shows four searches to click
+  until there are recent lookups.
 - **Listing for 1.6**: both listings are drafted for Jesse's edit, with every
   WHAT IS INSIDE count taken from the built data. The Privacy tab needs a
   contextMenus justification.
@@ -723,6 +727,8 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
   long-term, not part of the level taxonomy that shipped.
 - List views auto-growing taller than card views.
 
+- **Declined: hiding the search box on Saved and Settings.** Jesse,
+  2026-12-31: the page would jump each time the tab changes.
 - **Declined: the pronunciation beside a word** (생략 [생냑]), mocked and
   turned down by Jesse on 2026-12-31. 우리말샘 has one for 31,159 of our
   40,171 words.

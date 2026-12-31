@@ -26,8 +26,8 @@
  *     initialQuery    // optional: ?q= deep link — searched immediately
  *     koEnabled,      // optional: the language is 한국어; lookups carry ko:true
  *   }) -> controller { search, searchSoon, state, query, scope,
- *                      syncScope, setNativeEnabled, setSinoEnabled,
- *                      setKoEnabled, destroy }
+ *                      findsNative, syncScope, setNativeEnabled,
+ *                      setSinoEnabled, setKoEnabled, destroy }
  *
  * Loaded as a CLASSIC script, after boot.js and content.js: it needs
  * globalThis.__okpyeonEmbedApi, which content.js only exposes when the boot
@@ -369,6 +369,7 @@
       state: function () { return state; },
       query: function () { return lastQuery; },
       scope: function () { return scope; },
+      findsNative: function () { return nativeEnabled && scope === "all"; },
       syncScope: syncScope,
       setNativeEnabled: setNativeEnabled,
       setSinoEnabled: setSinoEnabled,
