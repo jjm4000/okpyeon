@@ -6458,7 +6458,7 @@ await testAsync("characters: names, meanings, levels, other forms and sound part
     恋: "戀", 税: "稅", 决: "決" })) {
     assert.equal(lookup(form, bundle, {}).matches[0].canonical, card, form);
   }
-  for (const w of ["恋人", "税金", "决定"]) {
+  for (const w of ["恋人", "税金", "决定", "店舗", "労働"]) {
     assert.equal(lookup(w, bundle, {}).matches[0].kind, "word", w);
   }
   // A form with a card of its own names the character it is written for. Every

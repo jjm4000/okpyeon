@@ -372,6 +372,7 @@ def clean_char_gloss(text) -> str:
         t = strip_outer(strip_outer(t, "(", ")"), "“", "”")
         if t[:1] == t[-1:] == '"' and '"' not in t[1:-1]:
             t = t[1:-1].strip()
+        t = t.replace('", "', ", ")     # “east", "eastward", "orient”
         if t == s:
             break
         s = t
@@ -379,8 +380,12 @@ def clean_char_gloss(text) -> str:
     s = m.group(1) if m else RE_KOREAN_LABEL.sub("", s)
     if not RE_HAN_RUN.search(s):
         s = RE_KOREAN_TAIL.sub("", s)
-    s = s.lstrip(" ,;:")
-    return s + ")" if s.count("(") == s.count(")") + 1 else s
+    s = s.strip(" ,;:")
+    if s.count("(") == s.count(")") + 1:        # cut off, or never closed
+        s = s[1:] if s[0] == "(" else s + ")"
+    if s[:1] == "“" and "”" not in s:
+        s = s[1:]
+    return s
 
 
 # What Wiktionary and Unihan file as a sense and is a note on the character:
@@ -1699,8 +1704,9 @@ PRIO_UNI_SEM = 11        # Unihan kSemanticVariant
 PRIO_JA_KYU = 12         # English Wiktionary Japanese entry, forms tagged kyūjitai
 PRIO_HAND = 13           # HAND_LINKS
 # Forms no source links to the character they write: Unihan's school list
-# prints 衰 as U+2E569, and 舗 is the jōyō form of 鋪 (店舗 is 店鋪).
-HAND_LINKS = {"\U0002e569": "衰", "舗": "鋪"}
+# prints 衰 as U+2E569, 舗 is the jōyō form of 鋪 (店舗 is 店鋪), and Japan
+# made 働 for the 動 of 勞動.
+HAND_LINKS = {"\U0002e569": "衰", "舗": "鋪", "働": "動"}
 
 PRIO_NAMES = {
     PRIO_ALIAS: "glyph alias",
@@ -2625,7 +2631,7 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
     dead_end = [f + "->" + a for f, a in vmap.items() if a not in chars_out]
     add("every variant opens a card", not dead_end, " ".join(dead_end[:20]))
     for var, canon in (("饮", "飮"), ("乡", "鄕"), ("饼", "餠"), ("岗", "岡"),
-                       ("鉴", "鑑"), ("颠", "顚"), ("韧", "靭"), ("舗", "鋪")):
+                       ("鉴", "鑑"), ("颠", "顚"), ("韧", "靭"), ("舗", "鋪"), ("働", "動")):
         add("variants %s -> %s" % (var, canon), vmap.get(var) == canon, repr(vmap.get(var)))
 
     # "also": the other characters a form writes.
