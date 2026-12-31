@@ -46,7 +46,7 @@ import {
   MAX_OMNIBOX_SUGGESTIONS,
 } from "../extension/lookup.js";
 
-import { LEMMA_WEIGHTS, NOUN_WEIGHTS } from "../extension/weights.js";
+import { LEMMA_WEIGHTS, NOUN_WEIGHTS, RUN_LEADS } from "../extension/weights.js";
 
 import { qwertyToHangul, isLatinQuery } from "../extension/dubeolsik.js";
 
@@ -7273,6 +7273,54 @@ await testAsync("the likelier reading of a run leads, and a plausible second one
   assert.deepEqual(say("요한복음"), []);
   // 말해주렴 (Tell me!) showed 海州, a city, out of its middle.
   assert.deepEqual(say("말해주렴"), ["말하다", "주다"]);
+
+  // RUN_LEADS: a run that is met as another word than the weights say. A noun
+  // of one syllable shares its forms with the verb.
+  for (const [run, lead, also] of [["배우는", "배우다"], ["우는", "울다", "우"], ["다를", "다르다", "다"], ["숨은", "숨다", "숨"],
+    ["담은", "담다", "담"], ["젖은", "젖다", "젖"], ["적은", "적다", "적"], ["입은", "입다", "입"], ["자는", "자다", "자"],
+    ["속이고", "속이다", "속"], ["서서", "서다"], ["이래도", "이렇다", "以來"], ["한대", "하다", "寒帶"], ["불면", "불다", "不眠"],
+    ["높이는", "높이다", "높이"], ["치를", "치르다"], ["나와", "나오다", "나"]]) {
+    shows(run, lead, also === undefined ? [] : [also]);
+  }
+  // In print 자를 is 者를 and 담을 a wall, and the verb is second.
+  for (const [run, lead, also] of [["자를", "자", "자르다"], ["조를", "조", "조르다"], ["담을", "담", "담다"], ["물은", "물", "묻다"],
+    ["삶은", "삶", "삶다"], ["신은", "신", "신다"], ["피는", "피", "피다"], ["차지", "차지", "차다"]]) shows(run, lead, [also]);
+  shows("검을", "[검]", [], ["검다"]);
+  // A hanja word that is common in print keeps its run from 것.
+  assert.deepEqual(say("거래"), ["去來"]);
+  shows("거란은", "契丹");
+  assert.deepEqual(say("거란다"), ["것"]);
+  // 주기로 is 주다's, but 週期 is not hidden. 사기를 is 詐欺.
+  shows("주기로", "주다", ["週期"]);
+  shows("사기를", "詐欺");
+  // A word that always stands alone and 요.
+  shows("하지만요", "하지만");
+  shows("그런데요", "그런데");
+  // 길 + 이에요, though 길이 is a word, and 사이 + 에요, though 사 is one.
+  shows("길이에요", "길");
+  shows("사이에요", "사이");
+  // The copula alone finds nothing, in any form. Its 이었다 is 잇다's as well,
+  // for that is what a novel means (말을 이었다).
+  for (const run of ["이에요", "예요", "이었어요", "였어요", "였다", "인데요", "인가요", "일지도", "이라는", "입니다", "이죠", "이세요", "일까요"]) {
+    assert.deepEqual(say(run), [], run);
+  }
+  for (const run of ["이었다", "이었고", "이었던"]) assert.deepEqual(say(run), ["잇다"], run);
+  // The past tense of the copula after a closed syllable.
+  for (const [run, noun] of [["말이었습니다", "말"], ["것이었습니다", "것"], ["중이었어요", "중"], ["뿐이었다", "뿐"]]) shows(run, noun);
+  // An adverb with 는, whole or fused, and with 요.
+  for (const [run, adverb] of [["더는", "더"], ["더요", "더"], ["또요", "또"], ["다신", "다시"], ["그리곤", "그리고"], ["때론", "때로"],
+    ["언젠간", "언젠가"], ["없인", "없이"]]) shows(run, adverb);
+  assert.deepEqual(say("이딴"), [], "no 이따");
+  shows("써도", "쓰다");
+  // 란 is a particle, and 모자란 is a verb.
+  shows("나란", "나");
+  shows("너란", "너");
+  assert.deepEqual(say("모자란"), ["모자라다"]);
+  // 안 typed against a verb, where 安家 is a word too.
+  shows("안가", "가다", ["안", "安家"]);
+  assert.deepEqual(say("안내"), ["案內"]);
+  // ㄴ가 asks of an adjective and of the honorific only.
+  shows("계신가요", "계시다");
 });
 
 await testAsync("every headword answers with itself (real data)", async () => {
@@ -7298,7 +7346,21 @@ await testAsync("weights.js corrects words the tables have, and corrects every o
     assert.ok(Object.hasOwn(bundle.native.words, lemma), lemma);
     if (weight === bucketLemmaWeight(lemma, bundle.native.words)) idle.push(lemma);
   }
-  assert.ok(idle.length <= 0.05 * (NOUN_WEIGHTS.size + LEMMA_WEIGHTS.size), `idle: ${idle.join(" ")}`);
+  // And a run without its lead reads otherwise. (A lookup is remembered with
+  // its bundle, so each one gets its own.)
+  const read = (run) => {
+    const { matches = [], nativeMatches = [] } = lookup(run, { ...bundle }, { native: true });
+    return JSON.stringify([nativeMatches.map((m) => [m.word, m.form, m.before]), matches.map((m) => m.surface || m.eum)]);
+  };
+  for (const [run, lead] of [...RUN_LEADS]) {
+    const told = read(run);
+    assert.ok(told.includes(`"${lead}"`), `${run} shows ${lead}: ${told}`);
+    RUN_LEADS.delete(run);
+    if (read(run) === told) idle.push(run);
+    RUN_LEADS.set(run, lead);
+  }
+  assert.ok(idle.length <= 0.05 * (NOUN_WEIGHTS.size + LEMMA_WEIGHTS.size + RUN_LEADS.size), `idle: ${idle.join(" ")}`);
+  assert.ok(idle.filter((run) => RUN_LEADS.has(run)).length <= 0.1 * RUN_LEADS.size, `idle: ${idle.join(" ")}`);
 });
 
 // --- recomposition against the real emitted decomp.json ------------------

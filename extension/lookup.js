@@ -10,8 +10,8 @@
 
 import { qwertyToHangul } from "./dubeolsik.js";
 import { deromanize } from "./deromanize.js";
-import { conjugatedReadings, deconjugate, endingCost, endsVerbOnly, infinitiveLemmas } from "./deconjugate.js";
-import { LEMMA_WEIGHTS, NOUN_WEIGHTS } from "./weights.js";
+import { conjugatedReadings, deconjugate, endingCost, endsAdjectiveOnly, endsVerbOnly, infinitiveLemmas } from "./deconjugate.js";
+import { LEMMA_WEIGHTS, NOUN_WEIGHTS, RUN_LEADS } from "./weights.js";
 
 /** Rule 1: cap the input at 20 relevant (Han + Hangul) characters. */
 export const MAX_RELEVANT_CHARS = 20;
@@ -1125,7 +1125,7 @@ function conjugatingEntries(nativeWords, lemma) {
  * first the claim itself explains; `blank` true when the run answers nothing:
  * a loanword, the copula alone, or stray words.
  */
-function decideRun(chars, bundle) {
+export function decideRun(chars, bundle) {
   const read = {
     words: [], form: null, wordsFirst: false, reading: "", rest: chars, claimed: 0, blank: false,
   };
@@ -1151,9 +1151,11 @@ function decideRun(chars, bundle) {
       (form === null || form.length < chars.length || form.lemmas[0] === headword))) {
     read.words.push({ word: headword, pos: null });
     // 죽지 is "shoulder blade", and nearly always 죽다's: that verb leads.
-    if (whole === chars.length && nounWeight(headword, bundle) === MET_AS_A_VERB) {
+    if (whole === chars.length && RUN_LEADS.has(headword)) {
       const form = verbReading(chars, bundle);
-      if (form !== null) read.form = { surface: headword, lemmas: form.lemmas, helper: form.helper };
+      if (form !== null && form.lemmas.includes(RUN_LEADS.get(headword))) {
+        read.form = { surface: headword, lemmas: leadFirst(form.lemmas, headword), helper: form.helper };
+      }
     }
     return take(whole);
   }
@@ -1161,10 +1163,14 @@ function decideRun(chars, bundle) {
   const copula = isCopula(chars.join(""), nativeWords);
   const verb = copula ? null : verbReading(chars, bundle);
   const verdict = noun !== null && verb !== null
-    ? weigh(noun, verb.weight) : { noun: true, verb: true, nounFirst: false };
+    ? toldLead(chars.join(""), noun, verb) || weigh(noun, verb) : { noun: true, verb: true, nounFirst: false };
   if (verb !== null && verdict.verb) {
     read.form = {
-      surface: chars.slice(0, verb.length).join(""), lemmas: verb.lemmas, helper: verb.helper,
+      // The popup draws a verb above the word of the same syllables, so 사다
+      // under 사기 is the verb of the whole 사기를.
+      surface: chars.slice(0, verdict.nounFirst ? chars.length : verb.length).join(""),
+      lemmas: leadFirst(verb.lemmas, chars.join("")),
+      helper: verb.helper,
     };
     read.wordsFirst = verdict.nounFirst;
     take(verb.spans || verb.length);
@@ -1180,25 +1186,23 @@ function decideRun(chars, bundle) {
     return read;
   }
 
+  const blank = () => {
+    read.rest = [];
+    read.blank = true;
+    return read;
+  };
+  if (copula) return blank();
   if (whole > 0) {
     read.words.push({ word: headword, pos: null });
     return take(whole);
   }
-  if (copula || unknownLoanword(chars, bundle)) {
-    read.rest = [];
-    read.blank = true;
-    return read;
-  }
+  if (unknownLoanword(chars, bundle)) return blank();
   const start = startWord(chars, bundle);
   if (start !== null) {
     read.words.push({ word: start.word, pos: null });
     return take(start.length);
   }
-  if (strayWords(chars, bundle)) {
-    read.rest = [];
-    read.blank = true;
-  }
-  return read;
+  return strayWords(chars, bundle) ? blank() : read;
 }
 
 /* ---------------------------------------------------------------------------
@@ -1210,16 +1214,14 @@ function decideRun(chars, bundle) {
  * The buckets cannot say everything. A bucket counts a run for every word it
  * could be: 여기다 has all of 여기는, 마다 all of 마세요, and 하시 the honorific
  * 하시는. Native nouns have none. weights.js holds the words for which that
- * matters, with each count shared out among the readings (pipeline/weigh.mjs).
+ * matters, with each count shared out among the readings (pipeline/weigh.mjs),
+ * and the runs whose own count, or a reader, says other than the weights do.
  * ------------------------------------------------------------------------- */
 const LEMMA_BUCKET_WEIGHTS = [17, 15, 13, 11, 9, 4];
 
 /** Nouns with no evidence of their own: in the dictionary, so met sometimes. */
 const UNKNOWN_NOUN_WEIGHT = 3;
 const RARE_WORD_WEIGHT = 2;
-
-/** The weight weights.js gives a native noun that is nearly always a verb's form (죽지, 갈래). */
-const MET_AS_A_VERB = 0;
 
 /** The contractions (그건, 뭐야, 제가) stand for a few of the commonest words. */
 const CONTRACTION_WEIGHT = 14;
@@ -1277,17 +1279,36 @@ export function bucketLemmaWeight(lemma, nativeWords) {
  * Two readings of one run: which to show, and whether the noun leads. A run
  * that is itself a hanja word always shows it, and its verb only when that is
  * clearly likelier, because the popup draws the verb first (보고서 is 報告書
- * alone). A list of hanja (식은: 式, 食, 植) is no word and hides no verb.
+ * alone). A list of hanja (식은: 式, 食, 植) is no word and hides no verb. A
+ * verb's nominal hides no word it spells: 주기로 is 주다's, and 週期 too.
  */
-function weigh(noun, verbWeight) {
-  const lead = noun.weight - verbWeight;
+function weigh(noun, verb) {
+  const lead = noun.weight - verb.weight;
   const doubt = Math.abs(lead) < IN_DOUBT;
   if (noun.whole) return { nounFirst: lead >= 0, noun: true, verb: lead <= -ABOVE_A_WORD };
   return {
     nounFirst: lead >= 0,
-    noun: lead >= 0 || doubt,
+    noun: lead >= 0 || doubt || (noun.attested === true && noun.length === verb.length),
     verb: lead < 0 || doubt || (noun.word === undefined && noun.reading !== ""),
   };
+}
+
+/**
+ * What RUN_LEADS of weights.js says of a run with a noun and a verb in it: the
+ * word that leads (우는: 울다). The other is shown after it. A list of hanja
+ * can only lead alone, for the popup draws it under every word.
+ */
+function toldLead(run, noun, verb) {
+  const lead = RUN_LEADS.get(run);
+  if (lead === undefined) return null;
+  const nounFirst = !verb.lemmas.includes(lead);
+  return { nounFirst, noun: true, verb: !nounFirst || noun.word !== undefined || noun.reading === "" };
+}
+
+/** `lemmas` with the one that leads `run` first. */
+function leadFirst(lemmas, run) {
+  const lead = RUN_LEADS.get(run);
+  return lemmas.includes(lead) ? [lead, ...lemmas.filter((lemma) => lemma !== lead)] : lemmas;
 }
 
 /** The name a run is, particles aside, or "" (Names ADDENDUM). */
@@ -1387,7 +1408,9 @@ function deconjugatedClaim(chars, bundle) {
     // The one-syllable contractions (있긴, 좋군) only when nothing else fits:
     // 가진 is 가지다's, never 가다 + 지는.
     for (const opts of [{}, { contracted: true }]) {
-      const readings = conjugatedReadings(form, opts);
+      const readings = conjugatedReadings(form, opts).filter(({ lemma, ending }) =>
+        // (계신가요 has the honorific, which asks so of verbs too.)
+        !endsAdjectiveOnly(ending) || lemma.endsWith("시다") || entriesWithPos(nativeWords, lemma, ADJ_POS).length > 0);
       const endings = endingsOf(readings);
       const lemmas = dictionaryLemmas(readings.map((r) => r.lemma), nativeWords);
       const fitting = lemmas.filter((lemma) => !endsVerbOnly(endings.get(lemma), lemma) ||
@@ -1611,8 +1634,9 @@ function beforeVerbClaim(chars, bundle) {
   const nativeWords = (bundle.native && bundle.native.words) || {};
   const byHangul = (bundle.words && bundle.words.byHangul) || {};
   const rest = chars.slice(1).join("");
-  // 안전 and 안내 are words, and 안에서 is 안 with a particle.
-  if (hasOwn(byHangul, chars.join("")) || (particlesFollow(chars[0], rest) && !PERSON_PARTICLES.has(rest))) return null;
+  // 안전 and 안내 are words, and 안에서 is 안 with a particle. But 安家 is
+  // hardly met: 안가 is 안 + 가다.
+  if ((hasOwn(byHangul, chars.join("")) && !RUN_LEADS.has(chars.join(""))) || (particlesFollow(chars[0], rest) && !PERSON_PARTICLES.has(rest))) return null;
   const readings = conjugatedReadings(rest, { minSyllables: 1 });
   const lemmas = dictionaryLemmas(readings.map((r) => r.lemma), nativeWords)
     .filter((lemma) => lemma !== rest + "다" || infinitiveLemmas(rest).includes(lemma));
@@ -1669,8 +1693,13 @@ const LEMMA_CONTRACTIONS = { 얘기: "이야기" };
 const COPULA = "이다";
 const COPULA_LOOKALIKES = [COPULA, "일다"];
 
-/** True for a run that is the copula alone (이라고, 입니다, 일까), written apart from its noun. */
-function isCopula(run, nativeWords) {
+/**
+ * True for a run that is the copula alone (이라고, 입니다, 일까), written apart
+ * from its noun. 이었다 alone is 잇다's (말을 이었다), and only what is said and
+ * not written, 이었어요 and 이었죠, is the copula.
+ */
+export function isCopula(run, nativeWords) {
+  if (run.startsWith("이었")) return /^이었(어요?|지요?|죠|나요?|네요?|군요?|구나|거든요?|잖.*)$/.test(run);
   // The copula has no 이는: that is 이 "this" + 는.
   if (/^(이요|이?[예에]요|였.*)$/.test(run)) return true;
   if (!"이인일입".includes(run[0]) || run === "이는") return false;
@@ -1691,14 +1720,14 @@ function isShortCopula(tail, nativeWords) {
     conjugatedReadings("이" + tail).some((r) => r.lemma === COPULA && endingCost(r.ending) < 6);
 }
 
-/** The short forms a noun takes at the end of a sentence (사이죠); 여기고 is 여기다's. */
-const SHORT_COPULA_ENDS = /^(죠|지요|네|냐|군|구나|거든|자$)/;
+/** The short forms a noun takes at the end of a sentence (사이죠, 사이라); 여기고 is 여기다's. */
+const SHORT_COPULA_ENDS = /^(죠|지요|네|냐|군|구나|거든|[자라]$)/;
 
 /**
  * What a form of the copula that is no entry of the particles counts against
  * the noun `word` (말이구나, 때였죠), or null where `tail` is none.
  */
-function copulaCost(word, tail, nativeWords) {
+export function copulaCost(word, tail, nativeWords) {
   const native = usableNativeEntries(nativeWords, word);
   const isNoun = native.length === 0 ||
     native.some((e) => SECOND_PASS_SINGLE_POS.has(e.pos) && ([...word].length > 1 || e.origin !== "loan"));
@@ -1706,9 +1735,11 @@ function copulaCost(word, tail, nativeWords) {
   // And 죽이려 is 죽이다's.
   if (!isNoun || SECOND_PASS_PARTICLES.includes(tail) ||
       conjugatedReadings(tail).some((r) => r.lemma === COPULA && endsVerbOnly(r.ending, COPULA))) return null;
+  if (tail.startsWith("이었")) return endsInCoda(word) ? UNCOMMON_PARTICLE : null;
   if (isCopula(tail, nativeWords)) return tail[0] === "였" && endsInCoda(word) ? null : UNCOMMON_PARTICLE;
-  return [...word].length > 1 && !endsInCoda(word) && SHORT_COPULA_ENDS.test(tail) &&
-    isShortCopula(tail, nativeWords) ? UNCOMMON_PARTICLE : null;
+  if ([...word].length < 2 || endsInCoda(word) || !SHORT_COPULA_ENDS.test(tail) || !isShortCopula(tail, nativeWords)) return null;
+  // 모자라 is 모자라다's, and 길이라 길 + 이라.
+  return tail === "라" ? RARE_ENDING : UNCOMMON_PARTICLE;
 }
 
 /** The candidates the dictionary holds as verbs or adjectives, contractions expanded. */
@@ -1754,7 +1785,7 @@ export const SECOND_PASS_PARTICLES = [
   // Bound-noun ADDENDUM (2026-10-25): more copula endings (사실이라면, 말인지).
   "인지", "인가요", "인데요", "이라면", "이라고", "이라서", "이라도", "이라는",
   "이니까", "이지만", "이었다", "이었어", "이었고", "이잖아",
-  "라면", "라고", "라서", "라도", "라는", "니까", "지만", "였다", "였어", "였고", "잖아",
+  "라면", "라고", "라서", "라도", "라는", "란", "니까", "지만", "였다", "였어", "였고", "잖아",
   "보고", "이서",
   // Contracted and stacked particles (나에겐, 아무한테도, 학교에선).
   "에겐", "한텐", "에선", "으론", "에게도", "한테도", "에서도", "까지도", "에게는", "한테는",
@@ -1769,7 +1800,7 @@ export const SECOND_PASS_PARTICLES = [
  * (친구라면, never 컵라면; 후보다). What follows a consonant only: 은 and the like.
  */
 const AFTER_VOWEL_ONLY = new Set(["는", "가", "를", "와", "랑", "나", "다", "라면", "라고",
-  "라서", "라도", "라는", "니까", "지만", "였다", "였어", "였고", "잖아"]);
+  "라서", "라도", "라는", "란", "니까", "지만", "였다", "였어", "였고", "잖아"]);
 const AFTER_CODA_ONLY = new Set(["은", "이", "을", "과", "이랑", "이나", "이든", "이야", "으로", "으론",
   "으로는", "으로도"]);
 
@@ -1816,6 +1847,17 @@ function particleFits(particle, rest) {
 const COMMON_PARTICLES = new Set(["이", "가", "은", "는", "을", "를", "에", "의", "도", "와", "과",
   "로", "으로", "만", "야", "요", "이야", "예요", "이에요", "입니다", "에서", "에게", "한테"]);
 const UNCOMMON_PARTICLE = 3;
+/** 란 and 라 after a vowel, which end many verbs' forms. */
+const RARE_ENDING = 5;
+
+/** What `particles` after `word` count against it as a noun. */
+function particleCost(particles, word) {
+  // 모자란 and 자란 are verbs, though 나란 and 너란 have the particle.
+  if (particles === "란") return RARE_ENDING;
+  // 길이에요 is 길 + 이에요 before 길이 + 에요.
+  if (particles === "에요" && word.endsWith("이")) return 2 * UNCOMMON_PARTICLE;
+  return COMMON_PARTICLES.has(particles) ? 0 : UNCOMMON_PARTICLE;
+}
 
 /** True when `text` can stand after `word` as its particles: 는, 만의, 들에게만. */
 export function particlesFollow(word, text) {
@@ -1834,7 +1876,7 @@ export function particlesFollow(word, text) {
  */
 const DETERMINER_POS = new Set(["det"]);
 
-function determinerOf(run, nativeWords) {
+export function determinerOf(run, nativeWords) {
   for (const noun of Object.keys(BOUND_NOUN_TAILS)) {
     const at = run.lastIndexOf(noun);
     if (at < 2 || !BOUND_NOUN_TAILS[noun].includes(run.slice(at + noun.length))) continue;
@@ -1871,10 +1913,15 @@ const AFTER_PRONOUN_CONTRACTION = /^(가|게|게서|게는|게도|게만|겐)요
  * Endings a contracted base takes besides the particles and the plain copula:
  * 뭔데, 거다, and all that quote (거라던데, 뭐랬어, 거랍니다).
  */
-const BASE_CONTRACTION_TAIL = /^(가요|데요?|다|래요?|[라란랄랍랬].*)$/;
+// (거란은 and 거란의 are 契丹, so 란 takes only what follows a quotation.)
+const BASE_CONTRACTION_TAIL = /^(가요|데요?|다|래요?|란([다건걸거것말].*)?|[라랄랍랬].*)$/;
 
 /** POS a one-syllable remainder may answer with. */
 const SECOND_PASS_SINGLE_POS = new Set(["noun", "pron", "num"]);
+
+/** An adverb takes these particles alone (더는, 또요), and 는 fuses with it too (다신 is 다시는). */
+const ADVERB_POS = new Set(["adv"]);
+export const ADVERB_PARTICLES = new Set(["는", "은", "도", "만", "요"]);
 
 /** The native entries of `word` with one of the given POS. */
 function entriesWithPos(nativeWords, word, posSet) {
@@ -1943,7 +1990,9 @@ function nounReading(chars, bundle) {
   const determiner = determinerOf(run, nativeWords);
   if (determiner !== "") add(determiner.length, CONTRACTION_WEIGHT, { word: determiner, pos: null });
   // 이라고 is the copula, not the tooth 이 + 라고, and 인가요 not 認可 + 요.
-  const shortest = !isCopula(run, nativeWords) ? 1 : SECOND_PASS_PARTICLES.includes(run) ? chars.length : 2;
+  // What such a run ends in is hardly a particle: 일지도 is no 日誌, 이세요 no 二世.
+  const shortest = !isCopula(run, nativeWords) ? 1
+    : SECOND_PASS_PARTICLES.includes(run) || /[도다요]$/.test(run) ? chars.length : 2;
   for (let length = chars.length - 1; length >= shortest; length -= 1) {
     const word = chars.slice(0, length).join("");
     const particles = chars.slice(length).join("");
@@ -1958,16 +2007,17 @@ function nounReading(chars, bundle) {
       }
       continue;
     }
-    const cost = copula || (COMMON_PARTICLES.has(particles) ? 0 : UNCOMMON_PARTICLE);
+    const cost = copula || particleCost(particles, word);
     if (hasOwn(BASE_CONTRACTIONS, word) && !PRONOUN_CONTRACTIONS.has(word)) continue;
     // 말기 alone is 말다's, and yet 말기에 is 末期 as often.
     const known = isAttested(word, bundle) ? UNKNOWN_NOUN_WEIGHT : 0;
     const weight = Math.max(known, nounWeight(word, bundle)) + WRITTEN_NOUN - cost;
     if (length > 1) {
-      if (isHanja(word)) add(length, weight, { keep: chars.slice(0, length) });
+      if (isHanja(word)) add(length, weight, { keep: chars.slice(0, length), attested: isAttested(word, bundle) });
       else if (isNative(word)) add(length, weight, { word, pos: null });
-      // 그들이 is 그들 + 이, not 그 + 들이: a native headword has no rival in it.
-      if (isNative(word)) break;
+      // 그들이 is 그들 + 이, not 그 + 들이: a native headword has no rival in it,
+      // with a particle that is likely.
+      if (isNative(word) && cost <= UNCOMMON_PARTICLE) break;
       continue;
     }
     // One syllable: its native noun, with the list of hanja read that way
@@ -1979,6 +2029,11 @@ function nounReading(chars, bundle) {
       // 보고 is said of a person: 해보고 is 하다 + 보다, not the sun 해.
       const unfit = PERSON_PARTICLES.has(particles) ? UNCOMMON_PARTICLE : 0;
       add(1, weight - (pronoun ? WRITTEN_NOUN : unfit), { word, pos: SECOND_PASS_SINGLE_POS, reading: listed ? word : "" });
+    } else if (ADVERB_PARTICLES.has(particles) && !hasReading(word, bundle) &&
+        // 써도 is 쓰다's, not 써 "with".
+        dictionaryLemmas(infinitiveLemmas(word), nativeWords).length === 0 &&
+        entriesWithPos(nativeWords, word, ADVERB_POS).length > 0) {
+      add(1, weight, { word, pos: ADVERB_POS });
     } else if (!FALLBACK_SKIPS.has(particles) && hasReading(word, bundle) && !isNative(run) && !isAttested(run, bundle) &&
         anchoredLength(chars, isNative, MIN_HANGUL_WORD_LEN, nativeMaxLenOf(bundle.native)) === 0) {
       add(1, weight, { reading: word });
@@ -1995,7 +2050,13 @@ function nounReading(chars, bundle) {
     // Its last syllable is half the particle: 걸음만 is 걸음 + 만 before 걸음마 +
     // 는. A list of hanja is no rival (엄만 is 엄마 + 는).
     const rival = answers.some((answer) => answer.word !== undefined || answer.keep !== undefined);
-    if (entries.length > 0) add([...bare].length - (rival ? 1 : 0), nounWeight(bare, bundle), { word: bare, pos: SECOND_PASS_SINGLE_POS });
+    const length = [...bare].length - (rival ? 1 : 0);
+    if (entries.length > 0) add(length, nounWeight(bare, bundle), { word: bare, pos: SECOND_PASS_SINGLE_POS });
+    else if ([...bare].length > 1 && endsInCoda(run) && !isHanja(run) && /ᆫ$/.test(run.normalize("NFD")) &&
+        // (이딴 "this sort of" is not 이따, which only points to 이따가.)
+        entriesWithPos(nativeWords, bare, ADVERB_POS).some((e) => !e.alt)) {
+      add(length, nounWeight(bare, bundle) - 2 * UNCOMMON_PARTICLE, { word: bare, pos: ADVERB_POS });
+    }
   }
   if (answers.length === 0) return null;
   const rank = (answer) => answer.weight + (answer.whole ? 0 : LONGER_NOUN * (answer.length - 1));
@@ -2007,7 +2068,7 @@ function nounReading(chars, bundle) {
   const itself = answers.find((answer) => answer.whole);
   if (itself !== undefined) {
     const common = isAttested(run, bundle);
-    if (best === itself || (common && !best.contraction)) return itself;
+    if (best === itself || (common && !best.contraction) || RUN_LEADS.get(run) === run) return itself;
     // The popup draws a list above every word, so it stands in for a noun only.
     const reading = best.word === undefined ? best.reading : "";
     if (common || !best.contraction) return { ...best, reading, keep: chars, whole: true };
