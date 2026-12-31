@@ -56,6 +56,8 @@
     empty: function () { return t("search.empty"); },
     // The search ran and the dictionary had nothing. Receives the query.
     none: function (query) { return t("search.none", { QUERY: query }); },
+    // For screen readers only: the cards say it to everybody else.
+    results: function (query, count) { return t("search.count", { COUNT: count }); },
     // The service worker failed or went away. Quiet and retryable: the next
     // keystroke (or Enter) simply tries again.
     error: function () { return t("search.error"); }
@@ -70,11 +72,11 @@
     { value: "hanja", labelKey: "scope.hanja", titleKey: "scope.hanja.title" }
   ];
 
-  function textFor(messages, state, detail) {
+  function textFor(messages, state, detail, count) {
     var entry = messages[state];
-    if (typeof entry === "function") return entry(detail);
+    if (typeof entry === "function") return entry(detail, count);
     if (typeof entry === "string") return entry;
-    return ""; // "loading" and "results" are deliberately silent
+    return ""; // "loading" is deliberately silent
   }
 
   function init(options) {
@@ -236,17 +238,19 @@
     // What the state line was last given, so a language change can restate
     // the same state in the new language.
     var lastDetail;
+    var lastCount;
 
-    function setState(next, detail) {
+    function setState(next, detail, count) {
       state = next;
       lastDetail = detail;
-      var text = textFor(messages, next, detail);
+      lastCount = count;
+      var text = textFor(messages, next, detail, count);
       if (status) {
         status.textContent = text;
+        // The page's style leaves no line for "loading" and "results". The
+        // element stays rendered: screen readers skip a text that arrives
+        // together with its element.
         status.setAttribute("data-state", next);
-        // Silent states must not leave an empty line behind.
-        if (text) status.removeAttribute("hidden");
-        else status.setAttribute("hidden", "");
       }
       if (onState) onState(next, detail);
     }
@@ -290,7 +294,7 @@
         results.scrollTop = 0;
         if (!res || res.ok !== true) setState("error", query);
         else if (!res.count) setState("none", query);
-        else setState("results", query);
+        else setState("results", query, res.count);
         return res;
       });
     }
@@ -358,7 +362,7 @@
     // copy; the cards below re-render through the embed's own listener.
     function relabel() {
       renderPills();
-      setState(state, lastDetail);
+      setState(state, lastDetail, lastCount);
     }
     var unsubscribeLanguage = I18N ? I18N.onChange(relabel) : null;
 

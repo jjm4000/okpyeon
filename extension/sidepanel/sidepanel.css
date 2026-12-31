@@ -19,7 +19,7 @@
   --page-bg: #ffffff;
   --page-fg: #1b1b1f;
   --page-muted: #6b6b73;
-  --page-faint: #86868f;
+  --page-faint: #70707a;
   --page-edge: rgba(0, 0, 0, 0.12);
   --page-rule: rgba(0, 0, 0, 0.09);
   --page-accent: #2f57c9;
@@ -52,15 +52,20 @@
        while clearing contrast against the dark ground. */
     --brand: #7cc3a3;
     --action-fg: #9a9aa4;
-    --action-hover: rgba(255, 255, 255, 0.09);
+    --action-hover: rgba(255, 255, 255, 0.07);
     --seal: rgba(124, 195, 163, 0.32);
-    --danger: #e06a60;
+    --danger: #ec857c;
     --danger-fg: #1c1013;
   }
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+
+/* Every text color has at least 4.5:1 on every ground it is used on; a check in
+   test-page/embed.html measures it. The faint color has it on the page alone,
+   so text in a field or on a row that lights up is muted, not faint. */
+::placeholder { color: var(--page-muted); opacity: 1; }
 
 /* The column runs the full height of the panel, so the chain from <html>
    down to the results area has to carry that height explicitly — a percentage
@@ -81,6 +86,8 @@ body {
     "Noto Sans KR", "Noto Sans CJK KR", sans-serif;
   font-size: 13px;
   line-height: 1.45;
+  /* A folder name or a word of any length breaks before it widens the page. */
+  overflow-wrap: anywhere;
 }
 
 /* Header and searchbar are fixed-size; the view container takes the rest.
@@ -113,8 +120,9 @@ body {
    plain wordmark it used to be. */
 .brand {
   flex: none;
-  font-family: Batang, 바탕, BatangChe, AppleMyungjo, "Nanum Myeongjo",
-    "Noto Serif KR", "Source Han Serif K", "Songti SC", SimSun, serif;
+  /* The cards' font. A serif is for the seal: Batang on Windows is a bitmap
+     font up to about 20px, and looks like one. */
+  font-family: inherit;
   font-size: 13px;
   line-height: 1.3;
   letter-spacing: .04em;
@@ -248,10 +256,6 @@ body {
   border: 1px solid var(--field-edge);
   border-radius: 6px;
   outline: none;
-}
-
-.query::placeholder {
-  color: var(--page-faint);
 }
 
 .query:focus {
@@ -442,25 +446,24 @@ body {
   width: 100%;
 }
 
+.saved-confirm:focus-visible,
+.saved-export-choice:focus-visible {
+  outline: 2px solid var(--page-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
 .saved-confirm-text,
 .saved-export-text {
   font-size: 12px;
   color: var(--page-fg);
 }
 
-.saved-confirm-yes { color: #b3261e; }
-
-@media (prefers-color-scheme: dark) {
-  .saved-confirm-yes { color: #f2b8b5; }
-}
+.saved-bar button.saved-confirm-yes { color: var(--danger); }
 
 .saved-error {
   font-size: 12px;
-  color: #b3261e;
-}
-
-@media (prefers-color-scheme: dark) {
-  .saved-error { color: #f2b8b5; }
+  color: var(--danger);
 }
 
 /* THE scroller for this view. Sized to its content (not stretched) so the
@@ -586,6 +589,7 @@ body {
 
 .view--sealed::after {
   content: "玉篇";
+  content: "玉篇" / ""; /* drawn, not read out; older browsers keep the first */
   opacity: 0;
   transition: opacity .18s ease;
   position: absolute;
@@ -628,8 +632,6 @@ body {
 }
 
 .saved-primary {
-  font-family: Batang, 바탕, BatangChe, AppleMyungjo, "Nanum Myeongjo",
-    "Noto Serif KR", "Source Han Serif K", "Songti SC", SimSun, serif;
   font-size: 15px;
   line-height: 1.2;
   color: var(--page-fg);
@@ -651,13 +653,13 @@ body {
 
 /* An item whose entry has left the dictionary stays visible and says why —
    silently dropping it would look like the save was lost. */
-.saved-row.missing .saved-primary { opacity: .55; }
+.saved-row.missing .saved-primary { color: var(--page-muted); }
 
 .saved-missing {
   flex: 1 1 100%;
   font-size: 11.5px;
   font-style: italic;
-  color: var(--page-faint);
+  color: var(--page-muted);
 }
 
 /* Empty, and "the worker has no storage": both are one quiet line, in the
@@ -686,11 +688,14 @@ body {
   gap: 6px;
 }
 
+/* It only ever shows "Move to...", so it is as wide as that and not as its
+   longest folder. The limit is for browsers without field-sizing. */
+.saved-move { field-sizing: content; max-width: 120px; }
+
 .saved-count {
   margin-left: auto;
   font-size: 11.5px;
   color: var(--page-muted);
-  white-space: nowrap;
 }
 
 /* Present so the filename the worker chose can be seen after the fact; it is
@@ -853,9 +858,21 @@ body {
   outline-offset: 2px;
 }
 
-/* High contrast drops backgrounds: show the browser's own checkbox. */
+/* High contrast drops backgrounds and shadows: the browser draws its own
+   checkbox, what is chosen takes the system's highlight, and the search box
+   shows the keyboard with an outline. */
 @media (forced-colors: active) {
   .settings-switch { appearance: auto; width: auto; height: auto; }
+
+  .tab--active,
+  .scope-pill--active,
+  .settings-segment[aria-checked="true"] {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+  }
+
+  .query:focus { outline: 2px solid Highlight; }
 }
 
 /* A schema entry's description: one muted line between the label and its
@@ -910,7 +927,7 @@ body {
 
 .settings-action:hover { text-decoration: underline; }
 
-.settings-action:disabled {
+.settings-action[aria-disabled="true"] {
   color: var(--page-muted);
   text-decoration: none;
   cursor: default;
@@ -1106,4 +1123,16 @@ body {
 
 .status[data-state="error"] {
   color: var(--page-fg);
+}
+
+/* Said by screen readers, and no line on the page. */
+.status[data-state="loading"],
+.status[data-state="results"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
