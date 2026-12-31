@@ -9,7 +9,7 @@
  * read extension/data/native.json, extension/data/words.json and
  * pipeline/cache/kaikki-Korean.jsonl, and skip with a notice when the cache
  * file is absent. Numbers pinned per SPEC "Deconjugation": recall floor
- * 99.5% (measured 99.92%), precision ceiling 4% (measured 3.55%).
+ * 99.5% (measured 99.90%), precision ceiling 4% (measured 2.74%).
  */
 
 import assert from "node:assert/strict";
@@ -19,7 +19,9 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
-import { deconjugate, DECONJUGATE_CAP, infinitiveLemmas } from "../extension/deconjugate.js";
+import {
+  conjugatedReadings, deconjugate, DECONJUGATE_CAP, endingCost, endsAdjectiveOnly, endsVerbOnly, infinitiveLemmas,
+} from "../extension/deconjugate.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = join(here, "..", "extension", "data");
@@ -92,14 +94,31 @@ test("regular endings: 좋은, 공부했어, 갔어요, 했어, 해요, 가서, 
   includes("읽으셔서", "읽다");
 });
 
-test("ㄹ stems: 사는 proposes 살다 and 사다; 삶은 and 압니다 restore 살다 and 알다", () => {
+test("ㄹ stems: 사는 proposes 살다 and 사다; 만듦 and 압니다 restore 만들다 and 알다", () => {
   includes("사는", "살다");
   includes("사는", "사다");
-  // 삶 alone is one syllable and stays under the length floor; 삶은 is
-  // 살 + ㅁ + 은 and restores through the cluster coda rule.
-  includes("삶은", "살다");
+  // 만듦 is 만들 + ㅁ. The nominal takes no ending, so a stem in ㄻ is its
+  // own: 닮은 and 젊은 are not 달다's and 절다's.
+  includes("만듦", "만들다");
+  for (const [form, lemma, wrong] of [["닮은", "닮다", "달다"], ["젊은", "젊다", "절다"], ["굶어", "굶다", "굴다"]]) {
+    includes(form, lemma);
+    excludes(form, wrong);
+  }
   assert.deepEqual(deconjugate("삶"), []);
   includes("압니다", "알다");
+});
+
+test("닫다 keeps its ㄷ and 깨닫다 does not: 닫아, 깨달아, and no 닫다 for 달아", () => {
+  includes("닫아", "닫다");
+  includes("깨달아", "깨닫다");
+  includes("깨달았어", "깨닫다");
+  excludes("달아", "닫다");
+  excludes("달은", "닫다");
+});
+
+test("ㄴ가 and 은가 ask of an adjective, 는가 of a verb", () => {
+  for (const ending of ["ㄴ가", "ㄴ가요", "은가", "은가요"]) assert.equal(endsAdjectiveOnly(ending), true, ending);
+  for (const ending of ["는가", "는가요", "ㄴ", "은", "던가"]) assert.equal(endsAdjectiveOnly(ending), false, ending);
 });
 
 test("the surface plus 다 sorts last; a bare vowel stem still reaches its lemma", () => {
@@ -201,6 +220,43 @@ test("contracted endings are read only on request", () => {
   assert.ok(deconjugate("있긴", { contracted: true }).includes("있다"));
   assert.ok(deconjugate("좋군", { contracted: true }).includes("좋다"));
   assert.ok(!deconjugate("누군", { contracted: true }).includes("누다"), "군 follows a closed syllable");
+});
+
+test("지 with a particle, and what someone said: 하지도, 하자는, 가라니까", () => {
+  for (const [form, lemma] of [["하지도", "하다"], ["오지는", "오다"], ["보지를", "보다"], ["하자는", "하다"],
+    ["가자니까", "가다"], ["하라는", "하다"], ["먹으라니까", "먹다"], ["하냐면서", "하다"], ["오렴", "오다"],
+    ["앉으렴", "앉다"], ["뵈요", "뵈다"]]) includes(form, lemma);
+  excludes("하란", "하다");
+  assert.ok(deconjugate("하란", { contracted: true }).includes("하다"), "란 is 라는, on request");
+});
+
+test("vowel harmony and closed stems keep lookalikes out", () => {
+  includes("바빠", "바쁘다");
+  assert.ok(!deconjugate("따", { minSyllables: 1 }).includes("뜨다"), "뜨다 is 떠");
+  excludes("돼지만", "되다");
+  includes("돼면", "되다");
+  excludes("닮은", "달다");
+  excludes("나은", "나다");
+  includes("나은", "낫다");
+});
+
+test("each reading names its ending, and a rare ending costs", () => {
+  const ending = (form, lemma) => conjugatedReadings(form).find((r) => r.lemma === lemma).ending;
+  assert.equal(ending("먹고", "먹다"), "고");
+  assert.equal(endingCost("고", "먹다"), 0);
+  assert.ok(endingCost("구만", "지다") > endingCost("기", "지다"));
+  assert.ok(endingCost("기", "지다") > 0);
+  // 지다 makes 졌어, so 지었어 is 짓다's first.
+  assert.ok(endingCost("었어", "지다") > endingCost("었어", "짓다"));
+});
+
+test("some endings no adjective takes", () => {
+  for (const [ending, lemma] of [["ㄹ게요", "그렇다"], ["ㄴ다", "그렇다"], ["는", "예쁘다"], ["려고", "크다"]]) {
+    assert.ok(endsVerbOnly(ending, lemma), `${lemma} takes no ${ending}`);
+  }
+  for (const [ending, lemma] of [["는", "있다"], ["는데", "좋다"], ["ㄹ", "그렇다"], ["ㄴ", "크다"], ["다", "크다"]]) {
+    assert.ok(!endsVerbOnly(ending, lemma), `${lemma} takes ${ending}`);
+  }
 });
 
 test("the surface itself is never returned", () => {

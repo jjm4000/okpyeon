@@ -2,7 +2,7 @@
  * Okpyeon: deconjugation generator (SPEC "Deconjugation" addendum).
  *
  * Measured by test/deconjugate.test.mjs over the Wiktionary conjugation
- * tables (recall 99.92%) and the words.json hangul keys (3.55% of them
+ * tables (recall 99.90%) and the words.json hangul keys (2.74% of them
  * deconjugate).
  *
  * deconjugate(surface) maps an inflected verb or adjective form to the
@@ -35,9 +35,10 @@
  * { minSyllables: 1 }) or containing anything that is not a precomposed
  * hangul syllable.
  *
- * Exported surface: deconjugate, DECONJUGATE_CAP, infinitiveLemmas (the
- * -어 form a helper verb follows). No chrome.* usage, no data files, no
- * imports.
+ * Exported surface: deconjugate, DECONJUGATE_CAP, conjugatedReadings (each
+ * lemma with its ending), endingCost (how rare that ending is),
+ * endsVerbOnly, endsAdjectiveOnly, infinitiveLemmas (the -어 form a helper
+ * verb follows). No chrome.* usage, no data files, no imports.
  */
 
 // ------------------------------------------------------------------ jamo
@@ -89,20 +90,63 @@ const ENDINGS_RAW = `
 다네 ㄴ다네 는다네 다며 ㄴ다며 는다며 ㄴ다면 는다면 ㄴ다면서 는다면서 다던데 ㄴ다던데 는다던데
 답니다 ㄴ답니다 는답니다 ㄴ대 는대 ㄴ다구 는다구 는걸 은걸 ㄴ걸 ㄹ걸 을걸 ㄹ께 을께
 ㄹ지도 을지도 ㄹ까봐 을까봐 나봐 나보네 나보군
+지도 지는 지를 지조차 렴 으렴 마 으마 더구나
 야지 어야지 아야지 여야지 야죠 어야죠 아야죠 여야죠 야만 어야만 아야만 여야만
 야겠 어야겠 아야겠 여야겠
+건대 자꾸나 옵니다 옵니까 옵소서
 `.split(/\s+/).filter(Boolean);
 
+// What someone said, asked or proposed goes on as a quotation does: 하라는,
+// 가자니까, 하냐면서. (다는 and the like, met far more, are listed above.)
+const QUOTING_ENDINGS = ["라", "으라", "자", "냐"].flatMap((said) =>
+  ["는", "니", "니까", "네", "며", "면", "면서", "던데"].map((rest) => said + rest));
+
 // The endings speech contracts to one syllable: 지는 is 진 (싶진 않아), 기는
-// 긴, 다는 단, 고는 곤, 지를 질, 기를 길, and the bare exclamation 군. Each is
+// 긴, 다는 단, 라는 란, 고는 곤, 지를 질, 기를 길, and the bare exclamation 군. Each is
 // also an ordinary last syllable (가진 is 가지다's, not 가다 + 지는), so they
 // are read only on request, when the full inventory explained nothing.
-const CONTRACTED_ENDINGS = ["진", "긴", "단", "곤", "질", "길", "군"];
+const CONTRACTED_ENDINGS = ["진", "긴", "단", "란", "으란", "곤", "질", "길", "군"];
 
 // Longest first so 습니다 is tried before 다. Array.prototype.sort is stable,
 // so endings of one length keep their listed order; that order only ever
 // decides ties between candidates of equal cost.
-const ENDINGS = [...new Set(ENDINGS_RAW)].sort((a, b) => b.length - a.length);
+const ENDINGS = [...new Set([...ENDINGS_RAW, ...QUOTING_ENDINGS])].sort((a, b) => b.length - a.length);
+
+// How much rarer an ending is than 는, 고 or 지, in powers of two, measured on
+// the subtitle list. What is left of a noun and its particles is often a rare
+// one: 지구만 as 지다 + 구만, 도시는 as 돌다 + 시 + 는, 사진 as 사다 + 지는.
+const RARE_ENDINGS = new Set([...CONTRACTED_ENDINGS, ...QUOTING_ENDINGS, "구만", "는구만", "려", "으려", "려는", "으려는",
+  "고서", "소", "소서", "으소서", "오", "우", "구려", "대", "ㄴ대", "ㅁ", "음", "여", "여서", "여도", "여야",
+  "지도", "지는", "지를", "지조차", "렴", "으렴", "마", "으마", "더구나",
+  "건대", "자꾸나", "옵니다", "옵니까", "옵소서"]);
+const NOMINAL = new Set(["기", "음", "ㅁ"]);
+const isOpenI = (ch) => isSyllable(ch) && dec(ch)[1] === "ㅣ" && dec(ch)[2] === "";
+const UNCOMMON_ENDINGS = new Set(["기", "자", "나", "ㄴ지", "ㄹ지", "ㄴ가", "ㄴ데", "도", "어도", "아도",
+  "라", "러", "라고", "으라고", "라구", "자고", "자구"]);
+
+/**
+ * True for an ending that no adjective takes: 그럴게 and 그런다 are 그러다's,
+ * where 그럴 may be 그렇다's too. 있다 and 없다 take 는 as verbs do.
+ */
+export function endsVerbOnly(ending, lemma) {
+  return /^(을|ㄹ)(게|께|래)요?$|^(는|ㄴ)(다|대)|^(으?려|으?러$|자|느)/.test(ending) ||
+    (ending === "는" && !/[있없]다$/.test(lemma));
+}
+
+/** True for the ending of a question that no verb takes: 안가 is 안 + 가다, for 알다 asks 아는가. */
+export const endsAdjectiveOnly = (ending) => /^(ㄴ|은)가요?$/.test(ending);
+
+/** What an ending, as conjugatedReadings names it, takes off the weight of its verb `lemma`. */
+export function endingCost(ending, lemma) {
+  // 지다 makes 졌어. 지었어 is 짓다's.
+  if (/^[어었]/.test(ending) && lemma && isOpenI(lemma[lemma.length - 2])) return 3;
+  // An honorific, 세요 aside.
+  if (/^으?[시십셨셔세]/.test(ending) && !/^으?세요$/.test(ending)) return 6;
+  const plain = ending.endsWith("요") && ending !== "요" ? ending.slice(0, -1) : ending;
+  if (RARE_ENDINGS.has(plain)) return 6;
+  // 요 after a connective (이렇게요) is as rare as an uncommon ending.
+  return UNCOMMON_ENDINGS.has(plain) || (plain !== ending && /[게서면]$/.test(plain)) ? 3 : 0;
+}
 
 // Jamo that open a jamo-initial ending (ㄴ다, ㄹ까, ㅂ니다, ㅁ).
 const JAMO = "ㄴㄹㅁㅂ";
@@ -119,7 +163,11 @@ const FINAL = ENDINGS.filter((e) => !TENSE.includes(e) && !HON_ONLY.has(e));
 // The vowels an -어 form's open last syllable can carry: 가 먹어 보여 도와 줘
 // 해 돼 세 (the stem's own vowel, or the one the ending fused into).
 const INFINITIVE_VOWELS = "ㅏㅓㅕㅘㅝㅐㅙㅔㅒ";
-const AFTER_INFINITIVE = new Set(["서", "야", "도"]);
+// The endings that follow an -어 form (가서, 해야지, 봐도), and no others do: a
+// fused or irregular -어 form in front of anything else is no verb form, so
+// 해소 is not 하다 + 소 and 피해는 not 피하다 + 는.
+const AFTER_INFINITIVE = new Set(["서", "야", "도", "야지", "야죠", "야만", "야겠"]);
+const TAKES_INFINITIVE = new Set([...AFTER_INFINITIVE, "요", "라", "다", "다가"]);
 
 /**
  * The 여 endings are 하다's alone (하여, 하였다): 죽여 is 죽이다, never 죽다 +
@@ -127,13 +175,26 @@ const AFTER_INFINITIVE = new Set(["서", "야", "도"]);
  * 누구 + 는.
  */
 function stemAllows(stem, e) {
-  // The bare 서, 야 and 도 follow an -어 form (가서, 해야, 봐도): 보도 and
-  // 하도 are no forms of 보다 and 하다. 아니야 is the one stem that takes one.
-  if (AFTER_INFINITIVE.has(e)) {
+  // The bare 서, 야, 도 and 요 follow an -어 form (가서, 해야, 봐도, 가요): 보도 and
+  // 하도 are no forms of 보다 and 하다. 아니야 is the one stem that takes one,
+  // and 되서 and 뵈요 are how 돼서 and 봬요 are often typed.
+  if (AFTER_INFINITIVE.has(e) || e === "요") {
     const [, v, t] = dec(stem[stem.length - 1]);
-    return stem === "아니" || (t === "" && INFINITIVE_VOWELS.includes(v) && !stem.endsWith("하"));
+    return stem === "아니" || /[되뵈]$/.test(stem) ||
+      (t === "" && INFINITIVE_VOWELS.includes(v) && !stem.endsWith("하"));
   }
+  // 이에요 belongs to the copula: 아니에요, never 노래예요 as 노랗다's.
+  if (e === "에요" || e === "예요") return stem === "아니";
+  // After a consonant these take 으: 입으니까, never 입니까.
+  if (/^(니까|면|며|러|려|시|셨|세|셔|십)/.test(e)) {
+    const coda = dec(stem[stem.length - 1])[2];
+    if (coda !== "" && coda !== "ㄹ") return false;
+  }
+  // 아 follows ㅏ, ㅑ and ㅗ alone: 치아 (teeth) is not 치다's, which is 쳐.
+  if (e[0] === "아" || e[0] === "았") return "ㅏㅑㅗ".includes(dec(stem[stem.length - 1])[1]);
   if (e[0] === "여" || e[0] === "였") return stem.endsWith("하") || stem === "아니";
+  // The promise 주마 (해주마), which hardly any other verb makes: 오마 is a name.
+  if (e === "마") return stem.endsWith("주");
   if (e === "군") return dec(stem[stem.length - 1])[2] !== "";
   return true;
 }
@@ -170,11 +231,15 @@ function stripOne(f, e) {
 // their members, so a restoration that would invent an irregular verb is
 // refused by the restored stem's last syllable: 밀어 is 밀다, never 믿다 (믿어
 // keeps its ㄷ); 씨와 is 씨 + 와, never 씹다; 낼 is 내다, never 넣다 or 낳다.
-// A syllable both kinds use (걷 묻 닫, 굽 곱 줍, 짓) is in neither list.
-const REGULAR_D = new Set([..."뜯굳받믿얻쏟곧뻗돋"]);
+// A syllable both kinds use (걷 묻, 굽 곱 줍, 짓) is in neither list. 닫 is
+// regular but for 깨닫다, which is told apart where the list is asked.
+const REGULAR_D = new Set([..."닫뜯굳받믿얻쏟곧뻗돋"]);
 const REGULAR_B = new Set([..."잡씹입접뽑집좁업"]);
 const REGULAR_S = new Set([..."빗웃씻벗앗솟뭇뺏"]);
 const REGULAR_H = new Set([..."낳닿빻찧땋좋놓넣쌓"]);
+// The stems in 르 that only drop the ㅡ: 따라, 치러, 들러, 우러러, 다다라. Any
+// other doubles the ㄹ, so 가라 is not 가르다's, which is 갈라.
+const REGULAR_REU = /(따|치|들|우러|다다)$/;
 
 /**
  * Candidate stems for the material left before `ending` (null for the bare
@@ -194,7 +259,9 @@ function restoreStems(stem, ending) {
   let [l, v, t] = dec(last);
   // An ㄹ stem never takes the 으 of 은, 을, 으면: 말을 is the noun 말 with a
   // particle, not 말다's (that is 말), and 들은 is 듣다's, restored below.
-  if (!(t === "ㄹ" && ending && "으은을음".includes(ending[0]))) put(stem, 0);
+  // Nor does an open ㅏ stem keep the 아 apart: 자아 (the self) is not 자다's 자.
+  const apart = (t === "ㄹ" || t === "" ? "으은을음" : "") + (t === "" && v === "ㅏ" ? "아았" : "");
+  if (!(ending && apart.includes(ending[0]))) put(stem, 0);
   const head = stem.slice(0, -1);
   const add = (l2, v2, t2, cost) => put(head + comp(l2, v2, t2), cost);
   // The three restorations that put back a dropped consonant, each refused
@@ -212,10 +279,10 @@ function restoreStems(stem, ending) {
   };
   const headSyl = head && isSyllable(head[head.length - 1]) ? dec(head[head.length - 1]) : null;
 
-  // Cluster coda: the nominal ㅁ fused into an ㄹ stem. 삶 is 살 + ㅁ, 앎 is
-  // 알 + ㅁ.
+  // Cluster coda: the nominal ㅁ fused into an ㄹ stem. 만듦 is 만들 + ㅁ. It
+  // makes a noun, so no ending follows: 닮은 is 닮다's, not 달다's.
   if (t === "ㄻ") {
-    add(l, v, "ㄹ", 1);
+    if (ending === null) add(l, v, "ㄹ", 1);
     return out;
   }
 
@@ -248,21 +315,31 @@ function restoreStems(stem, ending) {
   }
   if (t === "") {
     const base = fusedPast ? 2 : 1;
-    // Fused infinitive vowels on an open syllable.
-    if (v === "ㅘ") { add(l, "ㅗ", "", base); add(l, "ㅗ", "ㅎ", base); } // 봐 is 보 + 아; 놔 is 놓 + 아
-    if (v === "ㅝ") add(l, "ㅜ", "", base);                            // 줘 is 주 + 어
-    if (v === "ㅙ") add(l, "ㅚ", "", base);                            // 돼 is 되 + 어
-    if (v === "ㅐ" && l === "ㅎ") add(l, "ㅏ", "", base);               // 해 is 하 + 여
-    if (v === "ㅕ") add(l, "ㅣ", "", base);                            // 켜 is 키 + 어; 져 is 지 + 어
-    if (v === "ㅔ" && l === "ㅅ") add(l, "ㅣ", "", base);               // 잡수세(요) is 잡수시 + 어요
-    if (v === "ㅓ") add(l, "ㅡ", "", base);                            // 써 is 쓰 + 어 (으-drop)
-    if (v === "ㅏ") add(l, "ㅡ", "", base);                            // 바빠 is 바쁘 + 아 (으-drop)
-    // ㅎ-irregular before a vowel: 그래 is 그렇 + 어, 빨개 is 빨갛 + 아, 벌게
-    // is 벌겋 + 어, 하얘 is 하얗 + 아, 허예 is 허옇 + 어.
-    if (v === "ㅐ") { addH(l, "ㅏ", base); addH(l, "ㅓ", base); }
-    if (v === "ㅔ") addH(l, "ㅓ", base);
-    if (v === "ㅒ") addH(l, "ㅑ", base);
-    if (v === "ㅖ") addH(l, "ㅕ", base);
+    // An -어 form stands alone, under the past, or before the endings that
+    // take one. 돼 is also how 되 is often typed (돼는, 돼면; but 돼지 is the
+    // pig).
+    const infinitive = fusedPast || ending === null || TAKES_INFINITIVE.has(ending);
+    // 아 follows a stem in ㅡ only where ㅏ or ㅗ stands before the ㅡ: 따 is
+    // never 뜨다's, whose form is 떠.
+    const afterBright = headSyl !== null && "ㅏㅑㅗ".includes(headSyl[1]);
+    const dropsEu = l !== "ㄹ" || REGULAR_REU.test(head);
+    if (infinitive || (last === "돼" && !ending.startsWith("지"))) {
+      // Fused infinitive vowels on an open syllable.
+      if (v === "ㅘ") { add(l, "ㅗ", "", base); add(l, "ㅗ", "ㅎ", base); } // 봐 is 보 + 아; 놔 is 놓 + 아
+      if (v === "ㅝ") add(l, "ㅜ", "", base);                            // 줘 is 주 + 어
+      if (v === "ㅙ") add(l, "ㅚ", "", base);                            // 돼 is 되 + 어
+      if (v === "ㅐ" && l === "ㅎ") add(l, "ㅏ", "", base);               // 해 is 하 + 여
+      if (v === "ㅕ") add(l, "ㅣ", "", base);                            // 켜 is 키 + 어; 져 is 지 + 어
+      if (v === "ㅔ" && l === "ㅅ" && (ending === null || ending === "요")) add(l, "ㅣ", "", base); // 잡수세(요) is 잡수시 + 어요
+      if (v === "ㅓ" && dropsEu) add(l, "ㅡ", "", base);                          // 써 is 쓰 + 어 (으-drop)
+      if (v === "ㅏ" && afterBright && dropsEu) add(l, "ㅡ", "", base);            // 바빠 is 바쁘 + 아 (으-drop)
+      // ㅎ-irregular before a vowel: 그래 is 그렇 + 어, 빨개 is 빨갛 + 아, 벌게
+      // is 벌겋 + 어, 하얘 is 하얗 + 아, 허예 is 허옇 + 어.
+      if (v === "ㅐ") { addH(l, "ㅏ", base); addH(l, "ㅓ", base); }
+      if (v === "ㅔ") addH(l, "ㅓ", base);
+      if (v === "ㅒ") addH(l, "ㅑ", base);
+      if (v === "ㅖ") addH(l, "ㅕ", base);
+    }
     // ㅎ-irregular before ㄴ, ㄹ, ㅁ or an 으-initial ending, where the ㅎ
     // (and the 으) drop: 빨간 is 빨갛 + ㄴ, 그러니 is 그렇 + 으니, 이런 is
     // 이렇 + ㄴ.
@@ -272,15 +349,17 @@ function restoreStems(stem, ending) {
     }
     // 르-irregular: 몰라 is 모르 + 아, 불러 is 부르 + 어. The ㄹ doubled onto
     // the syllable before, so that syllable must carry an ㄹ coda.
-    if (headSyl && l === "ㄹ" && (v === "ㅏ" || v === "ㅓ") && headSyl[2] === "ㄹ") {
+    // (노르다 makes 노르러: 놀러 is 놀다's.)
+    if (infinitive && headSyl && l === "ㄹ" && (v === "ㅏ" && afterBright || v === "ㅓ") && headSyl[2] === "ㄹ" &&
+        !head.endsWith("놀")) {
       put(head.slice(0, -1) + comp(headSyl[0], headSyl[1], "") + "르", base);
     }
     // ㅂ-irregular: 더워 is 덥 + 어, 도와 is 돕 + 아, 무거우(ㄴ) is 무겁 + 은.
     // The fused syllable is ㅇ-initial and the stem syllable open.
-    if (l === "ㅇ" && (v === "ㅝ" || v === "ㅘ" || v === "ㅜ") && headSyl && headSyl[2] === "") putB(base);
+    if (l === "ㅇ" && (infinitive && (v === "ㅝ" || v === "ㅘ") || v === "ㅜ") && headSyl && headSyl[2] === "") putB(base);
     // ㅅ-irregular: 나아 is 낫 + 아, 지어 is 짓 + 어, 지으(면) is 짓 + 으면. An
     // ㅇ-initial vowel syllable after an open stem syllable.
-    if (l === "ㅇ" && (v === "ㅏ" || v === "ㅓ" || v === "ㅡ") && headSyl && headSyl[2] === "") {
+    if (l === "ㅇ" && (infinitive && (v === "ㅏ" || v === "ㅓ") || v === "ㅡ") && headSyl && headSyl[2] === "") {
       putS(head.slice(0, -1), headSyl[0], headSyl[1], base);
     }
     // An 으-initial ending stripped from an open stem: either the stem
@@ -291,7 +370,7 @@ function restoreStems(stem, ending) {
       put(stem + "으", 1);
     }
     // 러-irregular: 푸르러 is 푸르 + 러, 이르렀 is 이르 + 렀.
-    if (l === "ㄹ" && v === "ㅓ" && head.endsWith("르")) put(head, base);
+    if (infinitive && l === "ㄹ" && v === "ㅓ" && head.endsWith("르")) put(head, base);
     // ㄹ-drop: 사는 is 살 + 는, 압니다 is 알 + ㅂ니다, 아세요 is 알 + 세요, 간
     // is 갈 + ㄴ, 아나요 is 알 + 나요. Only before ㄴ, ㅂ, ㅅ or 오, as a
     // syllable or a jamo, and never on a past stem (갔니 is not 갈다's). Before
@@ -300,8 +379,10 @@ function restoreStems(stem, ending) {
       add(l, v, "ㄹ", 1);
     }
   }
-  if (t === "ㄹ" && ending && vowelInitial(ending) && !REGULAR_D.has(comp(l, v, "ㄷ"))) {
-    // ㄷ-irregular: 들어 is 듣 + 어, 걸으면 is 걷 + 으면.
+  // 말다 drops its ㄹ in the bare imperative too: 마, 마요, 마라, 마렴.
+  if (last === "마" && (ending === null || ["요", "라", "렴"].includes(ending))) add(l, v, "ㄹ", 1);
+  if (t === "ㄹ" && ending && vowelInitial(ending) && (!REGULAR_D.has(comp(l, v, "ㄷ")) || head.endsWith("깨"))) {
+    // ㄷ-irregular: 들어 is 듣 + 어, 걸으면 is 걷 + 으면, 깨달아 깨닫 + 아.
     add(l, v, "ㄷ", 1);
   }
   return out;
@@ -319,50 +400,56 @@ function restoreStems(stem, ending) {
  */
 function candidates(form, finals) {
   const stems = new Map();
-  const note = (stem, e, passes) => {
+  const note = (stem, e, passes, ending) => {
     if (stem && (!stems.has(stem) || stems.get(stem).passes > passes)) {
-      stems.set(stem, { e, passes });
+      stems.set(stem, { e, passes, ending });
     }
   };
-  note(form, null, 0);
-  const starts = [[form, 0]];
-  if (form.endsWith("요") && form.length >= 3) starts.push([form.slice(0, -1), 1]);
-  for (const [f0, p0] of starts) {
+  note(form, null, 0, "");
+  const starts = [[form, 0, ""]];
+  if (form.endsWith("요") && form.length >= 3) starts.push([form.slice(0, -1), 1, "요"]);
+  for (const [f0, p0, yo] of starts) {
     for (const e of finals) {
       const s1 = stripOne(f0, e);
       if (s1 === null) continue;
-      note(s1, e, p0 + 1);
-      let layer = [[s1, p0 + 1]];
+      // 요 closes a sentence and a nominal does not: 그럼요 is 그럼 "sure".
+      if (yo !== "" && NOMINAL.has(e)) continue;
+      note(s1, e, p0 + 1, e + yo);
+      let layer = [[s1, p0 + 1, e, e + yo]];
       for (let round = 0; round < 2; round += 1) {
         const nxt = [];
-        for (const [f1, p1] of layer) {
+        for (const [f1, p1, , ending] of layer) {
           for (const tense of TENSE) {
             const s2 = stripOne(f1, tense);
             if (s2 !== null) {
-              note(s2, tense, p1 + 1);
-              nxt.push([s2, p1 + 1]);
+              note(s2, tense, p1 + 1, tense + ending);
+              nxt.push([s2, p1 + 1, tense, tense + ending]);
             }
           }
         }
         if (nxt.length === 0) break;
         layer = layer.concat(nxt);
       }
-      for (const [f2, p2] of layer) {
+      for (const [f2, p2, next, ending] of layer) {
         for (const h of HON) {
+          // 셔 is 시 + 어 (하셔서) and 세 stands before 나 alone (하세나): 지세는
+          // and 자세도 hold neither.
+          if (h.endsWith("셔") && !TAKES_INFINITIVE.has(next)) continue;
+          if (h.endsWith("세") && next !== "나") continue;
           const s3 = stripOne(f2, h);
-          if (s3 !== null) note(s3, h, p2 + 1);
+          if (s3 !== null) note(s3, h, p2 + 1, h + ending);
         }
       }
     }
   }
   const out = new Map();
-  for (const [st, { e, passes }] of stems) {
+  for (const [st, { e, passes, ending }] of stems) {
     for (const [r, rest] of restoreStems(st, e)) {
       const lemma = r + "다";
       if (lemma === form) continue;
       const have = out.get(lemma);
       if (!have || rest < have.rest || (rest === have.rest && passes > have.passes)) {
-        out.set(lemma, { rest, passes });
+        out.set(lemma, { rest, passes, ending });
       }
     }
   }
@@ -387,6 +474,11 @@ export const DECONJUGATE_CAP = 64;
  * stem is its own infinitive (나가 is 나가 + 아, and 나가다 is the lemma).
  */
 export function deconjugate(surface, opts) {
+  return conjugatedReadings(surface, opts).map((reading) => reading.lemma);
+}
+
+/** deconjugate, with the ending each lemma was reached through ("" for none). */
+export function conjugatedReadings(surface, opts) {
   // The two-syllable floor keeps a lone syllable in the reading-browse
   // channel. One caller opts out (bound-noun ADDENDUM, 2026-10-25): the
   // modifier form in front of 거 (할거야) is often one syllable, and there it
@@ -405,7 +497,7 @@ export function deconjugate(surface, opts) {
     if (b[0] === asIs) return -1;
     return (a[1].rest - b[1].rest) || (b[1].passes - a[1].passes);
   });
-  return found.slice(0, DECONJUGATE_CAP).map(([lemma]) => lemma);
+  return found.slice(0, DECONJUGATE_CAP).map(([lemma, { ending }]) => ({ lemma, ending }));
 }
 
 /**
