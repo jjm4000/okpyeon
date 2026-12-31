@@ -303,9 +303,9 @@ export function wordAt(run, at, data) {
 }
 
 /**
- * The prices of a split (splitHangulRun). They were fitted on half of 40,000
- * compounds of 우리말샘 that words.json does not have and checked on the other
- * half, and then read against 60,000 runs of the subtitle list.
+ * The prices of a split (splitHangulRun). They were fitted on 10,000 compounds
+ * of 우리말샘 that words.json does not have, then adjusted by reading what they
+ * change in 60,000 runs of the subtitle list. 30,000 more compounds score alike.
  */
 const SPLIT = {
   // A word: less for each syllable past the second, more for each bucket of
