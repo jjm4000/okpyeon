@@ -441,6 +441,8 @@ function buildCharMatch(item, entry) {
   // lvl ADDENDUM: character level taxonomy (m/h/a/r), one value per char.
   // Always present in real data; guarded so a placeholder bundle stays safe.
   if (isLevel(entry.lvl)) match.lvl = entry.lvl;
+  // Definitions by reading: the gloss a word's row shows for each reading.
+  if (entry.by) match.by = entry.by;
   return match;
 }
 

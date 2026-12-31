@@ -1573,7 +1573,9 @@
   }
 
   // `info` as it stands beside the word `m`: the names and readings the word
-  // uses first, and no definition if that puts another meaning in front.
+  // uses first, and the definition of that reading. A character whose names
+  // differ by reading has `by`, {reading: definition}, beside its glosses and
+  // beside its Korean definitions. A reading missing there shows none.
   function charInWord(info, ch, m) {
     var spelling = Array.from(spellingKey(m));
     var sounds = Array.from(nonEmptyString(m.hangul)).filter(function (syllable, i, all) {
@@ -1588,15 +1590,22 @@
     }
     var names = asArray(info.eumhun).filter(function (x) { return x && typeof x === "object"; });
     var ordered = usedFirst(names, function (x) { return nonEmptyString(x.eum); });
+    // The names with the word's sound, or the first when it has none of them
+    // (菩提 is read 보리, and 提 is 제 or 시).
+    var heard = ordered.filter(function (x) { return used(nonEmptyString(x.eum)); });
+    if (!heard.length) heard = ordered.slice(0, 1);
+    function defined(by, all) {
+      if (!by || typeof by !== "object") return all;
+      return heard.map(function (x) { return nonEmptyString(by[x.eum]); })
+        .filter(Boolean).slice(0, 1);
+    }
     var inWord = Object.assign({}, info, {
       eumhun: ordered,
+      glosses: defined(info.by, info.glosses),
       readings: usedFirst(asArray(info.readings).map(nonEmptyString).filter(Boolean),
         function (reading) { return reading; })
     });
-    if (names.length && ordered[0].hun !== names[0].hun) {
-      inWord.glosses = [];
-      inWord.ko = null;
-    }
+    if (info.ko) inWord.ko = Object.assign({}, info.ko, { d: defined(info.ko.by, info.ko.d) });
     return inWord;
   }
 

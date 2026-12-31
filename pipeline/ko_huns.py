@@ -24,6 +24,7 @@ import re
 import unicodedata
 import xml.etree.ElementTree as ET
 
+import by_reading
 import urimalsaem as U
 
 CACHE_FILE = os.path.join(U.CACHE, "huns.json.gz")
@@ -275,7 +276,8 @@ def define(chars_out, native_words, ko_words, canonical, own, wiktionary):
     {char: glosses}. An entry from Wiktionary has no "s".
     """
     by_hun, by_char = load_corrections()
-    codes = {c for t in (by_hun, by_char) for v in t.values()
+    by_sound = by_reading.table()["ko"]
+    codes = {c for t in (by_hun, by_char, *by_sound.values()) for v in t.values()
              for c in (v if isinstance(v, list) else [v]) if c}
     senses, affix_rows, named = collect(chars_out, codes)
     lost = sorted(codes - set(named))
@@ -290,7 +292,7 @@ def define(chars_out, native_words, ko_words, canonical, own, wiktionary):
     out, unused = {}, dict.fromkeys(list(by_hun) + list(by_char))
     count = collections.Counter()
     for char, entry in chars_out.items():
-        rows = []
+        rows, says = [], {}
         for hun in huns_of(entry):
             pick = picker.pick(char, hun)
             if (char, hun) in by_hun:
@@ -301,6 +303,8 @@ def define(chars_out, native_words, ko_words, canonical, own, wiktionary):
                     count["corrected"] += 1
                 pick = new
             said = pick and RE_FORMATION.sub("", pick[2])
+            if pick:
+                says[hun] = said
             if pick and said not in [r[3] for r in rows]:
                 rows.append((hun, pick[0], pick[1], said))
         rows = rows[:U.CAP]
@@ -333,8 +337,12 @@ def define(chars_out, native_words, ko_words, canonical, own, wiktionary):
             else:
                 out[char] = own[char]
                 count["own"] += 1
+        if char in out and "by" in entry:
+            out[char] = dict(out[char], by=by_reading.korean(entry, says))
     if unused:
         raise SystemExit("ko_hun_senses: entries that change nothing: %s"
                          % ", ".join(k if isinstance(k, str) else " ".join(k)
                                      for k in unused))
+    by_reading.corrected("ko", {c: e["by"] for c, e in out.items() if "by" in e},
+                         by_sound, lambda code: named[code][1])
     return out, dict(count)

@@ -55,6 +55,7 @@ import zipfile
 # is the only supported way to run it. (pipeline/rr.py is no longer
 # imported: the romanized-search v2 addendum retired the rr emits, and the
 # RR anchors now live in the node suite, which uses rr.py as its reference.)
+import by_reading
 import decomp
 import phonetic
 import sino
@@ -406,14 +407,18 @@ RE_CHAR_NOTE = re.compile(
 RE_VARIANT_TEXT = re.compile(r"^(?:yakja|variant) form of (\S)\.?$", re.I)
 
 
-def push_char_gloss(e, text):
+def push_char_gloss(e, text, sounds=()):
     """A cleaned gloss onto a character: a note is kept apart, for a character
-    nothing else says anything about (丆 is only ever a kwukyel sign)."""
+    nothing else says anything about (丆 is only ever a kwukyel sign).
+    `sounds` are the readings the source gives the meaning to."""
     g = clean_gloss(text).lstrip(" ,;:")
     if g[:1] == g[-1:] == "'":
         g = g[1:-1]
     if not RE_CHAR_JUNK.match(g):
-        push_gloss(e["notes" if RE_CHAR_NOTE.match(g) else "glosses"], g, 6)
+        note = RE_CHAR_NOTE.match(g)
+        push_gloss(e["notes" if note else "glosses"], g, 6)
+        if g and not note:
+            e["sounds_of"].setdefault(g, set()).update(sounds)
 
 
 # Glosses are emitted in full (SPEC "No truncation" addendum). Visual
@@ -1147,7 +1152,7 @@ def get_char(c):
     e = chars.get(c)
     if e is None:
         e = {"eumhun": {}, "readings": [], "glosses": [], "notes": [],
-             "derived": []}
+             "sounds_of": {}, "derived": []}
         chars[c] = e
     return e
 
@@ -1219,6 +1224,42 @@ def add_eumhun(e, hun, eum):
     add_reading(e, eum)
 
 
+def read_names(e, o):
+    """The names and readings one Wiktionary entry states."""
+    # eumhun from forms tagged "eumhun" ("나라 국")
+    for f in o.get("forms") or []:
+        tags = f.get("tags") or []
+        form = str(f.get("form") or "").strip()
+        if "eumhun" in tags and form:
+            parts = form.split()
+            if len(parts) >= 2:
+                add_eumhun(e, " ".join(parts[:-1]), parts[-1])
+            elif parts:
+                add_reading(e, parts[0])
+        elif "hangeul" in tags and form:
+            # eum-only hanja pages (ko-hanja|복 / ko-hanja/old) expand the
+            # reading into forms tagged "hangeul" instead of "eumhun".
+            for part in split_readings(form):
+                add_eumhun_or_reading(e, part)
+
+    # head templates: ko-hanja|hun|eum, ko-hanja|eum, ko-hanja/old|hangeul=...
+    for h in o.get("head_templates") or []:
+        if not str(h.get("name") or "").startswith("ko-hanja"):
+            continue
+        args = h.get("args") or {}
+        a1, a2, a3 = args.get("1"), args.get("2"), args.get("3")
+        if a1 and a2 and a3:
+            add_eumhun(e, a2, a3)          # {dict form, hun, eum} e.g. 小
+        elif a1 and a2:
+            add_eumhun(e, a1, a2)          # hun + eum
+        elif a1:
+            add_reading(e, str(a1).strip())  # eum only
+        for part in split_readings(args.get("hangeul")):
+            add_eumhun_or_reading(e, part)
+        for chunk in split_readings(args.get("eumhun")):
+            add_eumhun_or_reading(e, chunk)
+
+
 def handle_character_entry(o):
     c = o.get("word") or ""
     if not one_han(c):
@@ -1260,44 +1301,22 @@ def handle_character_entry(o):
     stats["char_senses"] += len(real)
     e = get_char(c)
 
-    # eumhun from forms tagged "eumhun" ("나라 국")
-    for f in o.get("forms") or []:
-        tags = f.get("tags") or []
-        form = str(f.get("form") or "").strip()
-        if "eumhun" in tags and form:
-            parts = form.split()
-            if len(parts) >= 2:
-                add_eumhun(e, " ".join(parts[:-1]), parts[-1])
-            elif parts:
-                add_reading(e, parts[0])
-        elif "hangeul" in tags and form:
-            # eum-only hanja pages (ko-hanja|복 / ko-hanja/old) expand the
-            # reading into forms tagged "hangeul" instead of "eumhun".
-            for part in split_readings(form):
-                add_eumhun_or_reading(e, part)
-
-    # head templates: ko-hanja|hun|eum, ko-hanja|eum, ko-hanja/old|hangeul=...
-    for h in o.get("head_templates") or []:
-        if not str(h.get("name") or "").startswith("ko-hanja"):
-            continue
-        args = h.get("args") or {}
-        a1, a2, a3 = args.get("1"), args.get("2"), args.get("3")
-        if a1 and a2 and a3:
-            add_eumhun(e, a2, a3)          # {dict form, hun, eum} e.g. 小
-        elif a1 and a2:
-            add_eumhun(e, a1, a2)          # hun + eum
-        elif a1:
-            add_reading(e, str(a1).strip())  # eum only
-        for part in split_readings(args.get("hangeul")):
-            add_eumhun_or_reading(e, part)
-        for chunk in split_readings(args.get("eumhun")):
-            add_eumhun_or_reading(e, chunk)
+    read_names(e, o)
+    # The sound this entry is about: 귀 for the first of 龜's three.
+    own = {"eumhun": {}, "readings": []}
+    read_names(own, o)
+    own = {x["eum"] for x in own["eumhun"].values()} or set(own["readings"])
 
     # readings from the pronunciation block
     for s in o.get("sounds") or []:
         add_reading(e, s.get("hangeul") or "")
 
     for s in real:
+        # "hanja form of 균 (“crack”)" names the sound itself. An entry with two
+        # sounds and no such word does not say which one a meaning goes with.
+        sounds = {fo.get("word") for fo in (s.get("form_of") or []) + (s.get("alt_of") or [])
+                  if len(fo.get("word") or "") == 1 and is_hangul(fo["word"])}
+        sounds = sounds or (own if by_reading.one_sound(own) else set())
         texts = s.get("glosses") or []
         form = RE_HANJA_FORM_TEXT.match(RE_WS.sub(" ", texts[-1])) if texts else None
         got = False
@@ -1308,13 +1327,13 @@ def handle_character_entry(o):
                 push_unique(e["readings"], w, 8)
             g = clean_char_gloss(form.group(1) if form else fo.get("extra"))
             if g and re.search(r"[A-Za-z]", g):
-                push_char_gloss(e, g)
+                push_char_gloss(e, g, sounds)
                 got = True
         if not got:
             for g in texts:
                 cg = clean_char_gloss(g)
                 if cg and re.search(r"[A-Za-z]", cg):
-                    push_char_gloss(e, cg)
+                    push_char_gloss(e, cg, sounds)
 
         # curated compound list straight off the Wiktionary hanja page
         for d in s.get("derived") or []:
@@ -3493,7 +3512,7 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
         for lane, tbl in (("words", kw), ("natives", kn), ("chars", kc)):
             for k, e in tbl.items():
                 d, s = e.get("d"), e.get("s")
-                keys = set(e)
+                keys = set(e) - ({"by"} if lane == "chars" else set())
                 shapes = ({"d", "s"}, {"d"}) if lane == "chars" else ({"d", "s"},)
                 if (keys not in shapes or not isinstance(d, list)
                         or not 1 <= len(d) <= 2
@@ -3591,6 +3610,44 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
                         ("深刻", "깊고 중대")):
             d = (kd(kw, w) or [""])[0]
             add("meaning order: %s says %s" % (w, says), says in d, d[:80])
+
+        # Definitions by reading: a character with two names and two sounds
+        # says for each sound what it means there, or says nothing.
+        def heard(c, sound):
+            return [x for x in chars_out[c]["eumhun"]
+                    if by_reading.same(x["eum"], sound)]
+
+        rows = {(c, sound) for sp, senses in words_out.items() for s in senses
+                if len(sp) == len(s["hangul"])
+                for c, sound in zip(sp, s["hangul"]) if c in chars_out}
+        for lang, tbl, most in (("en", chars_out, 3), ("ko", kc, 30)):
+            odd = [c for c in {c for c, _ in rows} & set(tbl)
+                   if ("by" in tbl[c]) != by_reading.apart(chars_out[c]["eumhun"])
+                   or any(not heard(c, r) or not t.strip()
+                          for r, t in tbl[c].get("by", {}).items())]
+            add("%s by reading: on every character with two sounds and two names, "
+                "for readings it has" % lang, not odd, " ".join(odd[:20]))
+            bare = sorted(
+                c + s for c, s in rows if heard(c, s)
+                and heard(c, s)[0]["hun"] != chars_out[c]["eumhun"][0]["hun"]
+                and not any(x["eum"] in (tbl.get(c) or {}).get("by", {}) for x in heard(c, s)))
+            add("%s by reading: at most %d readings that words use have no "
+                "definition" % (lang, most), len(bare) <= most,
+                "%d: %s" % (len(bare), " ".join(bare)))
+        for c, sound, en, kor in (
+                ("龜", "균", "crack", "갈라지다"), ("龜", "귀", "tortoise", "거북목"),
+                ("樂", "락", "to enjoy", "즐겁게"), ("樂", "악", "music", "악기"),
+                ("更", "경", "to change", "바꾸다"), ("更", "갱", "again", "되풀이"),
+                ("降", "항", "surrender", "굴복"), ("降", "강", "come down", "낮은 곳"),
+                ("惡", "오", "to hate", "밉게"), ("便", "변", "feces", "똥"),
+                ("狀", "장", "document", "글이나"), ("率", "솔", "to lead", "이끌다"),
+                ("塞", "색", "block", "통하지 못하게"), ("復", "부", "again", "되풀이"),
+                ("參", "삼", "ginseng", None), ("金", "김", "surname", None)):
+            got = (chars_out[c]["by"].get(sound), kc[c]["by"].get(sound))
+            add("by reading: %s %s" % (c, sound),
+                en in (got[0] or "") and (kor in (got[1] or "") if kor else got[1] is None),
+                " | ".join(str(x)[:60] for x in got))
+
         # ko-wiktionary glosses fill chars without a hun the dictionary
         # knows, with no sense code; a char whose only gloss is a pointer
         # (証 = "證의 약자.") stays out.
@@ -4570,6 +4627,8 @@ def main(argv):
             "glosses": leading(c, e["glosses"][:6]),
             "compounds": compounds,
         }
+        if c in char_to_words and by_reading.apart(eumhun):
+            chars_out[c]["by"] = by_reading.english(chars_out[c], e["sounds_of"])
         # lvl ADDENDUM: exactly one level per character, always present.
         sp_here = char_to_words.get(c, ())
         chars_out[c]["lvl"] = classify_level(
@@ -4589,6 +4648,9 @@ def main(argv):
         cw = sorted(cw_scores, key=lambda sp: (-cw_scores[sp], len(sp), sp))
         if cw:
             chars_out[c]["cw"] = cw
+
+    by_reading.corrected("en", {c: e["by"] for c, e in chars_out.items() if "by" in e},
+                         by_reading.table()["en"])
 
     # Romanized search v2 (SPEC ADDENDUM 2026-08-31): no romanization index
     # is built any more. extension/rr.js computes forms at runtime and the

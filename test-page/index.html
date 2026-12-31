@@ -6403,11 +6403,11 @@
     await wait(60);
 
     // --- A character beside a word leads with the reading the word uses -------
-    function charMatch(ch, names, glosses, ko) {
+    function charMatch(ch, names, glosses, ko, by) {
       return { kind: "char", surface: ch, canonical: ch, eumhun: names.map(function (n) {
         return { hun: n.split(" ").slice(0, -1).join(" "), eum: n.split(" ").pop() };
       }), readings: names.map(function (n) { return n.split(" ").pop(); }), glosses: glosses,
-        compounds: [], ko: ko };
+        compounds: [], ko: ko, by: by };
     }
     function wordOf(hanja, hangul) {
       return { kind: "word", surface: hangul, canonical: hanja, hangul: hangul, glosses: ["x"],
@@ -6418,24 +6418,33 @@
       return api.queryAll(".char-rows .reading-row").map(function (row) { return row.textContent; });
     }
     var turtle = charMatch("龜", ["거북 귀", "땅 이름 구", "터질 균"], ["tortoise; turtle", "crack"],
-      { d: ["파충강 거북목의 동물."], s: 1 });
-    var music = charMatch("樂", ["노래 악", "즐길 락"], ["music"]);
+      { d: ["파충강 거북목의 동물."], s: 1, by: { 귀: "파충강 거북목의 동물.", 균: "벌어져 갈라지다." } },
+      { 귀: "tortoise; turtle", 균: "crack" });
+    var music = charMatch("樂", ["노래 악", "즐길 락"], ["music"], undefined, { 악: "music", 락: "to enjoy" });
     var notChar = charMatch("不", ["아닐 불", "아닐 부"], ["not"]);
     api.setWordLayout("rows");
     var crackRow = rowsFor("龜裂", "균열", [turtle])[0];
-    check("word rows: 龜 in 균열 leads with 터질 균, and the turtle's meaning is left out",
-      crackRow === "龜터질 균 · 거북 귀 · 땅 이름 구", crackRow);
+    check("word rows: 龜 in 균열 leads with 터질 균 and means to crack",
+      crackRow === "龜터질 균 · 거북 귀 · 땅 이름 구  crack", crackRow);
+    check("word rows: a reading with no meaning of its own shows none (龜 in 구미)",
+      rowsFor("龜尾", "구미", [turtle])[0] === "龜땅 이름 구 · 거북 귀 · 터질 균",
+      rowsFor("龜尾", "구미", [turtle])[0]);
+    check("word rows: a sound no name has shows the first name and its meaning (提 in 보리)",
+      rowsFor("菩提", "보리", [charMatch("提", ["끌 제", "날 시"], ["to carry", "fly"], undefined,
+        { 제: "to carry", 시: "fly" })])[0] === "提끌 제 · 날 시  to carry",
+      api.queryAll(".char-rows .reading-row").map(function (row) { return row.textContent; }).join("|"));
     check("word rows: in 귀갑 it is the turtle, meaning and all",
       rowsFor("龜甲", "귀갑", [turtle])[0] === "龜거북 귀 · 땅 이름 구 · 터질 균  tortoise; turtle",
       rowsFor("龜甲", "귀갑", [turtle])[0]);
     check("word rows: a reading in its word-initial form is still that reading (樂 in 낙원 is 락)",
-      rowsFor("樂園", "낙원", [music])[0] === "樂즐길 락 · 노래 악", rowsFor("樂園", "낙원", [music])[0]);
+      rowsFor("樂園", "낙원", [music])[0] === "樂즐길 락 · 노래 악  to enjoy", rowsFor("樂園", "낙원", [music])[0]);
     check("word rows: two readings under one name share its meaning (不 in 부족)",
       rowsFor("不足", "부족", [notChar])[0] === "不아닐 부 · 아닐 불  not", rowsFor("不足", "부족", [notChar])[0]);
     api.setSettings({ language: "ko" });
     await wait(60);
     check("word rows: the same for the Korean definitions",
-      rowsFor("龜裂", "균열", [turtle])[0] === "龜터질 균 · 거북 귀 · 땅 이름 구" &&
+      rowsFor("龜裂", "균열", [turtle])[0] === "龜터질 균 · 거북 귀 · 땅 이름 구  벌어져 갈라지다." &&
+      rowsFor("龜尾", "구미", [turtle])[0] === "龜땅 이름 구 · 거북 귀 · 터질 균" &&
       rowsFor("龜甲", "귀갑", [turtle])[0].indexOf("파충강") > 0, rowsFor("龜裂", "균열", [turtle])[0]);
     api.setSettings(null);
     await wait(60);
