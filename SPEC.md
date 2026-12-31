@@ -5045,6 +5045,14 @@ Review link. Settings end with "Write a review" on a line of its own under the
 about line. It opens the reviews page of the store the browser uses: Mozilla's
 in Firefox, the Chrome Web Store in the others.
 
+## Component words first in long words (ADDENDUM 2026-12-31, user-directed)
+
+In the popup, a word of four or more characters that has component words shows
+them above its character rows (option A of the mockups). 고속도로 is 高速 + 道路
+before it is 高, 速, 道 and 路. Both groups then have their label, COMPONENT WORDS
+and COMPONENT HANJA. A shorter word, a word without component words and the
+sidebar keep their order.
+
 ## Verification expectations
 
 - A: after build, spot-check in the output: 國 has eumhun 나라/국 and compounds;

@@ -5977,6 +5977,26 @@
     check("word card: the rows follow the chosen spelling",
       firstGlyphs !== rowGlyphs() && rowGlyphs() === api.queryAll(".spell-chip")[1].textContent.slice(0, 2),
       firstGlyphs + " then " + rowGlyphs());
+    // Component words come before the characters of a long word, and only there.
+    var order = function () {
+      return api.queryAll(".parts .label, .part-row .p-hanja, .rows-label, .char-rows .r-glyph")
+        .map(function (n) { return n.textContent; }).join(" ");
+    };
+    var withParts = function (word, parts) {
+      var found = JSON.parse(JSON.stringify(fake.__lookup(word).matches));
+      found[0].parts = parts;
+      api.showAt(anchor, found, word);
+    };
+    withParts("민주주의", [{ type: "word", hanja: "民主", hangul: "민주", glosses: ["democracy"] },
+      { type: "word", hanja: "主義", hangul: "주의", glosses: ["doctrine"] }]);
+    check("word card: a long word shows its component words above its characters",
+      /^Component words 民主 主義 Component hanja /.test(order()), order());
+    withParts("민주주의", []);
+    check("word card: a long word without component words has no label over its characters",
+      !api.query(".rows-label") && !!api.query(".char-rows"), order());
+    withParts("국민", [{ type: "word", hanja: "國民", hangul: "국민", glosses: ["people"] }]);
+    check("word card: a short word keeps its characters first",
+      /^國 民 Component words/.test(order()) && !api.query(".rows-label"), order());
     api.setSettings({ nativeWords: true });
     var procRows = await sendNative("가공되다");
     api.showAt(anchor, procRows.matches, "가공되다", null, procRows.nativeMatches);

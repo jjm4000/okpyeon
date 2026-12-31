@@ -709,7 +709,7 @@
     /* ---- nested sections: component words + component hanja ---- */
     // Sections are built only when populated; an empty one must take no space.
     ".parts:empty, .components:empty, .hedge:empty, .top-chars:empty { display: none; }",
-    ".parts, .components { margin-top: 11px; }",
+    ".parts, .components, .rows-label { margin-top: 11px; }",
     ".part-list, .component-list {",
     "  margin-top: 4px; padding-left: 11px;",
     "  border-left: 2px solid var(--rail); border-radius: 1px;",
@@ -3421,6 +3421,19 @@
     }
   }
 
+  // The words inside a long word explain it better than its characters do, so
+  // in the popup they come first (고속도로: 高速 + 道路).
+  var LONG_WORD = 4;
+  function placeParts(state, m) {
+    var rows = state.body.querySelector(".char-rows");
+    if (rows && state.partsBox.firstChild && Array.from(spellingKey(m)).length >= LONG_WORD) {
+      state.body.insertBefore(state.partsBox, rows);
+      state.body.insertBefore(el("div", "label rows-label", t("section.componentHanja")), rows);
+    } else {
+      state.card.insertBefore(state.partsBox, state.body.nextSibling);
+    }
+  }
+
   function syncChips(state) {
     state.chips.forEach(function (chip, i) {
       var on = i === state.index;
@@ -3474,6 +3487,7 @@
     }
     fillWordBody(state.body, m, state.natives);
     renderParts(state);
+    placeParts(state, m);
   }
 
   function spellingsEnabled(settings) {
