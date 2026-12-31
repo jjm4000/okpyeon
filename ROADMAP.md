@@ -99,6 +99,11 @@ current review clears.
   dropdowns for the front of Anki cards.
 - **Readings.** The settings say that words get them too, and kana are set in a
   Japanese font.
+- **Korean definitions of characters.** In Korean mode 民 was defined as a
+  pronoun and 本 as a sewing pattern, because the dictionary defines the
+  one-syllable word and not the character. A character now shows the definition
+  of the word its name says (民 is 백성 민, so 백성), and every school character has
+  one; 270 had none. See SPEC "Characters defined by their hun".
 - **Listing for 1.6**: both listings are drafted for Jesse's edit, with every
   WHAT IS INSIDE count taken from the built data. The Privacy tab needs a
   contextMenus justification.

@@ -92,7 +92,7 @@ The ... menu at the top right of the popup turns it off on that site. The settin
 - 9,423 hanja characters with readings, eumhun, definitions, levels and compounds
 - 27,620 Sino-Korean words indexed by both hanja and hangul
 - 17,341 native Korean words
-- Korean definitions for 25,504 Sino-Korean words, 13,748 native words, and 3,985 characters
+- Korean definitions for 25,504 Sino-Korean words, 13,748 native words, and 4,846 characters
 - Japanese readings for 3,516 characters and 16,995 words, Mandarin readings for 9,203 characters and 14,758 words
 - 9,137 character decompositions, with the sound-giving part marked on 7,161
 - 3,917 variant mappings covering simplified Chinese and Japanese shinjitai
@@ -165,7 +165,7 @@ Detailed description:
 - 한자 9,423자의 음, 음훈, 뜻풀이, 등급, 단어
 - 한자어 27,620개, 한자와 한글 양쪽으로 찾기
 - 고유어 17,341개
-- 한자어 25,504개, 고유어 13,748개, 한자 3,985자의 한국어 뜻풀이
+- 한자어 25,504개, 고유어 13,748개, 한자 4,846자의 한국어 뜻풀이
 - 일본어 읽기 한자 3,516자와 단어 16,995개, 중국어 읽기 한자 9,203자와 단어 14,758개
 - 한자 짜임 9,137자, 그중 7,161자에 소리 부분 표시
 - 간체와 일본 신자체를 포함한 이체자 대응 3,917개

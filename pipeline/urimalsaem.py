@@ -80,7 +80,7 @@ RAW_URL = ("https://raw.githubusercontent.com/spellcheck-ko/korean-dict-nikl/"
            "master/opendict/%s")
 
 CAP = 2                       # definitions per entry (SPEC: numbered, cap two)
-INTERMEDIATE_VERSION = 7
+INTERMEDIATE_VERSION = 8
 
 # Sense selection (SPEC, user-approved). Senses of any type but 일반어 are
 # dropped (방언, 옛말, 북한어). PROPER_NOUN_CATS drops the encyclopedic
@@ -112,6 +112,10 @@ RE_STUB = re.compile(
     r"^‘[^’]*’(?:의|를|을)\s*(?:방언|옛말|준말|원말|본말|잘못|북한어|전 용어)\b")
 # Inline markup: ASCII-named tags only (<FL>, </FL>, <DR />, <sub>, <img
 # ...>). Angle-bracketed Korean titles like <동의 속담> are text, not tags.
+# 10<sup>16</sup>: without its raised digits the number is another number.
+# (The corpus raises the base in 無理數's log 2; that one stays level.)
+RE_SUPERSCRIPT = re.compile(r"(?<!log)<sup>([-－−+]?[0-9]+)</sup>")
+SUPERSCRIPTS = str.maketrans("0123456789-－−+", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁻⁻⁺")
 RE_TAG = re.compile(r"</?[A-Za-z][A-Za-z0-9]*(?:\s[^>]*)?/?>")
 RE_TRAILER = re.compile(r"\s*⇒\s*규범 표기는.*$")
 RE_WS = re.compile(r"\s+")
@@ -309,19 +313,24 @@ def parse_kowiktionary(path, chars_out):
     return glosses, lines, entries
 
 
+# "깜박거리다를 뜻하는 고구려어.": a sound use in an old language, no
+# meaning of the character. "성씨.", "성(姓)의 하나.": a surname.
+RE_OLD_LANGUAGE = re.compile("(?:고구려|백제|신라|가야)어")
+RE_WIKT_SURNAME = re.compile(r"성(?:씨|\(姓\))?(?:\(姓氏\))?(?:의 하나)?\.?$")
+
+
 def wikt_defs(glosses, hits):
-    """Pointer glosses dropped, the first CAP survivors; hits counts the
-    pointer classes that fired."""
+    """The first CAP glosses that give a meaning, surnames last; hits counts
+    the pointer classes that were dropped."""
     out = []
     for g in glosses:
-        kind = pointer_kind(g)
+        kind = ("old language" if RE_OLD_LANGUAGE.search(g)
+                else pointer_kind(g))
         if kind is not None:
             hits[kind] += 1
             continue
-        out.append(g)
-        if len(out) == CAP:
-            break
-    return out
+        out.append(g.lstrip(". "))
+    return sorted(out, key=lambda g: bool(RE_WIKT_SURNAME.match(g)))[:CAP]
 
 
 def log(*a):
@@ -430,8 +439,11 @@ RE_PRIVATE_USE = re.compile("[\ue000-\uf8ff]")
 
 
 def clean_definition(text):
-    """Strip inline tags, decode entities (&lt;위정편&gt;), drop private-use
-    glyphs, cut the ⇒규범 표기 trailer, collapse whitespace."""
+    """Strip inline tags, keeping powers raised (10¹⁶), decode entities
+    (&lt;위정편&gt;), drop private-use glyphs, cut the ⇒규범 표기 trailer,
+    collapse whitespace."""
+    text = RE_SUPERSCRIPT.sub(
+        lambda m: m.group(1).translate(SUPERSCRIPTS), text or "")
     s = RE_TAG.sub("", RE_BREAK_TAG.sub(" ", text or ""))
     s = RE_PRIVATE_USE.sub("", html.unescape(s))
     s = RE_TRAILER.sub("", s)
@@ -1189,12 +1201,24 @@ def build(inter, words_out, native_words, chars_out, variant_map,
         # The canonical char's own senses first, then variant forms by
         # code point.
         by_char[cc].append((int(c != cc), c, rows))
-    ko_chars = {}
-    chars_rescued = 0
+    own_chars = {}
     for cc, parts in by_char.items():
-        rows, held_only, _ = merge(parts, "chars")
-        chars_rescued += held_only
-        ko_chars[cc] = {"d": _defs(rows), "s": rows[0][0]}
+        rows, _, _ = merge(parts, "chars")
+        own_chars[cc] = {"d": _defs(rows), "s": rows[0][0]}
+
+    # A character's own entry in 우리말샘 is the Korean word of that sound,
+    # seldom the character's meaning, so it comes last (SPEC "Characters
+    # defined by their hun").
+    wikt_hits = collections.Counter()
+    wiktionary = {}
+    for c in sorted(kowikt):
+        d = wikt_defs(kowikt[c], wikt_hits)
+        if d and not (c in own_chars
+                      and all(RE_WIKT_SURNAME.match(g) for g in d)):
+            wiktionary[c] = d
+    import ko_huns                      # it imports this module
+    ko_chars, char_sources = ko_huns.define(
+        chars_out, native_words, ko_words, canon, own_chars, wiktionary)
 
     # Curated overrides (NOT_RARE discipline): a code missing under its
     # key, a key outside the decorated file, or an entry that leaves the
@@ -1223,25 +1247,6 @@ def build(inter, words_out, native_words, chars_out, variant_map,
             tbl[key] = entry
             overrides_fired += 1
 
-    # Second char source (SPEC): a character with no 우리말샘 sense takes
-    # the ko-wiktionary glosses, entry order, pointer glosses dropped, cap
-    # CAP. No sense code exists, so the entry has no "s"; a character whose
-    # glosses were all pointers stays bare. Never a top-up: a character
-    # with one 우리말샘 sense keeps exactly that.
-    chars_urimalsaem = len(ko_chars)
-    wikt_hits = collections.Counter()
-    wikt_candidates = wikt_bare = 0
-    for c in sorted(kowikt):
-        if c in ko_chars:
-            continue
-        wikt_candidates += 1
-        d = wikt_defs(kowikt[c], wikt_hits)
-        if d:
-            ko_chars[c] = {"d": d}
-        else:
-            wikt_bare += 1
-    chars_wikt = len(ko_chars) - chars_urimalsaem
-
     # Build-anchored key agreement (SPEC): a key absent from the file it
     # decorates aborts the build rather than shipping.
     foreign = ([k for k in ko_words if k not in words_out]
@@ -1262,12 +1267,6 @@ def build(inter, words_out, native_words, chars_out, variant_map,
     no_hun_no_ko = sum(1 for c in no_hun if c not in ko_chars)
     english_only_no_ko = sum(1 for c in no_hun
                              if chars_out[c]["glosses"] and c not in ko_chars)
-    # The ko-wiktionary fill splits into chars that had no hun at all (the
-    # SPEC's spike figure, about 1,576, formerly English under 한국어) and
-    # chars with a hun but no 우리말샘 sense.
-    wikt_no_hun = sum(1 for c in no_hun
-                      if c in ko_chars and "s" not in ko_chars[c])
-
     native_heads = {k.rsplit("|", 1)[0] for k in ko_natives}
     # The words.json keys left without a Korean definition, most frequent
     # first (f bucket, then key), for the coverage report.
@@ -1300,14 +1299,8 @@ def build(inter, words_out, native_words, chars_out, variant_map,
         "natives_unmapped_pos": dict(unmapped.most_common()),
         "natives_rescued": natives_rescued,
         "chars": len(ko_chars), "chars_total": len(chars_out),
-        "chars_urimalsaem": chars_urimalsaem,
+        "char_sources": char_sources,
         "chars_unmatched": miss_chars,
-        "chars_rescued": chars_rescued,
-        "chars_wikt": chars_wikt,
-        "wikt_chars": len(kowikt),
-        "wikt_candidates": wikt_candidates,
-        "wikt_bare": wikt_bare,
-        "wikt_no_hun": wikt_no_hun,
         "wikt_pointers": dict(wikt_hits.most_common()),
         "no_hun": len(no_hun), "english_only": english_only,
         "no_text": no_text, "no_hun_no_ko": no_hun_no_ko,

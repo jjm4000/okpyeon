@@ -3324,24 +3324,37 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
             kd(kw, "生日") == ["세상에 태어난 날. 또는 태어난 날을 기념하는 "
                               "해마다의 그날."],
             json.dumps(kw.get("生日"), ensure_ascii=False))
-        add("ko anchor: 學 char = 지식의 체계 / ‘학문’의 뜻을 더하는 접미사 "
-            "(우리말샘 senses lead, with s)",
-            kd(kc, "學") == ["어떤 원리에 따라 조직된 지식의 체계.",
+        # SPEC "Characters defined by their hun": the word the hun names, not
+        # the one-syllable word (the pronoun 민, the sewing pattern 본).
+        add("ko anchor: 學 = 배우다's definition, then ‘학문’의 뜻을 더하는 "
+            "접미사",
+            kd(kc, "學") == ["새로운 지식이나 교양을 얻다.",
                             "‘학문’의 뜻을 더하는 접미사."]
             and isinstance(ks(kc, "學"), int),
             json.dumps(kc.get("學"), ensure_ascii=False))
-        # Second char source (SPEC "SECOND CHAR SOURCE"): ko-wiktionary
-        # glosses fill chars 우리말샘 leaves bare, without a sense code; a
-        # char whose only gloss is a pointer (遅 = "遲의 약자.") stays out.
-        seo, gong = kc.get("恕") or {}, kc.get("汞") or {}
-        add("ko anchor: 恕 glossed 용서하다 and 汞 glossed 수은 from "
-            "ko-wiktionary, no s",
-            any("용서하다" in d for d in seo.get("d", []))
-            and "s" not in seo
-            and any("수은" in d for d in gong.get("d", []))
-            and "s" not in gong,
-            "恕 %s | 汞 %s" % (json.dumps(seo, ensure_ascii=False),
-                              json.dumps(gong, ensure_ascii=False)))
+        # The hun of each names several things in Korean: 배 ship, belly or
+        # pear; 말 horse or speech; 길 road or long; 눈 eye or snow.
+        for c, says in (("民", "국민을 예스럽게"), ("本", "본질이나 본바탕"),
+                        ("船", "물 위로 떠다니도록"), ("舟", "물 위로 떠다니도록"),
+                        ("腹", "위장, 창자"), ("馬", "말과의 포유류"),
+                        ("言", "사람의 생각이나 느낌"), ("路", "지나갈 수 있"),
+                        ("長", "두 끝이 서로 멀다"), ("目", "감각 기관"),
+                        ("雪", "얼어서 땅 위로"), ("去", "장소를 이동하다"),
+                        ("約", "다른 사람과 앞으로의 일"), ("熊", "곰과의 동물"),
+                        ("龍", "상상의 동물"), ("大", "보통 정도를 넘다")):
+            d = (kd(kc, c) or [""])[0]
+            add("ko anchor: %s says %s" % (c, says), says in d, d[:80])
+        # ko-wiktionary glosses fill chars without a hun the dictionary
+        # knows, with no sense code; a char whose only gloss is a pointer
+        # (遅 = "遲의 약자.") stays out.
+        gong = kc.get("汞") or {}
+        add("ko anchor: 汞 glossed 수은 from ko-wiktionary, no s",
+            any("수은" in d for d in gong.get("d", [])) and "s" not in gong,
+            json.dumps(gong, ensure_ascii=False))
+        bare = [c for c, e in chars_out.items()
+                if e.get("lvl") in ("m", "h") and c not in kc]
+        add("ko: every school character has a Korean definition", not bare,
+            "%d without%s" % (len(bare), " " + " ".join(bare[:10])))
         add("ko anchor: 遅 absent from chars (its only gloss is a pointer)",
             "遅" in chars_out and "遅" not in kc,
             "遅 %s%s" % (json.dumps(kc.get("遅"), ensure_ascii=False),
@@ -3422,14 +3435,14 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
             "陸道 %s | 穀城 %s" % (json.dumps(yukdo, ensure_ascii=False),
                                  json.dumps(gokseong, ensure_ascii=False)))
         # Surname senses sort last (integrator rule): 玉 leads with the
-        # stone, 金 with the metal, 姜 keeps its surname sense.
+        # jewel, 金 with the metal, 姜 keeps its surname sense.
         ok_d = kd(kc, "玉") or [""]
         gim_d = kd(kc, "金") or [""]
         gang_d = kd(kc, "姜") or []
         sur = urimalsaem.RE_SURNAME.search
-        add("ko anchor: 玉 stone first (surname second at most); 金 not "
+        add("ko anchor: 玉 jewel first (surname second at most); 金 not "
             "surname first; 姜 keeps its surname",
-            any(x in ok_d[0] for x in ("경옥", "연옥", "광물"))
+            "경옥" in ok_d[0]
             and not sur(ok_d[0])
             and not sur(gim_d[0])
             and ("姜" not in chars_out or any(sur(d) for d in gang_d)),
@@ -3478,24 +3491,21 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
     if ko_report is not None:
         # Coverage bands, derived from the first full build under the
         # survival rule and the widened natives lane: words 25,568 of
-        # 27,627, natives 12,278 of 15,797 rows, chars 1,818 from 우리말샘
-        # (the corpus holds 1,885 distinct single-char hanja origins in
-        # total) plus 2,188 from ko-wiktionary (every char with a
-        # ko-wiktionary gloss and no 우리말샘 sense; 1,556 of them had no
-        # hun either). Build data only, so --verify skips them.
-        add("ko: coverage sane (words >= 25,000; natives >= 11,500; "
-            "우리말샘 chars 1,700..2,100; ko-wiktionary chars 1,900..2,500)",
+        # 27,627, natives 12,278 of 15,797 rows; and for characters from the
+        # first build that defined them by their hun. Build data only, so
+        # --verify skips them.
+        src = ko_report["char_sources"]
+        add("ko: coverage sane (words >= 25,000; natives >= 11,500; chars by "
+            "their hun >= 2,800, from ko-wiktionary >= 1,400)",
             ko_report["words"] >= 25000
             and ko_report["natives"] >= 11500
-            and 1700 <= ko_report["chars_urimalsaem"] <= 2100
-            and 1900 <= ko_report["chars_wikt"] <= 2500,
-            "words %s of %s, natives %s rows, chars %s = %s + %s" % (
+            and src["hun"] >= 2800 and src["wiktionary"] >= 1400,
+            "words %s of %s, natives %s rows, chars %s: %s" % (
                 format(ko_report["words"], ","),
                 format(ko_report["words_total"], ","),
                 format(ko_report["natives"], ","),
                 format(ko_report["chars"], ","),
-                format(ko_report["chars_urimalsaem"], ","),
-                format(ko_report["chars_wikt"], ",")))
+                ", ".join("%s %s" % kv for kv in src.items())))
 
     failed = 0
     log("=============== SPOT CHECKS ================")
@@ -4697,27 +4707,18 @@ def main(argv):
            format(kr["natives_unmatched"], ","),
            " ".join("%s=%d" % (k, v) for k, v in
                     list(kr["natives_unmapped_pos"].items())[:8])))
-    log("  ko: chars %s glossed of %s = %s from 우리말샘 (expect ~1,800; %s "
-        "unmatched) + %s from ko-wiktionary (expect ~2,200, of which ~1,575 "
-        "had no hun: here %s)"
+    log("  ko: chars %s glossed of %s: %s; ko-wiktionary glosses dropped: %s"
         % (format(kr["chars"], ","), format(kr["chars_total"], ","),
-           format(kr["chars_urimalsaem"], ","), kr["chars_unmatched"],
-           format(kr["chars_wikt"], ","), format(kr["wikt_no_hun"], ",")))
-    log("  ko: ko-wiktionary candidates %s (chars glossed there, no 우리말샘 "
-        "sense), %s left bare (every gloss a pointer); pointer glosses "
-        "dropped: %s"
-        % (format(kr["wikt_candidates"], ","), kr["wikt_bare"],
-           " ".join("%s=%d" % kv for kv in kr["wikt_pointers"].items())
-           or "(none)"))
+           ", ".join("%s %s" % kv for kv in kr["char_sources"].items()),
+           " ".join("%s=%d" % kv for kv in kr["wikt_pointers"].items())))
     rs = ko_inter["report"].get("root_stubs", {})
     log("  ko: root stubs %s matched, %s resolved, %s dropped "
         "(preprocess)" % (format(rs.get("matched", 0), ","),
                           format(rs.get("resolved", 0), ","),
                           format(rs.get("dropped", 0), ",")))
-    log("  ko: entries kept only by 지명 senses: words %s, natives %s "
-        "(never chars: %s)"
+    log("  ko: entries kept only by 지명 senses: words %s, natives %s"
         % (format(kr["words_rescued"], ","),
-           format(kr["natives_rescued"], ","), kr["chars_rescued"]))
+           format(kr["natives_rescued"], ",")))
     log("  ko: %s words.json keys without a Korean definition; most "
         "frequent: %s" % (format(kr["words_koless"], ","),
                           " ".join(kr["words_koless_top"])))

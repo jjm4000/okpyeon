@@ -86,8 +86,8 @@ licensing.
 - **Korean Wiktionary** (https://ko.wiktionary.org), via the raw
   machine-readable dump published by **kaikki.org**, under the same
   **CC BY-SA** terms as the other Wiktionary editions above, as the second
-  source of character glosses in `ko.json`: where Urimalsaem has no sense
-  for a single character, its 한자 section supplies the short Korean gloss
+  source of character glosses in `ko.json`: where Urimalsaem has no
+  definition for a character's Korean name, its 한자 section supplies the gloss
   (at most two per character). Such an entry carries no sense code, and the
   popup keeps the Wiktionary link for it.
 

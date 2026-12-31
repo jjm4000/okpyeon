@@ -591,23 +591,32 @@ chunks, 1.73 GiB, one `<item>` per sense. It runs in three steps:
   and the ko-less 生覺, and prints the coverage report with the glyph-form
   rescues and the ten most frequent keys still lacking a Korean definition.
 
-The chars lane has a second source. `parse_kowiktionary` reads the cached
-kaikki dump of Korean Wiktionary (`cache/kowiktionary-raw-wiktextract-data.jsonl.gz`,
-~25 MB, fetched only when missing or with `--force-download`, since kaikki
-regenerates it continuously and a size check would re-fetch every build)
-and keeps, for each `hanja.json` character with a `lang: 한자` entry, its
-glosses in entry order. A character with no Urimalsaem sense takes the first
-two of those glosses after the pointer glosses are dropped (`…의 약자`, `속자`,
-`본자`, `고자`, `옛말`, `원말`, the same pointer written as `간체자`, `동자` or
-`와자`, `…와 같다`, a bare `→` cross-reference, and the five formation notes
-ending in `형성자이다`, all anchored at the gloss start so a real gloss with a
-trailing note survives). Such an entry is `{"d": [...]}` with no `s`, because
-no Urimalsaem sense code exists, and the card keeps its Wiktionary link. A
-character with a Urimalsaem sense is never topped up. The verify step anchors
-恕 (용서하다), 汞 (수은), 遅 (only "遲의 약자.", so absent) and 學 (Urimalsaem
-senses lead), and the build log reports the split (about 1,800 from Urimalsaem,
-2,188 from Korean Wiktionary, 1,556 of which had no hun) and the residue of
-characters with neither a hun nor a Korean gloss (about 4,470).
+**Characters** are defined by their hun (`ko_huns.py`, SPEC "Characters defined by
+their hun"): 民 shows the definition of 백성, not of the one-syllable word 민. The
+module turns each hun into the words it can stand for, collects their Urimalsaem
+senses (cached in `cache/urimalsaem/huns.json.gz`, about 6 s when the huns or the
+corrected codes change) and picks one. The pick is wrong about one time in six
+where a hun has several meanings, so all of those were read by hand and corrected in
+`ko_hun_senses.json`:
+
+    "約 맺을": 148173      the sense this hun has on this character
+    "介 낄": null          no sense fits; use the next source
+    "大 +": null           leave out the affix sense (‘대학교’)
+    "電 +": 21762          the everyday sense, shown second (전기)
+    "雉": 526853           a character without a usable hun; [code, code] for two
+
+An entry whose code is missing from the corpus, or that changes nothing, aborts the
+build. After a data update that adds characters or changes huns, read the new picks:
+compare `ko.json` with the committed one.
+
+Two more sources follow, for characters whose hun gives nothing. `parse_kowiktionary`
+reads the cached kaikki dump of Korean Wiktionary
+(`cache/kowiktionary-raw-wiktextract-data.jsonl.gz`, ~25 MB, fetched only when
+missing or with `--force-download`, since kaikki regenerates it continuously) and
+keeps each character's glosses in entry order, without pointers (`…의 약자`, `속자`,
+`본자`, a bare `→`), formation notes and sounds of old languages. Such an entry has
+no `s`, and the card keeps its Wiktionary link. Last comes the character's own
+one-syllable entry in Urimalsaem. The build log reports how many came from each.
 
 ## Native words (`native.json`): the place lane and origin markers
 

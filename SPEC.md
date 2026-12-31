@@ -2515,7 +2515,8 @@ korean-mode-kickoff.md; this section is the binding contract.
   only). Coverage report at build: words matched, natives matched
   (rows and headwords), chars glossed, and chars with neither hun nor
   Korean gloss.
-- SECOND CHAR SOURCE (ADDENDUM 2026-09-05, spike-measured): the chars
+- SECOND CHAR SOURCE (ADDENDUM 2026-09-05, spike-measured; order superseded
+  by "Characters defined by their hun", 2026-12-31): the chars
   lane takes ko-wiktionary's 한자 section as a lower-priority source.
   The cached kowiktionary dump carries a short Korean gloss ("눕다.",
   "수은.", "용서하다.") for 3,231 of our characters; 1,576 of them had
@@ -4789,6 +4790,53 @@ words without a hanja word of their own were all added at the end.
 - The first card is also the one Recent keeps.
 - Reading lists stay where they were.
 - Test: node (`before`), harness (the order drawn).
+
+## Characters defined by their hun (ADDENDUM 2026-12-31, user-directed)
+
+Jesse: "just fix that in 1.6, that sounds important, most of our userbase is
+korean". In Korean mode a character showed 우리말샘's entry for the Korean word of
+that one syllable, which is seldom what the character means: 民 was a pronoun of
+old petitions, 本 a sewing pattern, 之 a musical notation, 乃 a surname. Of the
+1,797 school characters, 270 had no Korean definition and about 330 led with
+their meaning.
+
+- A character shows the definition of the word its hun names: 백성 for 民, 가다 for
+  之 (갈 지). Two huns give two definitions, in the card's order (便: 편하다, 똥오줌).
+  This replaces "우리말샘 senses first" and "SECOND CHAR SOURCE" above.
+- With one hun, the second definition is what the character means inside other
+  words, if 우리말샘 has it as a prefix or suffix and it says more than the hun: 學
+  is 배우다, then ‘학문’의 뜻을 더하는 접미사.
+- A hun in -(으)ㄹ is looked up as a noun and as each verb it can come from (갈: 갈,
+  가다, 갈다; 추울: 춥다). `ko_huns.dictionary_forms`.
+- Which word, when several fit (배: ship, belly, pear): the English meanings the
+  character and the word share, the vocabulary of the definitions of the
+  character's own words, and the character standing in the word itself.
+- MEASURED: that choice alone was wrong for 311 of 1,969 school entries (16%)
+  and 192 of 930 rarer ones with several senses (21%). So every school entry and
+  every rarer one with a choice was read, and the corrections are in
+  `pipeline/ko_hun_senses.json`. A correction whose sense is gone from the corpus,
+  or that changes nothing, stops the build.
+- Without a hun the dictionary knows: Korean Wiktionary's glosses, and after them
+  the character's own entry. Its glosses for sounds of old languages ("깜박거리다를
+  뜻하는 고구려어.") are dropped, 50 of them, and surnames go last. Own entries that
+  are something else (剝 a hexagram, 雉 a wall) are replaced in the same file by the
+  word of the usual hun, or removed.
+- The 우리말샘 link opens the sense shown, so 民's opens 백성.
+- After: 4,846 of 9,423 characters have a Korean definition (3,985 before): all
+  1,797 school characters (1,527 before), 1,287 of 1,830 advanced and 1,762 of
+  5,796 rare ones. Words and native words keep theirs.
+- READ TWICE. A reader who knew neither the rule nor the corrections checked 400
+  school characters picked at random and found 7 wrong (1.75%), and 6 of 200
+  rarer ones (3%). Over 1% meant reading every school character again, and this
+  time the question was also whether the sense in everyday words is there: 電 said
+  lightning and not electricity, 株 a tree stump and not a share. 573 school
+  characters changed; 890 now show two definitions. The rarer ones were read
+  once, so expect a few in a hundred to be off.
+- The everyday sense goes second, after the hun's ("+" in the corrections file).
+  If two huns fill both places and one is rare (契 애쓸 결), the rare one gives way.
+- Powers in 우리말샘 keep their raised digits: 京 is 10¹⁶, and used to say 1016.
+- Build: 17 new anchors (배, 말, 눈 and 길 on two or more characters each), and
+  every school character must have a Korean definition.
 
 ## Verification expectations
 
