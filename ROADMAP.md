@@ -74,6 +74,9 @@ current review clears.
 - **Right-click lookup.** "Look up … in Okpyeon" in the browser's menu opens
   the selection in the sidebar, which also covers PDFs and text boxes. Try it
   in a PDF by hand before uploading.
+- **The popup stays off its word.** With room on neither side it covered the
+  selection; it now gets shorter instead. 韓 reads 한국 한, no longer
+  한국(韓國) 한, and the same on 63 other characters.
 - **Listing for 1.6**: both listings are drafted for Jesse's edit, with every
   WHAT IS INSIDE count taken from the built data. The Privacy tab needs a
   contextMenus justification.
@@ -661,6 +664,15 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
   same pipeline.
 
 ## Later / unscheduled
+
+- **Planned for 1.7** (Jesse picked these on 2026-12-30; mockups first):
+  - Search in English: "school" finds 학교. Every meaning is in the data
+    already. A rough ranking got most of ten test words right.
+  - The pronunciation beside a word when it differs from the spelling (생략
+    [생냑]). 우리말샘 has one for about nine in ten of our words, and about
+    three in ten of those differ.
+  - Finding a character by its parts: 氵靑 offers 淸. Common characters have to
+    come first, since 人 and 木 together match over a thousand.
 
 - **Grammar labels on the form note.** Deconjugation itself is done
   (Since 1.3). Mockup C from that round: "먹었어 → form of 먹다 ·

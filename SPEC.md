@@ -71,7 +71,8 @@ exists in hanja.json. Self-mappings omitted.
   Korean gloss word, `eum` the sound. If only a reading is known, `hun` may be "".
   Normalization (ADDENDUM): strip wiktextract markers (leading `^` — a
   capitalization flag, not content) from hun/eum, THEN dedupe pairs (韓 must
-  come out as exactly [한국(韓國) 한, 나라 이름 한]).
+  come out as exactly [한국 한, 나라 이름 한]). A gloss in brackets inside a
+  hun is dropped (2026-12-30; it was 한국(韓國) 한 before, on 64 characters).
 - `glosses`: short English definitions, deduped, max ~6.
 - `compounds`: top compounds containing this character, ranked most-common first,
   max 8. `gloss` is a single short English gloss.
@@ -4559,6 +4560,18 @@ A post on a Naver blog or cafe is a frame of the page (`mainFrame`,
   popup.
 - COST, on a page with 40 frames: 13 ms of script and 10 MB of memory in all.
   A page without frames is unchanged.
+
+## A popup beside its word (ADDENDUM 2026-12-30)
+
+With room for the card on neither side of the selection, the popup covered the
+selected word: a quarter of the positions in a window 627 pixels tall.
+
+- It now takes the roomier side and is made as short as that side allows; the
+  rest scrolls. Under 160 pixels it keeps its full height and covers the word,
+  as before.
+- The cap goes as soon as a placement no longer needs it. A size the reader
+  dragged is never changed by this.
+- A definition that starts with a suffix keeps its small letter ("-logy").
 
 ## Backup of saved words (ADDENDUM 2026-12-29)
 

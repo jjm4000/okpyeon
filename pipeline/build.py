@@ -1007,9 +1007,9 @@ def strip_markers(s):
 
 
 def clean_hun(hun):
-    """'^한국(韓國)' -> '한국(韓國)';  '사람-의 성(姓)' -> '사람의 성(姓)'."""
+    """'^한국(韓國)' -> '한국';  '사람-의 성(姓)' -> '사람의 성'."""
     h = strip_markers(hun).replace("-", "").strip()
-    h = re.sub(r"\s+\(", "(", h)
+    h = re.sub(r"\s*\([^)]*\)", "", h)
     return RE_WS.sub(" ", h).strip()
 
 
@@ -2307,8 +2307,12 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
         "玉=%s | %d boilerplate glosses" % (
             json.dumps(ok_glosses, ensure_ascii=False), len(xref)))
     add("韓 eumhun normalized + deduped",
-        han_eumhun == [("한국(韓國)", "한"), ("나라 이름", "한")],
+        han_eumhun == [("한국", "한"), ("나라 이름", "한")],
         json.dumps(han_eumhun, ensure_ascii=False))
+    bracketed = [c for c, e in chars_out.items() for x in e["eumhun"]
+                 if re.search(r"[()\u3400-\u9fff]", x["hun"])]
+    add("a hun is hangul alone, with no hanja in brackets", not bracketed,
+        " ".join(bracketed[:20]))
     marked = [(c, x) for c, e in chars_out.items() for x in e["eumhun"]
               if x["hun"].startswith(("^", "-", "*")) or x["eum"].startswith(("^", "-", "*"))]
     add("no wiktextract markers left in eumhun", not marked,

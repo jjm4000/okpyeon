@@ -102,6 +102,8 @@
   // Resize bounds. A size lasts for the page visit, by design (ROADMAP).
   var MIN_PANEL_W = 280;
   var MIN_PANEL_H = 220;
+  var DEFAULT_MAX_H = 360;   // the stylesheet's cap on an unsized panel
+  var MIN_BESIDE_H = 160;    // shorter than this, covering the word is better
   // The smallest frame that gets a popup (Frames ADDENDUM).
   var MIN_FRAME_W = 280;
   var MIN_FRAME_H = 180;
@@ -1314,6 +1316,8 @@
     for (var i = 0; i < s.length; i++) {
       var ch = s.charAt(i);
       if (!/\p{L}/u.test(ch)) continue;
+      // A suffix keeps its small letter: "-logy, -ics".
+      if (i > 0 && s.charAt(i - 1) === "-") return s;
       var upper = ch.toUpperCase();
       // Caseless scripts (hanja, hangul) uppercase to themselves — leave alone.
       if (upper === ch) return s;
@@ -5288,6 +5292,14 @@
   }
 
   // rect is in viewport coordinates (position: fixed uses the same frame).
+  // The height the panel would take if nothing were in its way. Read from the
+  // content, so a cap from an earlier placement does not count as the answer.
+  function wantedHeight(viewport) {
+    if (userSized) return panel.getBoundingClientRect().height || 0;
+    return Math.min(panel.scrollHeight + panel.offsetHeight - panel.clientHeight,
+      DEFAULT_MAX_H, viewport.h - 2 * VIEWPORT_MARGIN);
+  }
+
   function positionAt(rect) {
     var viewport = viewportSize();
     var box = inView || { left: 0, top: 0, right: viewport.w, bottom: viewport.h };
@@ -5296,16 +5308,26 @@
     var maxRight = box.right - VIEWPORT_MARGIN;
     var maxBottom = box.bottom - VIEWPORT_MARGIN;
 
+    // Vertical: below by default, above when only that side has the room, and
+    // on the roomier side, made shorter, when neither has. The selected word
+    // stays in sight. A size the user dragged is left alone.
+    var h = wantedHeight(viewport);
+    var below = maxBottom - (rect.bottom + GAP);
+    var above = rect.top - GAP - minTop;
+    var goAbove = h > below && (h <= above || above > below);
+    var room = Math.floor(goAbove ? above : below);
+    var shorten = !userSized && h > room && room >= MIN_BESIDE_H;
+    if (!userSized) {
+      if (shorten) panel.style.setProperty("max-height", room + "px");
+      else panel.style.removeProperty("max-height");
+    }
+
     var size = panel.getBoundingClientRect();
     var w = size.width || 340;
-    var h = size.height || 0;
+    h = size.height || 0;
 
-    // Vertical: below by default, flip above when it would overflow the bottom.
-    var top = rect.bottom + GAP;
-    if (top + h > maxBottom) {
-      var above = rect.top - GAP - h;
-      top = above >= minTop ? above : maxBottom - h;
-    }
+    var top = goAbove ? rect.top - GAP - h : rect.bottom + GAP;
+    if (h > room) top = maxBottom - h;
     // Final clamp: the anchor rect can itself sit outside the viewport (e.g. a
     // selection left over from before a programmatic scroll), so never let the
     // popup escape. When it is taller than the viewport, pin to the top.

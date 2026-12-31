@@ -294,6 +294,26 @@
     check("stays inside viewport when flipped", box.top >= 7.5 && box.bottom <= vh - 7.5,
       "top=" + Math.round(box.top));
 
+    // No room for the whole card on either side: shorter, beside the word.
+    api.showAt(rect(40, 300, 60, vh - 540), r2.matches);
+    box = api.hostRect();
+    check("neither side has room → a shorter popup on the roomier side (above)",
+      vh > 560 && box.bottom <= 292.5 && box.bottom >= 290 && box.top >= 7.5 && box.height > 270,
+      "top=" + Math.round(box.top) + " bottom=" + Math.round(box.bottom) + " vh=" + vh);
+    api.showAt(rect(40, 240, 60, vh - 540), r2.matches);
+    box = api.hostRect();
+    check("the same, with more room below",
+      Math.abs(box.top - (vh - 300 + 8)) < 1 && box.bottom <= vh - 7.5 && box.height > 270,
+      "top=" + Math.round(box.top) + " bottom=" + Math.round(box.bottom) + " vh=" + vh);
+    api.showAt(rect(40, 100, 60, vh - 200), r2.matches);
+    box = api.hostRect();
+    check("next to no room on either side → full height, over the selection",
+      Math.abs(box.height - 360) < 1 && box.top >= 7.5 && box.bottom <= vh - 7.5,
+      "h=" + Math.round(box.height) + " top=" + Math.round(box.top));
+    api.showAt(anchor, r2.matches);
+    check("the next popup with room is not left short",
+      Math.abs(api.hostRect().height - 360) < 1, "h=" + Math.round(api.hostRect().height));
+
     api.showAt(rect(vw - 40, 100, 30, 20), r2.matches);
     box = api.hostRect();
     check("clamps to right edge", box.right <= vw - 7.5, "right=" + Math.round(box.right) + " vw=" + vw);
@@ -710,6 +730,14 @@
     check("single sense is still capitalized",
       api.query(".gloss-text").textContent === "Law; rule; method",
       JSON.stringify(api.query(".gloss-text").textContent));
+
+    check("a suffix gloss keeps its small letter",
+      (function () {
+        api.showAt(anchor, [{ kind: "char", surface: "X", canonical: "X",
+          eumhun: [{ hun: "", eum: "x" }], readings: ["x"],
+          glosses: ["-logy, -ics"], compounds: [] }]);
+        return api.query(".gloss-text").textContent === "-logy, -ics";
+      })(), api.query(".gloss-text") && api.query(".gloss-text").textContent);
 
     // Leading parenthetical: capitalize the first LETTER, not the first char.
     check("capitalizes inside a leading parenthetical",
