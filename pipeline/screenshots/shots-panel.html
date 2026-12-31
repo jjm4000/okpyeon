@@ -46,7 +46,6 @@
   </header>
   <div class="searchbar">
     <input id="okp-input" type="text" class="query"
-           placeholder="한자 · 한글 · 음절"
            aria-label="Search hanja, a sino-Korean word, or a single syllable"
            autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
     <div id="okp-scope" class="scopebar" role="group" aria-label="Search scope"
@@ -62,58 +61,10 @@
 </div>
 
 <script type="module">
-/*
- * Staging driver for the side-panel screenshots. The markup, the stylesheet
- * and every script below are the shipped ones; only the message transport is
- * local, and it answers out of the REAL lookup.js / saved.js against the REAL
- * data files.
- */
-import { lookup, buildFullCompounds, buildUsedIn, buildReadingIndex }
-  from "/extension/lookup.js";
-import {
-  normalizeSavedState, normalizeSettings, checkKeys, toggleItem, joinItems,
-  removeItems, moveItems, createFolder, renameFolder, deleteFolder,
-  resolveExportSelection, buildAnkiTsv, buildCsv,
-} from "/extension/saved.js";
-/* The decomposition join is the worker's, not a copy of it: background.js
-   guards every chrome.* touch, so importing it here runs the real
-   attachDecomp / attachFoundIn / buildFoundIn against the real decomp.json. */
-import { guardDecomp, attachDecomp, attachFoundIn, buildFoundIn, buildFoundInIndex,
-  guardSino, attachSino, guardKo, attachKo, attachKoRows }
-  from "/extension/background.js";
+/* Opens the sidebar on one view. The worker is the real one (stage.js). */
+import { params, lang, sleep, startStage } from "./stage.js";
 
-const params = new URLSearchParams(location.search);
 const view = params.get("view") || "search";
-// ?lang=ko renders the Korean UI (Korean language mode ADDENDUM). Absent, the
-// page is English and never touches ko.json or the ko message table.
-const lang = params.get("lang") === "ko" ? "ko" : "en";
-
-const [hanja, words, variants, decompRaw, native, sinoRaw] = await Promise.all(
-  ["hanja", "words", "variants", "decomp", "native", "sino"].map((n) =>
-    fetch("/extension/data/" + n + ".json").then((r) => r.json())));
-// Worker-style: ko.json is loaded only for the Korean UI, whose requests
-// carry the flag; the message table rides in beside it.
-// ko.json and ko-natives.json merge as the worker merges them.
-const [koRaw, koMessages] = lang === "ko"
-  ? await Promise.all([
-      Promise.all([
-        fetch("/extension/data/ko.json").then((r) => r.json()),
-        fetch("/extension/data/ko-natives.json").then((r) => r.json()),
-      ]).then(([main, n]) => ({ ...main, natives: n.natives })),
-      fetch("/extension/_locales/ko/messages.json").then((r) => r.json()),
-    ])
-  : [null, null];
-
-let readingIndex = null;
-const decomp = guardDecomp(decompRaw);
-const sino = guardSino(sinoRaw);
-const ko = guardKo(koRaw);
-let foundInIndex = null;
-const getFoundInIndex = () => (foundInIndex ||= buildFoundInIndex(decomp.parts));
-const data = {
-  hanja, words, variants, decomp, native,
-  getReadingIndex: () => (readingIndex ||= buildReadingIndex(hanja)),
-};
 
 /* A library a real user would have: two topic folders beside the default one,
    every key a real dictionary entry. */
@@ -129,166 +80,26 @@ const seedItems = [
   id: "i" + i, kind, key, folderId, addedAt: T0 + i * DAY,
 }));
 
-let savedState = normalizeSavedState({
+const saved = {
   v: 1,
   folders: [
-    { id: "f0", name: lang === "ko" ? "저장됨" : "Saved" },
+    { id: "f0", name: lang === "ko" ? "내 단어장" : "Saved" },
     { id: "f1", name: lang === "ko" ? "교과서" : "Textbook" },
     { id: "f2", name: lang === "ko" ? "시험 준비" : "Exam prep" },
   ],
   items: seedItems,
   nextFolder: 3,
   nextItem: seedItems.length,
-});
-// ?set=nativeWords,jaReadings names settings keys a scene turns on, through
-// the same normalize step; this replaces hand-editing the defaults for a
-// capture. Absent, the record is byte-identical to what it always was.
-const seeded = {};
-for (const key of (params.get("set") || "").split(",")) if (key) seeded[key] = true;
-// The language rides the same record; "en" is the default, so an English
-// scene's record is byte-identical to what it always was.
-let settings = normalizeSettings(
-  { v: 1, defaultFolderId: "f1", language: lang, ...seeded }, savedState);
-
-function handle(msg) {
-  const m = msg || {};
-  switch (m.type) {
-    case "lookup": {
-      // The flags ride through exactly as the worker passes them: interpret
-      // for typed channels, native only when the client's toggle is on, and
-      // sino attaches its per-char readings after the join, worker-style;
-      // ko (set by the client under 한국어) attaches the Korean entries last.
-      // Absent ?set= and ?lang=, the stub's defaults leave every toggle off,
-      // so no request here ever carries a flag and the page renders exactly
-      // as it did before the features.
-      const joined = attachFoundIn(
-        attachDecomp(lookup(String(m.text || ""), data,
-          { interpret: m.interpret === true, native: m.native === true }),
-          data), getFoundInIndex);
-      const withSino = m.sino === true ? attachSino(joined, sino) : joined;
-      return m.ko === true ? attachKo(withSino, ko) : withSino;
-    }
-    case "foundIn": {
-      const rows = buildFoundIn(String(m.char || ""), getFoundInIndex(), hanja);
-      return { ok: true, chars: m.ko === true ? attachKoRows(rows, ko, "char") : rows };
-    }
-    case "compounds": {
-      const rows = buildFullCompounds(m.char, data);
-      return { ok: true, compounds: m.ko === true ? attachKoRows(rows, ko, "word") : rows };
-    }
-    case "usedIn": {
-      const rows = buildUsedIn(m.word, data);
-      return { ok: true, words: m.ko === true ? attachKoRows(rows, ko, "word") : rows };
-    }
-    case "messagesGet":
-      return m.lang === "ko" && koMessages
-        ? { ok: true, lang: "ko", messages: koMessages }
-        : { ok: false, error: "messages unavailable" };
-    case "openTab": return { ok: true };
-    case "getPendingQuery": return { ok: true, query: null };
-    case "savedGet":
-      // Worker-style: a ko-flagged request joins the rows against the Korean
-      // entries too, so the saved view shows first senses under 한국어.
-      return {
-        ok: true, folders: savedState.folders,
-        items: joinItems(savedState.items, m.ko === true ? { ...data, ko } : data),
-      };
-    case "savedCheck": return { ok: true, saved: checkKeys(savedState, m.keys) };
-    case "savedToggle": {
-      const r = toggleItem(savedState, m.kind, m.key, settings.defaultFolderId, Date.now());
-      savedState = r.state;
-      const out = { ok: true, saved: r.saved, folders: savedState.folders };
-      if (r.item) { out.item = r.item; out.folderId = r.item.folderId; }
-      return out;
-    }
-    case "savedRemove": {
-      const r = removeItems(savedState, m.ids);
-      savedState = r.state;
-      return { ok: true, removed: r.removed };
-    }
-    case "savedMove": {
-      const r = moveItems(savedState, m.ids, m.folderId);
-      if (r.error !== null) return { ok: false, error: r.error };
-      savedState = r.state;
-      return { ok: true, moved: r.moved };
-    }
-    case "folderCreate": {
-      const r = createFolder(savedState, m.name);
-      if (r.error !== null) return { ok: false, error: r.error };
-      savedState = r.state;
-      return { ok: true, folder: r.folder };
-    }
-    case "folderRename": {
-      const r = renameFolder(savedState, m.id, m.name);
-      if (r.error !== null) return { ok: false, error: r.error };
-      savedState = r.state;
-      return { ok: true, folder: r.folder };
-    }
-    case "folderDelete": {
-      const r = deleteFolder(savedState, m.id);
-      if (r.error !== null) return { ok: false, error: r.error };
-      savedState = r.state;
-      settings = normalizeSettings(settings, savedState);
-      return { ok: true, moved: r.moved, settings };
-    }
-    case "settingsGet": return { ok: true, settings };
-    case "settingsSet": {
-      const patch = m.patch || {};
-      const anki = patch.anki || {};
-      settings = normalizeSettings(
-        { ...settings, ...patch, anki: { ...settings.anki, ...anki } }, savedState);
-      return { ok: true, settings };
-    }
-    case "savedExport": {
-      const rows = joinItems(
-        resolveExportSelection(savedState, { ids: m.ids, folderIds: m.folderIds, all: m.all }),
-        data);
-      const skipped = rows.filter((r) => r.missing === true).length;
-      const csv = m.format === "csv";
-      return {
-        ok: true,
-        tsv: csv ? buildCsv(rows, savedState.folders)
-          : buildAnkiTsv(rows, settings, savedState.folders),
-        count: rows.length - skipped,
-        skipped,
-        filename: csv ? "okpyeon-saved-20260817.csv" : "okpyeon-anki-20260817.txt",
-      };
-    }
-    default: return { ok: false, error: "unknown message type" };
-  }
-}
-
-globalThis.__hanjaHoverTestRuntime = {
-  __isStub: true,
-  sendMessage(msg, cb) {
-    let resp;
-    try { resp = handle(msg); } catch (e) { resp = { ok: false, error: String(e) }; }
-    if (typeof cb === "function") { setTimeout(() => cb(resp), 0); return undefined; }
-    return Promise.resolve(resp);
-  },
 };
+await startStage(saved, [
+  "sidepanel/boot.js",
+  "content/content.js",
+  "sidepanel/search-shell.js",
+  "sidepanel/sidepanel.js",
+  "sidepanel/saved-view.js",
+  "sidepanel/settings-view.js",
+]);
 
-const load = (src) => new Promise((res, rej) => {
-  const s = document.createElement("script");
-  s.src = src; s.onload = res; s.onerror = rej;
-  document.head.appendChild(s);
-});
-
-// The message-table loader first, as the panel page has it; the Korean UI
-// installs its table through init() before any surface renders, so the
-// language setting activates it without a round trip.
-await load("/extension/i18n.js");
-if (koMessages) globalThis.__okpyeonI18n.init(koMessages, "ko");
-for (const src of [
-  "/extension/sidepanel/boot.js",
-  "/extension/content/content.js",
-  "/extension/sidepanel/search-shell.js",
-  "/extension/sidepanel/sidepanel.js",
-  "/extension/sidepanel/saved-view.js",
-  "/extension/sidepanel/settings-view.js",
-]) await load(src);
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sidebar = globalThis.__okpyeonSidebar;
 await sidebar.ready;
 await sleep(500);
@@ -320,7 +131,7 @@ if (params.get("expand") === "madeof") {
 // Folders to close, by their staged id.
 if (view === "saved") {
   const head = (id) => [...document.querySelectorAll(".saved-folder")].find((h) =>
-    h.textContent.includes(savedState.folders.find((f) => f.id === id).name));
+    h.textContent.includes(saved.folders.find((f) => f.id === id).name));
   for (const id of (params.get("collapse") || "").split(",").filter(Boolean)) {
     head(id).querySelector(".saved-folder-name").click();
     await sleep(400);

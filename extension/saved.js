@@ -22,6 +22,13 @@ export const DEFAULT_FOLDER_ID = "f0";
 /** Name given to the default folder when storage carries none. */
 export const DEFAULT_FOLDER_NAME = "Saved";
 
+/**
+ * Limits on what is ADDED to the list: a typed folder name, and what a backup
+ * file brings. A list that already goes beyond them is left as it is.
+ */
+export const FOLDER_NAME_MAX = 100;
+export const FOLDERS_MAX = 500;
+
 /** Anki field tokens for word items. */
 export const WORD_FIELDS = ["hanja", "hangul", "defs"];
 /**
@@ -66,6 +73,32 @@ export const DEFAULT_SETTINGS = Object.freeze({
   }),
 });
 
+/**
+ * The words the exports print, by their key in the message table. These are the
+ * English ones (a Node test pins them to the table); the worker passes the set
+ * of the interface language.
+ */
+export const EXPORT_TEXT = Object.freeze({
+  level_m: "Middle school",
+  level_h: "High school",
+  level_a: "Advanced",
+  level_r: "Rare",
+  csv_kind: "kind",
+  csv_key: "key",
+  csv_hangul: "hangul",
+  csv_eumhun: "eumhun",
+  csv_readings: "readings",
+  csv_definitions: "definitions",
+  csv_level: "level",
+  csv_japanese: "japanese",
+  csv_chinese: "chinese",
+  csv_folder: "folder",
+  csv_added: "added",
+  csv_kind_word: "word",
+  csv_kind_char: "char",
+  csv_kind_native: "native",
+});
+
 /** Columns of the CSV export, in order. */
 export const CSV_COLUMNS = [
   "kind",
@@ -103,6 +136,11 @@ const hasOwn = (obj, key) =>
  */
 const SAVED_KINDS = ["word", "char", "native"];
 const KIND_PREFIX = { word: "w", char: "c", native: "n" };
+
+/** At most `max` characters of a text, never half of one. */
+function clip(text, max) {
+  return [...text.slice(0, max * 2)].slice(0, max).join("").trim();
+}
 
 /** The kind when it is one of the three, else null. */
 function savedKind(kind) {
@@ -216,33 +254,44 @@ export function normalizeSavedState(raw) {
  */
 const RESPELLED = { 匘: "腦" };
 
-export function repairSavedKeys(state, data) {
-  const words = data?.words?.words ?? {};
-  const chars = data?.hanja?.chars ?? {};
+/** The key today's tables file an entry under, or the key itself. */
+function currentKey(kind, key, data) {
+  // A native word is its own hangul, which no rebuild re-spells.
+  if (kind === "native") return key;
+  const table = (kind === "char" ? data?.hanja?.chars : data?.words?.words) ?? {};
+  // 匘 has a card of its own, but only 腦 could have been meant.
+  if (hasOwn(table, key) && !hasOwn(RESPELLED, key)) return key;
   const map = data?.variants?.map ?? {};
-  const respell = (key) => [...key]
+  const next = [...key]
     .map((ch) => (hasOwn(RESPELLED, ch) ? RESPELLED[ch] : hasOwn(map, ch) ? map[ch] : ch)).join("");
+  return hasOwn(table, next) ? next : key;
+}
+
+export function repairSavedKeys(state, data) {
   let changed = 0;
   const seen = new Set();
   const items = [];
   for (const item of state.items) {
-    let key = item.key;
-    // A native word is its own hangul, which no rebuild re-spells.
-    const table = item.kind === "char" ? chars : item.kind === "word" ? words : { [key]: true };
-    // 匘 has a card of its own, but only 腦 could have been meant.
-    if (!hasOwn(table, key) || hasOwn(RESPELLED, key)) {
-      const next = respell(key);
-      if (next !== key && hasOwn(table, next)) {
-        key = next;
-        changed += 1;
-      }
-    }
+    const key = currentKey(item.kind, item.key, data);
+    if (key !== item.key) changed += 1;
     const identity = savedMapKey(item.kind, key);
     if (seen.has(identity)) continue;
     seen.add(identity);
     items.push(key === item.key ? item : { ...item, key });
   }
   return { state: changed > 0 ? { ...state, items } : state, changed };
+}
+
+/** The same repair for the recent list, whose entries keep the spelling twice. */
+export function repairRecentKeys(record, data) {
+  let changed = 0;
+  const items = normalizeRecent(record).items.map((item) => {
+    const q = currentKey(item.kind, item.q, data);
+    if (q === item.q) return item;
+    changed += 1;
+    return { ...item, q, head: item.head === item.q ? q : item.head };
+  });
+  return { state: normalizeRecent({ items }), changed };
 }
 
 /** Schema version of a backup file (Backup of saved words ADDENDUM). */
@@ -282,36 +331,51 @@ export function readBackup(text) {
   return { state: normalizeSavedState(file), error: null };
 }
 
+/** Whether the dictionary has an entry a saved item can name. */
+function inDictionary({ kind, key }, data) {
+  if (kind === "char") return hasOwn(data?.hanja?.chars, key) || hasOwn(data?.variants?.map, key);
+  return hasOwn(kind === "native" ? data?.native?.words : data?.words?.words, key);
+}
+
 /**
  * Add a backup's words to the saved list. Nothing in the list is removed,
  * moved or renamed: an item already saved stays in its folder. A backup
  * folder is matched by name (the default folder by being the default), and
  * is made where the list has none, unless every item it held is saved
- * already.
- * @returns {{state:object, added:number, already:number}}
+ * already. An item neither the list nor the dictionary has is left out and
+ * counted: anybody can write such a file. A folder name over FOLDER_NAME_MAX is
+ * shortened and counted. Past FOLDERS_MAX the words go to the default folder.
+ * @returns {{state:object, added:number, already:number, unknown:number, shortened:number}}
  */
-export function mergeBackup(state, backup) {
+export function mergeBackup(state, backup, data) {
   const mine = normalizeSavedState(state);
   const seen = new Set(mine.items.map((item) => savedMapKey(item.kind, item.key)));
-  const fresh = backup.items.filter((item) => !seen.has(savedMapKey(item.kind, item.key)));
+  const unseen = backup.items.filter((item) => !seen.has(savedMapKey(item.kind, item.key)));
+  const fresh = unseen.filter((item) => inDictionary(item, data));
+  const held = new Set(backup.items.map((item) => item.folderId));
+  const needed = new Set(fresh.map((item) => item.folderId));
   const folders = mine.folders.slice();
-  const folderFor = { [DEFAULT_FOLDER_ID]: DEFAULT_FOLDER_ID };
+  const folderFor = new Map([[DEFAULT_FOLDER_ID, DEFAULT_FOLDER_ID]]);
   let nextFolder = mine.nextFolder;
-  for (const { id, name } of backup.folders) {
+  let shortened = 0;
+  for (const folder of backup.folders) {
+    const { id } = folder;
     if (id === DEFAULT_FOLDER_ID) continue;
-    const same = folders.find((folder) => folder.name === name);
+    const name = clip(folder.name, FOLDER_NAME_MAX);
+    const same = folders.find((f) => f.name === folder.name || f.name === name);
     if (same) {
-      folderFor[id] = same.id;
+      folderFor.set(id, same.id);
       continue;
     }
-    if (backup.items.some((item) => item.folderId === id) &&
-        !fresh.some((item) => item.folderId === id)) continue;
-    folderFor[id] = `f${nextFolder}`;
-    folders.push({ id: folderFor[id], name });
+    if (held.has(id) && !needed.has(id)) continue;
+    if (folders.length >= FOLDERS_MAX) continue;
+    folderFor.set(id, `f${nextFolder}`);
+    folders.push({ id: `f${nextFolder}`, name });
+    if (name !== folder.name) shortened += 1;
     nextFolder += 1;
   }
   const items = fresh.map((item, i) => ({
-    ...item, id: `i${mine.nextItem + i}`, folderId: folderFor[item.folderId],
+    ...item, id: `i${mine.nextItem + i}`, folderId: folderFor.get(item.folderId) ?? DEFAULT_FOLDER_ID,
   }));
   return {
     state: {
@@ -319,7 +383,9 @@ export function mergeBackup(state, backup) {
       nextFolder, nextItem: mine.nextItem + items.length,
     },
     added: items.length,
-    already: backup.items.length - items.length,
+    already: backup.items.length - unseen.length,
+    unknown: unseen.length - items.length,
+    shortened,
   };
 }
 
@@ -582,6 +648,9 @@ export function checkKeys(state, keys) {
   return out;
 }
 
+/** The error for a name over FOLDER_NAME_MAX; the saved view words it. */
+export const FOLDER_NAME_LONG = "folder name too long";
+
 /**
  * Add a folder. Ids come from the state's monotonic counter, so a deleted
  * folder's id is never reused.
@@ -591,6 +660,7 @@ export function createFolder(state, name) {
   const next = normalizeSavedState(state);
   const clean = typeof name === "string" ? name.trim() : "";
   if (clean === "") return { state: next, folder: null, error: "folder name required" };
+  if (clean !== clip(clean, FOLDER_NAME_MAX)) return { state: next, folder: null, error: FOLDER_NAME_LONG };
   const folder = { id: `f${next.nextFolder}`, name: clean };
   return {
     state: {
@@ -614,6 +684,9 @@ export function renameFolder(state, id, name) {
   const index = next.folders.findIndex((f) => f.id === id);
   if (index === -1) return { state: next, folder: null, error: "no such folder" };
   if (clean === "") return { state: next, folder: null, error: "folder name required" };
+  if (clean !== next.folders[index].name && clean !== clip(clean, FOLDER_NAME_MAX)) {
+    return { state: next, folder: null, error: FOLDER_NAME_LONG };
+  }
   const folder = { id: next.folders[index].id, name: clean };
   const folders = next.folders.slice();
   folders[index] = folder;
@@ -726,14 +799,19 @@ function koEntryFor(table, key) {
   return entry !== null && typeof entry === "object" ? entry : null;
 }
 
-/** words.json entry -> display row, or null when the spelling is unknown. */
+/**
+ * words.json entry -> display row, or null when the spelling is unknown. A
+ * spelling with two readings has a card for each (經濟 is 경제, and 갱제 in
+ * dialect), and the row is the first one's: its hangul with its own meanings.
+ */
 function joinWord(item, wordTable, koWords) {
   if (!hasOwn(wordTable, item.key)) return null;
   const raw = wordTable[item.key];
-  const senses = (Array.isArray(raw) ? raw : [raw]).filter(
+  const readings = (Array.isArray(raw) ? raw : [raw]).filter(
     (sense) => sense !== null && typeof sense === "object"
   );
-  if (senses.length === 0) return null;
+  if (readings.length === 0) return null;
+  const senses = readings.filter((sense) => sense.hangul === readings[0].hangul);
   const row = {
     ...item,
     hangul: typeof senses[0].hangul === "string" ? senses[0].hangul : "",
@@ -886,7 +964,7 @@ function definitionsText(row) {
 }
 
 /** One Anki field token rendered from a joined row. */
-function fieldValue(row, token) {
+function fieldValue(row, token, text) {
   switch (token) {
     // "key" is not an Anki token: it is how the CSV asks for the same value
     // under a kind-neutral name. A native word stands in the hanja field as
@@ -911,7 +989,7 @@ function fieldValue(row, token) {
     case "defs":
       return definitionsText(row);
     case "lvl":
-      return typeof row.lvl === "string" ? row.lvl : "";
+      return typeof row.lvl === "string" ? text[`level_${row.lvl}`] ?? row.lvl : "";
     case "ja":
     case "zh":
       return sinoReadingsText(row.sino, token);
@@ -960,17 +1038,18 @@ function ankiTag(name) {
  * @param {object[]} joinedRows rows from joinItems
  * @param {*} settings settings record (normalized here, so raw is fine)
  * @param {Array<{id:string, name:string}>} [folders] folder list, for the tag
+ * @param {object} [text] EXPORT_TEXT in the interface language
  * @returns {string}
  */
-export function buildAnkiTsv(joinedRows, settings, folders) {
+export function buildAnkiTsv(joinedRows, settings, folders, text = EXPORT_TEXT) {
   const { anki } = normalizeSettings(settings);
   const lines = ["#separator:tab", "#html:false", "#tags column:3"];
   for (const row of Array.isArray(joinedRows) ? joinedRows : []) {
     if (row === null || typeof row !== "object" || row.missing === true) continue;
     const isChar = row.kind === "char";
-    const front = fieldValue(row, isChar ? anki.charFront : anki.wordFront);
+    const front = fieldValue(row, isChar ? anki.charFront : anki.wordFront, text);
     const back = (isChar ? anki.charBack : anki.wordBack)
-      .map((token) => fieldValue(row, token))
+      .map((token) => fieldValue(row, token, text))
       // A native word's hanja and hangul fields are the same text; the back
       // does not repeat the front.
       .filter((value) => value !== "" && !(row.kind === "native" && value === front))
@@ -982,11 +1061,20 @@ export function buildAnkiTsv(joinedRows, settings, folders) {
 }
 
 /**
+ * A spreadsheet runs a cell that starts with = + - or @ (Excel in East Asia
+ * also takes the wide forms), so such a cell gets an apostrophe in front. A
+ * cell that already starts with apostrophes and one of those gets one more,
+ * so taking one off always gives the text back.
+ */
+const FORMULA_START = /^'*[=+\-@＝＋－＠\t\r]/;
+
+/**
  * RFC-4180 quoting: a field carrying a comma, a quote or a line break is
  * wrapped in double quotes with the inner quotes doubled.
  */
 function csvField(value) {
-  return /[",\n\r]/.test(value) ? `"${value.split('"').join('""')}"` : value;
+  const cell = FORMULA_START.test(value) ? `'${value}` : value;
+  return /[",\n\r]/.test(cell) ? `"${cell.split('"').join('""')}"` : cell;
 }
 
 /**
@@ -1012,24 +1100,25 @@ function isoDate(addedAt) {
  *
  * @param {object[]} joinedRows rows from joinItems
  * @param {Array<{id:string, name:string}>} folders folder list, for the name column
+ * @param {object} [text] EXPORT_TEXT in the interface language
  * @returns {string}
  */
-export function buildCsv(joinedRows, folders) {
-  const lines = [CSV_COLUMNS.join(",")];
+export function buildCsv(joinedRows, folders, text = EXPORT_TEXT) {
+  const lines = [CSV_COLUMNS.map((column) => csvField(text[`csv_${column}`])).join(",")];
   for (const row of Array.isArray(joinedRows) ? joinedRows : []) {
     if (row === null || typeof row !== "object" || row.missing === true) continue;
     const cells = [
-      savedKind(row.kind) ?? "word",
-      fieldValue(row, "key"),
-      fieldValue(row, "hangul"),
-      fieldValue(row, "eumhun"),
-      fieldValue(row, "readings"),
-      fieldValue(row, "defs"),
-      fieldValue(row, "lvl"),
+      text[`csv_kind_${savedKind(row.kind) ?? "word"}`],
+      fieldValue(row, "key", text),
+      fieldValue(row, "hangul", text),
+      fieldValue(row, "eumhun", text),
+      fieldValue(row, "readings", text),
+      fieldValue(row, "defs", text),
+      fieldValue(row, "lvl", text),
       // The sino columns follow the full-data rule like every other column:
       // always written, empty when the row carries no loaded sino entry.
-      fieldValue(row, "ja"),
-      fieldValue(row, "zh"),
+      fieldValue(row, "ja", text),
+      fieldValue(row, "zh", text),
       folderName(row.folderId, folders),
       isoDate(row.addedAt),
     ];

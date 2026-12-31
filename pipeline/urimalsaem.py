@@ -216,6 +216,10 @@ KO_OVERRIDES = {
         # rule drops beside it. The republic leads; the abbreviation stays
         # second for historical text.
         "韓國": [59082, 28152],
+        # The corpus files the first sense under another sound (지이산, 애급),
+        # where sense_order.json cannot name it.
+        "埃及": [220134],
+        "智異山": [435136],
     },
     # The person or place a name row means, where the corpus lists another
     # first: Erasmus Darwin before Charles, the pig breed beside 요크셔.
@@ -457,6 +461,17 @@ def clean_definition(text):
     return RE_WS.sub(" ", s).strip()
 
 
+# Marks inside a hanja origin: ▽ after a character read in an altered way
+# (困難▽ for 곤란), a soft hyphen, <equ> around a coded character. A key
+# that keeps one matches no word of ours.
+RE_ORIGIN_MARK = re.compile("[▽\u00ad]|</?equ>")
+
+
+def clean_origin(orig, ltype):
+    return (html.unescape(RE_ORIGIN_MARK.sub("", orig)) if ltype == "한자"
+            else orig)
+
+
 def split_origins(pairs):
     """[(original_language, language_type)] -> alternatives.
 
@@ -471,7 +486,7 @@ def split_origins(pairs):
         if ltype == "/(병기)":
             alts.append([])
         else:
-            alts[-1].append((orig, ltype))
+            alts[-1].append((clean_origin(orig, ltype), ltype))
     return [a for a in alts if a]
 
 
@@ -551,7 +566,8 @@ def preprocess(chunks=None):
     # Definitions of the KO_OVERRIDES codes, collected before any filter.
     override_rows = {lane: {} for lane in KO_OVERRIDES}
     # The senses sense_order.json names, by code: [headword, definition].
-    wanted = {c for codes in SENSE_ORDER["ko_words"].values() for c in codes}
+    wanted = {c for part in ("ko_words", "ko_natives")
+              for codes in SENSE_ORDER[part].values() for c in codes}
     named = {}
 
     for path in chunks:
@@ -882,14 +898,22 @@ def hanja_stem(segs):
 DOMINANT_OVERRIDES = {"구하다|동사": "求", "심심하다|형용사": "", "한나라|명사": "漢"}
 
 
+def native_row(key):
+    """The native.json row of a natives key: 날씨|명사 -> 날씨|noun."""
+    hangul, _, pos = key.rpartition("|")
+    return "%s|%s" % (hangul, POS_MAP.get(pos))
+
+
 def pick_dominant(inter, words_out, mixed_stems, means, compounds_of,
                   canonical):
     """Resolve every natives key to ONE headword (SPEC "DOMINANT
-    HOMOGRAPH", revised 2026-12-29). Among the headwords with a surviving
-    row, in order: the one whose hanja stem Wiktionary writes for the word
-    (`mixed_stems`: 願 for 원하다); the one whose English gloss shares a word
-    with the headword's first gloss (`means`: 발전하다 is "to develop", 發展,
-    before "to generate power", 發電); the one whose stem carries the lowest f
+    HOMOGRAPH", revised 2026-12-31). Among the headwords with a surviving
+    row, in order: the one that has a sense sense_order.json names for the
+    key (날씨 the weather, not the threads of a cloth); the one whose hanja
+    stem Wiktionary writes for the word (`mixed_stems`: 願 for 원하다); the one
+    whose meaning in English shares a word with the headword's first gloss
+    (`means`: 발전하다 is "to develop", 發展, before "to generate power", 發電;
+    바이트 is a byte, not a bite); the one whose stem carries the lowest f
     bucket; a native word before a loanword (풀 grass, not a pool); the one
     with the most senses in the corpus (달 the moon, not a reed); the one that
     matches a later gloss; the one whose stem builds the most other words
@@ -903,7 +927,21 @@ def pick_dominant(inter, words_out, mixed_stems, means, compounds_of,
     native_types = {}
     native_segments = {}
     changed = 0
+    moved = set()
     by_rule = collections.Counter()
+    # The headword that holds a sense sense_order.json names for the row; a
+    # row with no such headword in this lane is a hanja word (무지 無知), and
+    # its origin is not taken from the homonyms.
+    named = {}
+    foreign = set(SENSE_ORDER["ko_natives"])
+    for k, rows in natives.items():
+        row = native_row(k)
+        at = {r[0]: r[2] for r in rows}
+        first = next((at[c] for c in SENSE_ORDER["ko_natives"].get(row, ())
+                      if c in at), None)
+        if first is not None:
+            named[k] = first
+            foreign.discard(row)
 
     def bucket(hi, k):
         stem = hanja_stem(heads[k][hi][1])
@@ -920,8 +958,10 @@ def pick_dominant(inter, words_out, mixed_stems, means, compounds_of,
             for hi in cands:
                 f = bucket(hi, k)
                 stem = hanja_stem(heads[k][hi][1])
-                gloss = means(k, stem) if stem else FREQ_UNRANKED
-                ranked.append((canonical(stem) not in mixed_stems.get(k, ()),
+                gloss = means(k, stem, " ".join(
+                    o for o, t in heads[k][hi][1] if t != "한자"))
+                ranked.append((hi != named.get(k, hi),
+                               canonical(stem) not in mixed_stems.get(k, ()),
                                gloss != 0,
                                f if f is not None else FREQ_UNRANKED,
                                heads[k][hi][0] == "외래어",
@@ -933,14 +973,18 @@ def pick_dominant(inter, words_out, mixed_stems, means, compounds_of,
             if k in DOMINANT_OVERRIDES:
                 best = next((r[-1] for r in ranked if canonical(hanja_stem(
                     heads[k][r[-1]][1])) == DOMINANT_OVERRIDES[k]), best)
-            rule = next((i for i in range(7)
-                         if ranked[0][i] != ranked[1][i]), 7)
-            by_rule[("Wiktionary's hanja", "first gloss", "f bucket",
-                     "native before loan", "most senses", "later gloss",
+            rule = next((i for i in range(8)
+                         if ranked[0][i] != ranked[1][i]), 8)
+            by_rule[("sense_order.json", "Wiktionary's hanja", "first gloss",
+                     "f bucket", "native before loan", "most senses", "later gloss",
                      "most compounds", "first")[rule]] += 1
             if best != cands[0]:
                 changed += 1
+            if k in named and best != min(r[1:] for r in ranked)[-1]:
+                moved.add(native_row(k))
         natives[k] = [r[:2] for r in rows if r[2] == best]
+        if native_row(k) in foreign:
+            continue
         wtype, segs = heads[k][best][:2]
         if wtype:
             native_types[k] = wtype
@@ -950,6 +994,7 @@ def pick_dominant(inter, words_out, mixed_stems, means, compounds_of,
     inter["native_segments"] = native_segments
     report = {"homograph_keys": sum(by_rule.values()),
               "repointed": changed, "by_rule": dict(by_rule)}
+    inter["native_moved"] = moved
     return changed, report
 
 
@@ -1132,8 +1177,12 @@ def build(inter, words_out, native_words, chars_out, variant_map,
             glyph_keys.append(key)
         if rank == 0:
             direct_keys.add(key)
+        # The senses of the sound the card shows come first: 埃及 is 애급 and
+        # 애굽 in the corpus, 議論 의논 and 의론.
+        sounds = [s["hangul"] for s in words_out[key]]
+        rows.sort(key=lambda r: sounds.index(r[2]) if r[2] in sounds else 9)
         ko_words[key] = {"d": _defs(rows), "s": rows[0][0]}
-        if not any(r[2] == s["hangul"] for r in rows for s in words_out[key]):
+        if not any(r[2] in sounds for r in rows):
             hangul_disagree += 1
     # Fan-out (integrator rule): a directly decorated key also decorates
     # every glyph-twin words.json key that has no direct decoration of its
@@ -1263,26 +1312,36 @@ def build(inter, words_out, native_words, chars_out, variant_map,
     # The everyday meaning first (sense_order.json). A word that shares the
     # entry it replaces takes the new one too (計劃 with 計畫).
     ordered = 0
-    replaced = {}
-    for key, codes in sorted(SENSE_ORDER["ko_words"].items()):
-        rows = [inter.get("named", {}).get(str(c)) for c in codes]
-        sounds = {s["hangul"] for s in words_out.get(key, ())}
-        if (key not in ko_words or None in rows
-                or any(re.sub("하다$", "", w) not in sounds for w, _ in rows)):
-            raise SystemExit("sense_order.json ko_words/%s: %s is not a sense "
-                             "of the word (rerun preprocess after editing)"
-                             % (key, codes))
-        entry = {"d": [d for _, d in rows], "s": codes[0]}
-        if ko_words[key] == entry:
-            raise SystemExit("dead sense_order.json entry: ko_words/" + key)
-        replaced[json.dumps(ko_words[key], sort_keys=True)] = entry
-        ko_words[key] = entry
-        ordered += 1
-    for key, old in ko_words.items():
-        entry = replaced.get(json.dumps(old, sort_keys=True))
-        if entry is not None and key not in SENSE_ORDER["ko_words"]:
-            ko_words[key] = dict(entry)
+    dead = []
+    for part, tbl in (("ko_words", ko_words), ("ko_natives", ko_natives)):
+        replaced = {}
+        for key, codes in sorted(SENSE_ORDER[part].items()):
+            rows = [inter.get("named", {}).get(str(c)) for c in codes]
+            sounds = ({s["hangul"] for s in words_out.get(key, ())}
+                      if tbl is ko_words else {key.rpartition("|")[0]})
+            if (key not in tbl or None in rows
+                    or any(w not in sounds and re.sub("하다$", "", w) not in sounds
+                           for w, _ in rows)):
+                raise SystemExit("sense_order.json %s/%s: %s is not a sense of "
+                                 "the word (rerun preprocess after editing)"
+                                 % (part, key, codes))
+            if not codes:             # the row's meaning is not in the corpus
+                del tbl[key]
+                ordered += 1
+                continue
+            entry = {"d": [d for _, d in rows], "s": codes[0]}
+            if tbl[key] == entry and key not in inter["native_moved"]:
+                dead.append(part + "/" + key)
+            replaced[json.dumps(tbl[key], sort_keys=True)] = entry
+            tbl[key] = entry
             ordered += 1
+        for key, old in ko_words.items() if tbl is ko_words else ():
+            entry = replaced.get(json.dumps(old, sort_keys=True))
+            if entry is not None and key not in SENSE_ORDER[part]:
+                tbl[key] = dict(entry)
+                ordered += 1
+    if dead:
+        raise SystemExit("dead sense_order.json entries: " + " ".join(dead))
 
     # Build-anchored key agreement (SPEC): a key absent from the file it
     # decorates aborts the build rather than shipping.

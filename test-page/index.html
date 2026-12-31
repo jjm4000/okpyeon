@@ -5151,23 +5151,23 @@
       await wait(60);
       check("KO: the ambiguous-query dividers carry the keyboard suffix in Korean",
         api.queryAll(".interp").length === 2 &&
-        api.queryAll(".interp").some(function (row) { return /\(키보드\)$/.test(row.textContent); }),
+        api.queryAll(".interp").some(function (row) { return /\(영타\)$/.test(row.textContent); }),
         api.queryAll(".interp").map(function (row) { return row.textContent; }).join(" | "));
       sweepView("su");
 
       api.showAt(anchor, fake.__lookup("사랑").matches, "사랑");
       await wait(60);
       check("KO: the hedge banner",
-        api.query(".hedge .label").textContent === "희귀 한자 동음어" &&
-        api.query(".hedge-note").textContent === "고유어일 가능성이 높습니다. 이 한자 표기는 드뭅니다.",
+        api.query(".hedge .label").textContent === "드물게 쓰는 한자어" &&
+        api.query(".hedge-note").textContent === "고유어일 가능성이 높습니다. 이 한자어는 거의 쓰이지 않습니다.",
         api.query(".hedge").textContent);
       sweepView("사랑");
       api.showAt(anchor, fake.__lookup("간장").matches, "간장");
       await wait(60);
       check("KO: the lessCommon hedge banner and the chip tooltip",
-        api.query(".hedge .label").textContent === "덜 흔한 동음어" &&
-        api.query(".hedge-note").textContent === "보통은 고유어입니다. 이 한자 표기는 동음어입니다." &&
-        api.queryAll(".spell-chip")[0].title === "간장의 덜 흔한 뜻",
+        api.query(".hedge .label").textContent === "소리가 같은 한자어" &&
+        api.query(".hedge-note").textContent === "보통은 고유어로 쓰는 말입니다. 아래는 소리가 같은 한자어입니다." &&
+        api.queryAll(".spell-chip")[0].title === "간장: 덜 쓰이는 동음어",
         api.query(".hedge").textContent + " / " + api.queryAll(".spell-chip")[0].title);
       sweepView("간장");
       api.showAt(anchor, fake.__lookup("사기").matches, "사기");
@@ -5229,7 +5229,7 @@
       check("KO: the save bubble and the saved star",
         !!koBubble &&
         koBubble.querySelector(".savebubble-title").textContent === "저장 위치" &&
-        koBubble.querySelector(".savebubble-remove").textContent === "제거" &&
+        koBubble.querySelector(".savebubble-remove").textContent === "저장 취소" &&
         koBubble.getAttribute("aria-label") === "저장됨" &&
         koBubble.querySelector(".savebubble-folder").getAttribute("aria-label") === "폴더" &&
         Array.prototype.slice.call(koBubble.querySelector(".savebubble-folder").options).pop()
@@ -5358,7 +5358,7 @@
       await wait(60);
       var koMarker = api.query(".word-body .glosses .ko-marker");
       check("KO: a word without a Korean definition shows its English under the 한국어 없음 marker, first in the gloss slot",
-        !!koMarker && koMarker.textContent === "한국어 없음" &&
+        !!koMarker && koMarker.textContent === "한국어 뜻풀이 없음" &&
         koMarker === api.query(".word-body .glosses").firstElementChild &&
         textsOf(".word-body .gloss-text").join("|") === "The people; citizens of a nation" &&
         api.queryAll(".ko-marker").length === 1,
@@ -5390,7 +5390,7 @@
       await wait(60);
       var koBeopMarker = api.query(".top-chars > .card .glosses .ko-marker");
       check("KO: 法 (no hun, no Korean gloss) shows its English under the marker and keeps Wiktionary",
-        !!koBeopMarker && koBeopMarker.textContent === "한국어 없음" &&
+        !!koBeopMarker && koBeopMarker.textContent === "한국어 뜻풀이 없음" &&
         textsOf(".top-chars > .card .gloss-text").join("|") === "Law; rule; method" &&
         api.query(".top-chars > .card .wiki").textContent === "Wiktionary ↗",
         api.query(".top-chars > .card").textContent);
@@ -5488,7 +5488,7 @@
       check("KO: a Same sound native row without an entry keeps its English gloss, no marker; the ko-less lead card carries the marker",
         api.query(".samesound-row .cpd-gloss").textContent === ": group; crowd; flock" &&
         !api.query(".samesound-row .ko-marker") &&
-        api.query(".word-body .glosses .ko-marker").textContent === "한국어 없음" &&
+        api.query(".word-body .glosses .ko-marker").textContent === "한국어 뜻풀이 없음" &&
         api.query(".word-body .wiki").textContent === "Wiktionary ↗",
         api.query(".word-body").textContent);
       sweepKo("무리 ko");
@@ -5661,15 +5661,18 @@
       await fake.sendMessage({ type: "settingsSet",
         patch: { anki: { wordBack: ["hangul"], charBack: ["eumhun"] } } });
       var exKoNoDefs = await fake.sendMessage({ type: "savedExport", all: true, format: "anki" });
-      check("export: the CSV definitions column is English under English and the Korean senses under 한국어, header unchanged",
+      check("export: the CSV is in the language of the interface: its header, its definitions and its levels",
         exEn.ok === true && exKoCsv.ok === true &&
-        exKoCsv.tsv.split("\n")[0] === exEn.tsv.split("\n")[0] &&
+        exKoCsv.tsv.split("\n")[0] ===
+          "종류,항목,한글,음훈,음,뜻풀이,등급,일본어 독음,중국어 독음,폴더,저장한 날짜" &&
         /^kind,key,hangul,eumhun,readings,definitions,/.test(exEn.tsv) &&
+        exportLine(exEn, "char,學,").indexOf(",Middle school,") > 0 &&
+        exportLine(exKoCsv, "글자,學,").indexOf(",중학,") > 0 &&
         exportLine(exEn, "word,學生,").indexOf(",1. student; pupil,") > 0 &&
-        exportLine(exKoCsv, "word,學生,").indexOf(",학예를 배우는 사람. / 학교에 다니면서 공부하는 사람.,") > 0 &&
-        exportLine(exKoCsv, "char,學,").indexOf(",어떤 원리에 따라 조직된 지식의 체계. / ‘학문’의 뜻을 더하는 접미사.,") > 0 &&
-        exportLine(exKoCsv, "char,生,").indexOf(",1. to be born; to live; 2. raw; fresh,") > 0,
-        exportLine(exKoCsv, "word,學生,") + " | " + exportLine(exEn, "word,學生,"));
+        exportLine(exKoCsv, "단어,學生,").indexOf(",학예를 배우는 사람. / 학교에 다니면서 공부하는 사람.,") > 0 &&
+        exportLine(exKoCsv, "글자,學,").indexOf(",어떤 원리에 따라 조직된 지식의 체계. / ‘학문’의 뜻을 더하는 접미사.,") > 0 &&
+        exportLine(exKoCsv, "글자,生,").indexOf(",1. to be born; to live; 2. raw; fresh,") > 0,
+        exportLine(exKoCsv, "단어,學生,") + " | " + exportLine(exEn, "word,學生,"));
       check("export: the Anki definitions field follows the same rule",
         exKoAnki.ok === true &&
         exportLine(exKoAnki, "學生\t") === "學生\t학생 · 학예를 배우는 사람. / 학교에 다니면서 공부하는 사람.\tSaved" &&

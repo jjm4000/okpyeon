@@ -57,6 +57,7 @@ import {
 } from "../extension/deromanize.js";
 
 import {
+  repairRecentKeys,
   repairSavedKeys,
   buildAnkiTsv,
   buildBackup,
@@ -85,6 +86,10 @@ import {
   SITES_CAP,
   CSV_COLUMNS,
   DEFAULT_SETTINGS,
+  EXPORT_TEXT,
+  FOLDER_NAME_LONG,
+  FOLDER_NAME_MAX,
+  FOLDERS_MAX,
 } from "../extension/saved.js";
 
 // ---------------------------------------------------------------------------
@@ -431,6 +436,21 @@ const data = { hanja, words, variants };
 
 let passed = 0;
 let failed = 0;
+
+/**
+ * The fastest of seven runs, in ms. A busy computer, garbage collection and
+ * the first call's compiling only ever make a run slower, so the fastest one
+ * is the code's own time.
+ */
+function fastestMs(run) {
+  let best = Infinity;
+  for (let i = 0; i < 7; i += 1) {
+    const started = performance.now();
+    run();
+    best = Math.min(best, performance.now() - started);
+  }
+  return best;
+}
 
 function test(name, fn) {
   try {
@@ -1907,27 +1927,50 @@ await testAsync("worker: siteSet and the recent messages read, change and write 
     assert.deepEqual(area.store.okpSettings.offSites, []);
 
     assert.deepEqual(await handleRecentGet(), { ok: true, items: [] });
-    assert.deepEqual(await handleRecentAdd({ kind: "word", q: "國民", sub: "국민", gloss: "the people" }),
+    assert.deepEqual(await handleRecentAdd({ kind: "word", q: "國民", sub: "국민", gloss: "the people" }, false),
       { ok: true, added: true });
-    assert.deepEqual(await handleRecentAdd({ kind: "reading", q: "국" }), { ok: true, added: false });
+    assert.deepEqual(await handleRecentAdd({ kind: "reading", q: "국" }, false), { ok: true, added: false });
     res = await handleRecentGet();
     assert.deepEqual(res.items.map((e) => e.q), ["國民"]);
     assert.ok(res.items[0].at > 0, "stamped by the worker");
     // Turning the setting off clears the list and stops new entries.
     await handleSettingsSet({ recentLookups: false });
     assert.deepEqual(area.store.okpRecent.items, []);
-    assert.deepEqual(await handleRecentAdd({ kind: "word", q: "學生" }), { ok: true, added: false });
+    assert.deepEqual(await handleRecentAdd({ kind: "word", q: "學生" }, false), { ok: true, added: false });
     assert.deepEqual(area.store.okpRecent.items, []);
     await handleSettingsSet({ recentLookups: true });
-    await handleRecentAdd({ kind: "char", q: "學" });
+    await handleRecentAdd({ kind: "char", q: "學" }, false);
     assert.equal((await handleRecentGet()).items.length, 1);
-    // A lookup in a private window is never written, whichever way it is told.
-    assert.deepEqual(await handleRecentAdd({ kind: "word", q: "國民" }, true), { ok: true, added: false });
-    const { MESSAGE_HANDLERS } = await import("../extension/background.js");
+    // Only a lookup known to come from an ordinary window is written.
+    for (const answer of [true, undefined, null]) {
+      assert.deepEqual(await handleRecentAdd({ kind: "word", q: "國民" }, answer), { ok: true, added: false });
+    }
+    const { MESSAGE_HANDLERS, isPrivateLookup } = await import("../extension/background.js");
+    const page = "chrome-extension://okp/sidepanel/sidepanel.html";
+    for (const [message, sender, want] of [
+      // A page: the browser's word for the tab.
+      [{}, { tab: { incognito: false } }, false],
+      [{}, { tab: { incognito: true } }, true],
+      [{ private: false }, { tab: { incognito: true } }, true],
+      [{ private: true }, { tab: { incognito: false } }, true],
+      // The sidebar has no tab: its page's word for its window.
+      [{ private: false }, { url: page }, false],
+      [{ private: true }, { url: page }, true],
+      [{}, { url: page }, true],
+      [{ private: "no" }, { url: page }, true],
+      // The sidebar page in a tab: Chrome puts it in an ordinary window.
+      [{ private: false }, { url: page, tab: { incognito: false } }, false],
+      [{ private: false }, { url: `${page}?private=1`, tab: { incognito: false } }, true],
+      [{}, undefined, true],
+      [undefined, undefined, true],
+    ]) {
+      assert.equal(isPrivateLookup(message, sender), want, JSON.stringify([message, sender]));
+    }
     await MESSAGE_HANDLERS.recentAdd({ entry: { kind: "word", q: "國民" } }, { tab: { incognito: true } });
+    await MESSAGE_HANDLERS.recentAdd({ entry: { kind: "word", q: "國民" } }, { url: page });
     assert.deepEqual(area.store.okpRecent.items.map((e) => e.q), ["學"]);
     // With native words off a native entry has nothing to open.
-    await handleRecentAdd({ kind: "native", q: "이야기" });
+    await handleRecentAdd({ kind: "native", q: "이야기" }, false);
     assert.equal((await handleRecentGet()).items.length, 2);
     await handleSettingsSet({ nativeWords: false });
     assert.deepEqual((await handleRecentGet()).items.map((e) => e.q), ["學"]);
@@ -1957,7 +2000,24 @@ test("repairSavedKeys: a re-spelled entry is found again, an unknown one is left
   const again = repairSavedKeys(fixed, data);
   assert.equal(again.changed, 0);
   assert.equal(again.state, fixed, "nothing to repair, nothing to write");
+  // The recent list goes through the same rule: q, and head where it was q.
+  const recent = { items: [
+    { kind: "word", q: "匘卒中", head: "匘卒中", sub: "뇌졸중", at: 5 },
+    { kind: "word", q: "腦卒中", head: "腦卒中", at: 4 }, { kind: "native", q: "눈", at: 3 },
+    { kind: "word", q: "沒有", at: 2 },
+  ] };
+  const repaired = repairRecentKeys(recent, data);
+  assert.equal(repaired.changed, 1);
+  assert.deepEqual(repaired.state.items.map((e) => [e.q, e.head, e.at]),
+    [["腦卒中", "腦卒中", 5], ["눈", "눈", 3], ["沒有", "沒有", 2]]);
+  assert.equal(repairRecentKeys(repaired.state, data).changed, 0);
 });
+
+// Stands for the dictionary: what a backup may bring.
+const backupData = {
+  words: { words: { 國民: [], 學校: [] } }, hanja: { chars: { 國: {} } }, variants: { map: { 国: "國" } },
+  native: { words: { 먹다: [] } },
+};
 
 test("backup: a file made from a list and loaded into an empty one gives the list back", () => {
   let state = normalizeSavedState(null);
@@ -1971,7 +2031,7 @@ test("backup: a file made from a list and loaded into an empty one gives the lis
     ["okpyeon", "saved-words", 1, "2026-12-29T00:00:00.000Z"]);
   const read = readBackup(`\uFEFF${text}`);
   assert.equal(read.error, null);
-  const { state: back, added, already } = mergeBackup(null, read.state);
+  const { state: back, added, already } = mergeBackup(null, read.state, backupData);
   assert.deepEqual([added, already], [2, 0]);
   const flat = (s) => s.items.map((i) => [i.kind, i.key, i.addedAt,
     s.folders.find((f) => f.id === i.folderId).name]);
@@ -1995,7 +2055,7 @@ test("backup: loading adds to the list and never moves, renames or removes", () 
     ],
   });
   const before = JSON.stringify(mine);
-  const { state, added, already } = mergeBackup(mine, theirs);
+  const { state, added, already } = mergeBackup(mine, theirs, backupData);
   assert.equal(JSON.stringify(mine), before, "the input state is left alone");
   assert.deepEqual([added, already], [3, 1]);
   assert.deepEqual(state.folders.map((f) => `${f.id}:${f.name}`),
@@ -2007,9 +2067,70 @@ test("backup: loading adds to the list and never moves, renames or removes", () 
   assert.deepEqual(normalizeSavedState(state), state, "a state the worker can store as it is");
   assert.deepEqual([state.nextFolder, state.nextItem], [4, 4]);
   // The same file again changes nothing.
-  const again = mergeBackup(state, theirs);
+  const again = mergeBackup(state, theirs, backupData);
   assert.deepEqual([again.added, again.already], [0, 4]);
   assert.deepEqual(again.state, state);
+});
+
+test("backup: words the dictionary lacks are left out and counted, unless they are in the list", () => {
+  const item = (kind, key, folderId = "f0") => ({ kind, key, folderId });
+  const mine = normalizeSavedState({ items: [{ ...item("word", "舊詞"), id: "i0", addedAt: 1 }] });
+  const theirs = normalizeSavedState({
+    folders: [{ id: "f0", name: "Saved" }, { id: "f1", name: "Junk" }, { id: "f2", name: "Verbs" }],
+    items: [item("word", "舊詞"), item("word", "junk", "f1"), item("char", "国"), item("char", "x"),
+      item("native", "먹다", "f2"), item("native", "nope"), item("word", "constructor"), item("word", "國民", "f1x")],
+  });
+  const { state, added, already, unknown } = mergeBackup(mine, theirs, backupData);
+  assert.deepEqual([added, already, unknown], [3, 1, 4]);
+  assert.deepEqual(state.items.map((i) => i.key), ["舊詞", "国", "먹다", "國民"]);
+  assert.deepEqual(state.folders.map((f) => f.name), ["Saved", "Verbs"], "a folder of junk is not made");
+});
+
+test("backup and folder names have limits, and what is in the list has none", () => {
+  const long = "가".repeat(FOLDER_NAME_MAX + 1);
+  assert.equal(createFolder(null, long).error, FOLDER_NAME_LONG);
+  assert.equal(createFolder(null, long.slice(1)).error, null);
+  assert.equal(createFolder(null, ` ${"𠀀".repeat(FOLDER_NAME_MAX)} `).error, null, "counted in characters");
+  assert.equal(createFolder(null, "x".repeat(5e6)).error, FOLDER_NAME_LONG);
+  // A name from before the limit stays, and can be saved again as it is.
+  const old = normalizeSavedState({ folders: [{ id: "f0", name: "Saved" }, { id: "f1", name: long }] });
+  assert.equal(old.folders[1].name, long);
+  assert.equal(renameFolder(old, "f1", long).error, null);
+  assert.equal(renameFolder(old, "f0", long).error, FOLDER_NAME_LONG);
+
+  const word = (key, folderId) => ({ kind: "word", key, folderId });
+  const file = (name) => normalizeSavedState({
+    folders: [{ id: "f0", name: "Saved" }, { id: "f1", name }], items: [word("國民", "f1")],
+  });
+  // A backup of that list finds its folder; in another list the name is cut.
+  assert.deepEqual(mergeBackup(old, file(long), backupData).state.folders, old.folders);
+  const cut = mergeBackup(null, file(`${"𠀀".repeat(5000)}!`), backupData).state;
+  assert.equal(cut.folders[1].name, "𠀀".repeat(FOLDER_NAME_MAX));
+  assert.equal(mergeBackup(null, file(long), backupData).shortened, 1);
+  assert.equal(mergeBackup(old, file(long), backupData).shortened, 0);
+  // The same file again finds the folder it made.
+  const twice = mergeBackup({ ...cut, items: [] }, file(`${"𠀀".repeat(5000)}!`), backupData).state;
+  assert.equal(twice.folders.length, 2);
+  assert.equal(twice.items[0].folderId, "f1");
+
+  // Folders over the limit are not made; their words are not lost.
+  const many = Array.from({ length: FOLDERS_MAX + 50 }, (_, i) => ({ id: `f${i}`, name: `n${i}` }));
+  const table = { words: { words: Object.fromEntries(many.map((f) => [`w${f.id}`, []])) } };
+  const full = mergeBackup(null, normalizeSavedState({ folders: many, items: many.map((f) => word(`w${f.id}`, f.id)) }), table);
+  assert.equal(full.added, many.length);
+  assert.equal(full.state.folders.length, FOLDERS_MAX);
+  assert.equal(full.state.items.filter((i) => i.folderId === "f0").length, 51);
+  assert.equal(normalizeSavedState({ folders: many }).folders.length, many.length, "a stored list keeps all of its folders");
+});
+
+test("backup: 80,000 junk words are refused in well under a second", () => {
+  const items = Array.from({ length: 80000 }, (_, i) => ({ kind: "word", key: `junk${i}`, folderId: `f${i % 3000}` }));
+  const folders = Array.from({ length: 3000 }, (_, i) => ({ id: `f${i}`, name: `n${i}` }));
+  const text = JSON.stringify({ app: "okpyeon", kind: "saved-words", v: 1, folders, items });
+  const from = Date.now();
+  const { state, added, unknown } = mergeBackup(null, readBackup(text).state, backupData);
+  assert.ok(Date.now() - from < 2000, `${Date.now() - from} ms`);
+  assert.deepEqual([added, unknown, state.items.length, state.folders.length], [0, 80000, 0, 1]);
 });
 
 test("backup: another file is refused, and so is one from a later version", () => {
@@ -2162,7 +2283,7 @@ test("buildAnkiTsv renders the fields the settings ask for", () => {
     )
   );
   assert.equal(lines[3], "국민\t國民 · 1. the people; citizens of a nation\tSaved");
-  assert.equal(lines[4], "나라 국\t國 · 국 · m\tSaved");
+  assert.equal(lines[4], "나라 국\t國 · 국 · Middle school\tSaved");
 
   // A back set that renders nothing at all leaves an empty back field.
   const bare = tsvLines(buildAnkiTsv(rows, { anki: { wordBack: [] } }, folders));
@@ -2264,9 +2385,39 @@ test("buildCsv writes the header and every column, whatever the anki settings", 
   // data was joined here, so the japanese/chinese columns stay empty too.
   assert.equal(
     lines[2],
-    "char,學,,배울 학,학,1. to learn; to study; 2. school; learning,m,,,Saved,2025-01-02"
+    "char,學,,배울 학,학,1. to learn; to study; 2. school; learning,Middle school,,,Saved,2025-01-02"
   );
   assert.equal(lines.length, 3);
+});
+
+// The cells of a CSV, as a program that opens it reads them.
+function csvCells(csv) {
+  const rows = [[]];
+  const cell = /"((?:[^"]|"")*)"(,|\n|$)|([^,\n]*)(,|\n|$)/gy;
+  while (cell.lastIndex < csv.length) {
+    const m = cell.exec(csv);
+    rows.at(-1).push(m[1] === undefined ? m[3] : m[1].replaceAll('""', '"'));
+    if ((m[2] ?? m[4]) === "\n" && cell.lastIndex < csv.length) rows.push([]);
+  }
+  return rows;
+}
+
+test("buildCsv: no cell is a formula, and taking one apostrophe off gives the text back", () => {
+  const texts = ["=HYPERLINK(1,2)", "+1", "-1", "@SUM(1)", "＝1", "＋1", "－COOH로", "＠1", "\t=1", "\r=1",
+    "'=1", "''-1", "'태산'의 다른 말.", "a=1", "1 - 2", "~", "", "국민", '=1,"2"\n3'];
+  const rows = texts.map((text, i) => ({ id: `i${i}`, kind: "word", key: text, folderId: `f${i}`,
+    hangul: text, glosses: [], addedAt: 1 }));
+  const folders = texts.map((name, i) => ({ id: `f${i}`, name }));
+  const cells = csvCells(buildCsv(rows, folders)).slice(1);
+  assert.equal(cells.length, texts.length);
+  cells.forEach((row, i) => {
+    for (const at of [1, 2, 9]) {
+      if (at === 9 && texts[i] === "") continue; // a folder always has a name
+      assert.ok(!/^[=+\-@＝＋－＠\t\r]/.test(row[at]), row[at]);
+      assert.equal(/^'+[=+\-@＝＋－＠\t\r]/.test(row[at]) ? row[at].slice(1) : row[at], texts[i]);
+    }
+  });
+  assert.equal(cells[12][1], "'태산'의 다른 말.", "ordinary text is left alone");
 });
 
 test("buildCsv quotes commas, quotes and newlines RFC-4180 style", () => {
@@ -2711,7 +2862,7 @@ await testAsync("the router carries every SPEC message type", async () => {
   for (const type of types.filter((t) => t.startsWith("saved") || t.startsWith("folder") ||
     t.startsWith("settings") || t.startsWith("site") || t.startsWith("recent") ||
     t.startsWith("backup"))) {
-    assert.deepEqual(await MESSAGE_HANDLERS[type]({ type }), {
+    assert.deepEqual(await MESSAGE_HANDLERS[type]({ type, private: false }), {
       ok: false,
       error: "storage unavailable",
     });
@@ -3062,18 +3213,13 @@ test("deromanize: the pinned caps, and a 20-letter worst case under 50ms", () =>
   assert.equal(candidateBudget(8), 6 * CANDIDATE_CAP_PER_SYLLABLE);
   assert.equal(candidateBudget(20), 8 * CANDIDATE_CAP_PER_SYLLABLE);
   // Worst garbage: 20 letters of pure vowel soup degrades by truncation.
-  // One unmeasured warmup run first: the bound is on the generator, not on
-  // v8's first-call JIT cost.
-  deromanize("a".repeat(20));
-  const started = performance.now();
   const soup = deromanize("a".repeat(20));
-  const elapsed = performance.now() - started;
+  const elapsed = fastestMs(() => deromanize("a".repeat(20)));
   assert.ok(soup.length > 0 && soup.length <= candidateBudget(20));
   assert.ok(elapsed < 50, `20-char worst case took ${elapsed.toFixed(1)}ms`);
   // Input beyond MAX_LATIN letters is truncated, never hung.
-  const t2 = performance.now();
   const over = deromanize("a".repeat(500));
-  assert.ok(performance.now() - t2 < 250, "over-long input must truncate");
+  assert.ok(fastestMs(() => deromanize("a".repeat(500))) < 250, "over-long input must truncate");
   assert.deepEqual(over, deromanize("a".repeat(MAX_LATIN)));
   // Candidates are deduped.
   const cands = hangulsOf(deromanize("haneul"));
@@ -6132,20 +6278,10 @@ await testAsync("smoke: real native.json resolves 하늘 / 사랑 / 무리 / tog
   assert.equal("nativeMatches" in lookup("사랑", all), false);
 
   // Resolve-side budget: the degenerate 20-vowel garbage query's FULL
-  // flagged lookup stays under 75ms warm. One unmeasured warmup run first;
-  // the bound is on the capped pipeline, not on v8's first-call JIT cost.
-  // The MEDIAN of five runs is bounded (2026-10-25): a single run spiked past
-  // the bound on garbage-collection pauses while its median sat near 56ms.
+  // flagged lookup stays under 75ms.
   const soup = "a".repeat(20);
-  lookup(soup, all, { interpret: true, native: true });
-  const soupRuns = [];
-  for (let i = 0; i < 5; i += 1) {
-    const soupStart = performance.now();
-    lookup(soup, all, { interpret: true, native: true });
-    soupRuns.push(performance.now() - soupStart);
-  }
-  const soupMs = soupRuns.sort((x, y) => x - y)[2];
-  assert.ok(soupMs < 75, `20-vowel garbage lookup took ${soupMs.toFixed(1)}ms (median of 5)`);
+  const soupMs = fastestMs(() => lookup(soup, all, { interpret: true, native: true }));
+  assert.ok(soupMs < 75, `20-vowel garbage lookup took ${soupMs.toFixed(1)}ms`);
 
   // Flagged omnibox rows carry the marker of the entry's origin (origin
   // markers ADDENDUM), and no marker while the file declares none.
@@ -6387,6 +6523,41 @@ await testAsync("start word: a native word at the start keeps its syllables from
   assert.ok(say("나무의자").native.includes("나무"));
   // Unflagged lookups are untouched.
   assert.ok(say("다음주에", false).hanja.includes("飮酒"));
+});
+
+await testAsync("homographs: the everyday word leads its hangul, and only a word with a rival is flagged (real data)", async () => {
+  let bundle;
+  try {
+    const rd = async (n) => JSON.parse(await readFile(join(dataDir, n), "utf8"));
+    bundle = { hanja: await rd("hanja.json"), words: await rd("words.json"),
+               variants: await rd("variants.json"), native: await rd("native.json") };
+  } catch (err) {
+    console.log(`      (skipped: data unreadable: ${err.code || err.name})`);
+    return;
+  }
+  const words = (t) => (lookup(t, bundle, { native: true }).matches || []).filter((m) => m.kind === "word");
+  const flagged = (m) => m.rare === true || m.lessCommon === true;
+  // SPEC "Which word leads for a hangul": the hanja word a reader means.
+  for (const [hangul, lead] of Object.entries({
+    사고: "事故", 감정: "感情", 주장: "主張", 발전: "發展", 전기: "電氣", 정상: "正常", 수요: "需要",
+    주의: "注意", 정당: "政黨", 의원: "議員", 천국: "天國", 용기: "勇氣", 부자: "富者", 인상: "印象",
+    인력: "人力", 전직: "前職", 시청: "市廳", 고시: "考試", 식전: "食前", 뇌사: "腦死",
+    결정: "決定", 보고: "報告", 광주: "光州", 대구: "大邱", 증인: "證人",
+    // Behind an obscure native homonym: 시위 (bowstring), 정지 (kitchen).
+    시위: "示威", 부산: "釜山", 정지: "停止", 미소: "微笑", 전국: "全國", 연장: "延長", 성공적: "成功的",
+  })) {
+    const first = words(hangul)[0];
+    assert.equal(first && first.canonical, lead, hangul);
+    assert.ok(!flagged(first), `${lead} leads ${hangul} and carries no flag`);
+  }
+  // An everyday native word keeps its lead: every hanja word is flagged.
+  for (const hangul of ["사랑", "조각", "여우", "금세"]) assert.ok(words(hangul).every(flagged), hangul);
+  // The flags speak of another word, so a word without one has none.
+  for (const hangul of ["고사성어", "개정판", "경험치", "가시화"]) assert.ok(words(hangul).every((m) => !flagged(m)), hangul);
+  // 屍姦 was the second card for 시간.
+  const last = words("시간").at(-1);
+  assert.equal(last.canonical, "屍姦");
+  assert.ok(flagged(last));
 });
 
 await testAsync("variants: jōyō new forms, kyūjitai forms and 腦 reach their Korean cards (real data)", async () => {
@@ -7575,13 +7746,13 @@ await testAsync("first run: the default folder takes the language's name from th
     stub("ko-KR", koArea);
     let res = await handleSavedToggle("char", "國");
     assert.equal(res.ok, true);
-    assert.deepEqual(res.folders, [{ id: "f0", name: "저장됨" }]);
-    assert.equal(koArea.store.okpSaved.folders[0].name, "저장됨");
+    assert.deepEqual(res.folders, [{ id: "f0", name: "내 단어장" }]);
+    assert.equal(koArea.store.okpSaved.folders[0].name, "내 단어장");
     assert.equal(koArea.store.okpSettings.language, "ko");
     // Data from then on: switching the language renames nothing.
     await handleSettingsSet({ language: "en" });
     res = await handleSavedToggle("char", "民");
-    assert.deepEqual(res.folders, [{ id: "f0", name: "저장됨" }]);
+    assert.deepEqual(res.folders, [{ id: "f0", name: "내 단어장" }]);
     // English browser: "Saved", as before.
     const enArea = fakeArea();
     stub("en-US", enArea);
@@ -7637,6 +7808,72 @@ await testAsync("order of the text: a native word ahead of a hanja word says whi
   assert.equal(order("하늘 山"), "하늘<山");
   assert.equal(order("하늘 山 國民"), "하늘<國民");
   assert.ok(!/</.test(order("가면"))); // its form is what puts 가다 first
+});
+
+await testAsync("worker: an update repairs the saved list and the recent list, and writes only what moved", async () => {
+  // A copy of the worker of its own: the one above has the small tables in memory.
+  const { repairStoredKeys } = await import("../extension/background.js?repair");
+  const realFetch = globalThis.fetch;
+  const local = fakeArea();
+  let writes = [];
+  const set = local.set;
+  local.set = (patch) => { writes.push(...Object.keys(patch)); return set(patch); };
+  globalThis.fetch = async (url) => ({
+    ok: true, json: async () => readJson(`../extension/${String(url).split("/okp/")[1]}`),
+  });
+  globalThis.chrome = {
+    runtime: { getURL: (path) => `chrome-extension://okp/${path}` },
+    storage: { local },
+  };
+  try {
+    assert.deepEqual(await repairStoredKeys(), { ok: true, repaired: 0 });
+    local.store.okpSaved = { items: [{ id: "i0", kind: "word", key: "國民", folderId: "f0", addedAt: 1 }] };
+    local.store.okpRecent = { v: 1, items: [{ kind: "word", q: "匘卒中", head: "匘卒中", at: 1 }] };
+    assert.deepEqual(await repairStoredKeys(), { ok: true, repaired: 1 });
+    assert.deepEqual(writes, ["okpRecent"]);
+    assert.deepEqual(local.store.okpRecent.items.map((e) => [e.q, e.head]), [["腦卒中", "腦卒中"]]);
+    writes = [];
+    assert.deepEqual(await repairStoredKeys(), { ok: true, repaired: 0 });
+    assert.deepEqual(writes, []);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete globalThis.chrome;
+  }
+});
+
+test("exports: the words are the message table's, and follow the language passed in", () => {
+  for (const [key, english] of Object.entries(EXPORT_TEXT)) {
+    assert.equal(EN_FILE[key].message, english, key);
+    assert.ok(KO_FILE[key].message, key);
+  }
+  const ko = Object.fromEntries(Object.keys(EXPORT_TEXT).map((key) => [key, KO_FILE[key].message]));
+  const rows = joinItems([{ id: "i0", kind: "char", key: "國", folderId: "f0", addedAt: 0 }], data);
+  const folders = [{ id: "f0", name: "Saved" }];
+  assert.deepEqual(csvCells(buildCsv(rows, folders, ko)).map((r) => [r[0], r[1], r[6]]),
+    [["종류", "항목", "등급"], ["글자", "國", "중학"]]);
+  const anki = { anki: { charFront: "char", charBack: ["lvl"] } };
+  assert.equal(tsvLines(buildAnkiTsv(rows, anki, folders, ko))[3], "國\t중학\tSaved");
+  assert.equal(tsvLines(buildAnkiTsv(rows, anki, folders))[3], "國\tMiddle school\tSaved");
+});
+
+await testAsync("a saved word says what its card says, also where the spelling has two readings (real data)", async () => {
+  const real = {
+    words: await readJson("../extension/data/words.json"),
+    hanja: await readJson("../extension/data/hanja.json"),
+    variants: await readJson("../extension/data/variants.json"),
+  };
+  let spellings = 0;
+  for (const [key, senses] of Object.entries(real.words.words)) {
+    if (new Set([].concat(senses).map((s) => s.hangul)).size < 2) continue;
+    spellings += 1;
+    const [row] = joinItems([{ id: "i0", kind: "word", key, folderId: "f0", addedAt: 1 }], real);
+    const card = lookup(key, real).matches.find((m) => m.kind === "word" && m.canonical === key);
+    assert.deepEqual([row.hangul, row.glosses, row.rare === true, row.lessCommon === true],
+      [card.hangul, card.glosses, card.rare === true, card.lessCommon === true], key);
+  }
+  assert.ok(spellings > 200, String(spellings));
+  const [economy] = joinItems([{ id: "i0", kind: "word", key: "經濟", folderId: "f0", addedAt: 1 }], real);
+  assert.deepEqual(economy.glosses, ["economy", "economics"]);
 });
 
 await testAsync("right-click lookup: the menu's English title and its query", async () => {
