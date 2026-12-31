@@ -75,19 +75,19 @@ To search from the address bar, type `hj`, a space, and the word.
 
 ![Character card](screenshots/2-character.png)
 
-![Japanese page lookup](screenshots/6-japanese-page.png)
+![Japanese page lookup](screenshots/4-japanese-page.png)
 
 ![Character parts](screenshots/7-parts.png)
 
-![Sidebar search](screenshots/4-sidebar-search.png)
+![Sidebar search](screenshots/6-sidebar-search.png)
 
-![Sidebar search in Korean](screenshots/ko/4-sidebar-search.png)
+![Sidebar search in Korean](screenshots/ko/3-sidebar-search.png)
 
 *The same in Korean language mode, with 우리말샘 definitions.*
 
 ![Saved words](screenshots/5-saved-words.png)
 
-![Dark mode](screenshots/9-dark-mode.png)
+![Dark mode](screenshots/8-dark-mode.png)
 
 ## Install
 

@@ -29,7 +29,7 @@
 
   var EN = {
     "appName": "Okpyeon: Korean Hanja Popup Dictionary",
-    "appDesc": "Highlight a Korean word to see its hanja, or highlight hanja, hanzi, or kanji to see the Korean reading and English meaning.",
+    "appDesc": "Highlight a Korean word to see its hanja and English meaning, or hanja, hanzi, or kanji to read them in Korean. Works offline.",
     "level_m": "Middle school",
     "level_h": "High school",
     "level_a": "Advanced",

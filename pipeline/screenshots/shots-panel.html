@@ -17,7 +17,9 @@
   Query parameters:
     view=search|saved|settings   which view to show
     q=TEXT                       type TEXT into the search field and search
-    collapse=NAME,NAME           collapse these saved folders by name (or prefix)
+    folder=ID                    show one saved folder (f0, f1 or f2)
+    check=0,1,2                  tick these rows of the saved list
+    export=1                     open the Export menu
     expand=madeof                open the card's "Made of" row, as a tap does
     set=KEY,KEY                  settings keys to turn on (e.g. set=nativeWords)
     lang=ko                      the Korean UI: the ko message table is installed
@@ -128,14 +130,21 @@ if (params.get("expand") === "madeof") {
   if (row) row.click();
   await sleep(400);
 }
-// Folders to close, by their staged id.
-if (view === "saved") {
-  const head = (id) => [...document.querySelectorAll(".saved-folder")].find((h) =>
-    h.textContent.includes(saved.folders.find((f) => f.id === id).name));
-  for (const id of (params.get("collapse") || "").split(",").filter(Boolean)) {
-    head(id).querySelector(".saved-folder-name").click();
-    await sleep(400);
-  }
+// One folder, some of its rows ticked and the Export menu open, each by the
+// control a user has for it.
+if (params.get("folder")) {
+  const select = document.querySelector(".view--saved select");
+  select.value = params.get("folder");
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  await sleep(400);
+}
+for (const i of (params.get("check") || "").split(",").filter(Boolean)) {
+  document.querySelectorAll(".saved-row .saved-check")[Number(i)].click();
+  await sleep(150);
+}
+if (params.get("export")) {
+  document.querySelector(".saved-export").click();
+  await sleep(400);
 }
 
 // Nothing should read as focused: a caret ring is not part of the story.
