@@ -464,6 +464,14 @@
   "search_error": {
     "message": "검색에 실패했습니다. 다시 시도하세요."
   },
+  "search_count": {
+    "message": "결과 $COUNT$개",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "scope_all": {
     "message": "전체 단어"
   },
@@ -643,6 +651,48 @@
   "csv_desc": {
     "message": "모든 항목이 들어간 스프레드시트"
   },
+  "csv_kind": {
+    "message": "종류"
+  },
+  "csv_key": {
+    "message": "항목"
+  },
+  "csv_hangul": {
+    "message": "한글"
+  },
+  "csv_eumhun": {
+    "message": "음훈"
+  },
+  "csv_readings": {
+    "message": "음"
+  },
+  "csv_definitions": {
+    "message": "뜻풀이"
+  },
+  "csv_level": {
+    "message": "등급"
+  },
+  "csv_japanese": {
+    "message": "일본어 독음"
+  },
+  "csv_chinese": {
+    "message": "중국어 독음"
+  },
+  "csv_folder": {
+    "message": "폴더"
+  },
+  "csv_added": {
+    "message": "저장한 날짜"
+  },
+  "csv_kind_word": {
+    "message": "단어"
+  },
+  "csv_kind_char": {
+    "message": "글자"
+  },
+  "csv_kind_native": {
+    "message": "고유어"
+  },
   "saved_exportUnavailable": {
     "message": "내보내기를 사용할 수 없습니다."
   },
@@ -657,6 +707,14 @@
   },
   "saved_nameNeeded": {
     "message": "폴더 이름을 입력하세요."
+  },
+  "saved_nameLong": {
+    "message": "폴더 이름은 $MAX$자까지 쓸 수 있습니다.",
+    "placeholders": {
+      "max": {
+        "content": "$1"
+      }
+    }
   },
   "saved_deleteFolder": {
     "message": "‘$FOLDER$’ 폴더를 삭제할까요?",
@@ -810,6 +868,22 @@
       }
     }
   },
+  "backup_unknown": {
+    "message": "사전에 없어 제외: $COUNT$개.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backup_shortened": {
+    "message": "폴더 이름 $COUNT$개를 줄였습니다.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "backup_invalid": {
     "message": "옥편 백업 파일이 아닙니다."
   },
@@ -948,6 +1022,9 @@
   },
   "example_roman": {
     "message": "‘국민’을 로마자로 쓴 것"
+  },
+  "example_homonym": {
+    "message": "소리가 같은 여러 단어"
   },
   "example_page": {
     "message": "웹 페이지에서는 단어를 드래그하거나 $KEY$+클릭하세요.",

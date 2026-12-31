@@ -775,7 +775,7 @@
       var changed = msg.type === "folderCreate"
         ? S.createFolder(state, msg.name)
         : S.renameFolder(state, msg.id, msg.name);
-      if (changed.error !== null) return { ok: false, error: changed.error };
+      if (changed.error !== null) return needReal().B.folderError(changed.error);
       savedRecord = changed.state;
       return { ok: true, folder: changed.folder };
     }
@@ -815,6 +815,10 @@
 
     if (msg.type === "recentAdd") {
       recentAddCalls.push(msg.entry);
+      // The worker's rule. As in the browser, the sidebar has no tab to vouch
+      // for it, and the page popup has.
+      var sender = globalThis.__okpyeonEmbed ? {} : { tab: { incognito: false } };
+      if (needReal().B.isPrivateLookup(msg, sender)) return { ok: true, added: false };
       if (readSettings(state).recentLookups === false) return { ok: true, added: false };
       if (S.normalizeRecentEntry(msg.entry) === null) return { ok: true, added: false };
       recentClock += 1000;
@@ -840,9 +844,10 @@
     if (msg.type === "backupLoad") {
       var backup = S.readBackup(msg.text);
       if (backup.error !== null) return { ok: false, error: backup.error };
-      var loaded = S.mergeBackup(state, backup.state);
+      var loaded = S.mergeBackup(state, backup.state, savedJoinData(false, false));
       savedRecord = loaded.state;
-      return { ok: true, added: loaded.added, already: loaded.already };
+      return { ok: true, added: loaded.added, already: loaded.already,
+               unknown: loaded.unknown, shortened: loaded.shortened };
     }
 
     if (msg.type === "savedExport") {
@@ -855,13 +860,20 @@
         S.resolveExportSelection(state, { ids: msg.ids, folderIds: msg.folderIds, all: msg.all }),
         savedJoinData(B.exportWantsSino(current), B.exportWantsKo(current, csv ? "csv" : "anki")));
       var skipped = rows.filter(function (r) { return r.missing === true; }).length;
-      return {
-        ok: true,
-        tsv: csv ? S.buildCsv(rows, state.folders) : S.buildAnkiTsv(rows, current, state.folders),
-        count: rows.length - skipped,
-        skipped: skipped,
-        filename: B.exportFilename(csv ? "csv" : "anki", SAVED_EXPORT_DATE)
-      };
+      // The worker's exportText, from the same tables as messagesGet.
+      return Promise.resolve(current.language === "ko" ? messagesTable("ko") : null).then(function (table) {
+        var text = {};
+        Object.keys(S.EXPORT_TEXT).forEach(function (key) {
+          text[key] = table && table.ok ? table.messages[key].message : S.EXPORT_TEXT[key];
+        });
+        return {
+          ok: true,
+          tsv: csv ? S.buildCsv(rows, state.folders, text) : S.buildAnkiTsv(rows, current, state.folders, text),
+          count: rows.length - skipped,
+          skipped: skipped,
+          filename: B.exportFilename(csv ? "csv" : "anki", SAVED_EXPORT_DATE)
+        };
+      });
     }
 
     return { ok: false, error: "unknown message type" };

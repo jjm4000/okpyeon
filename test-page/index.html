@@ -5661,15 +5661,18 @@
       await fake.sendMessage({ type: "settingsSet",
         patch: { anki: { wordBack: ["hangul"], charBack: ["eumhun"] } } });
       var exKoNoDefs = await fake.sendMessage({ type: "savedExport", all: true, format: "anki" });
-      check("export: the CSV definitions column is English under English and the Korean senses under 한국어, header unchanged",
+      check("export: the CSV is in the language of the interface: its header, its definitions and its levels",
         exEn.ok === true && exKoCsv.ok === true &&
-        exKoCsv.tsv.split("\n")[0] === exEn.tsv.split("\n")[0] &&
+        exKoCsv.tsv.split("\n")[0] ===
+          "종류,항목,한글,음훈,음,뜻풀이,등급,일본어 독음,중국어 독음,폴더,저장한 날짜" &&
         /^kind,key,hangul,eumhun,readings,definitions,/.test(exEn.tsv) &&
+        exportLine(exEn, "char,學,").indexOf(",Middle school,") > 0 &&
+        exportLine(exKoCsv, "글자,學,").indexOf(",중학,") > 0 &&
         exportLine(exEn, "word,學生,").indexOf(",1. student; pupil,") > 0 &&
-        exportLine(exKoCsv, "word,學生,").indexOf(",학예를 배우는 사람. / 학교에 다니면서 공부하는 사람.,") > 0 &&
-        exportLine(exKoCsv, "char,學,").indexOf(",어떤 원리에 따라 조직된 지식의 체계. / ‘학문’의 뜻을 더하는 접미사.,") > 0 &&
-        exportLine(exKoCsv, "char,生,").indexOf(",1. to be born; to live; 2. raw; fresh,") > 0,
-        exportLine(exKoCsv, "word,學生,") + " | " + exportLine(exEn, "word,學生,"));
+        exportLine(exKoCsv, "단어,學生,").indexOf(",학예를 배우는 사람. / 학교에 다니면서 공부하는 사람.,") > 0 &&
+        exportLine(exKoCsv, "글자,學,").indexOf(",어떤 원리에 따라 조직된 지식의 체계. / ‘학문’의 뜻을 더하는 접미사.,") > 0 &&
+        exportLine(exKoCsv, "글자,生,").indexOf(",1. to be born; to live; 2. raw; fresh,") > 0,
+        exportLine(exKoCsv, "단어,學生,") + " | " + exportLine(exEn, "word,學生,"));
       check("export: the Anki definitions field follows the same rule",
         exKoAnki.ok === true &&
         exportLine(exKoAnki, "學生\t") === "學生\t학생 · 학예를 배우는 사람. / 학교에 다니면서 공부하는 사람.\tSaved" &&
