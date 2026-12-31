@@ -457,6 +457,9 @@
     "  background: var(--bg); border: 1px solid var(--edge); border-radius: 5px;",
     "  padding: 2px 4px;",
     "}",
+    // The names of the reader's folders, in no font a page could have taken
+    // over: not even in the private ones, whose names it can find out.
+    ".savebubble-folder, .savebubble-name { font-family: system-ui, sans-serif; }",
     ".savebubble-controls { display: flex; gap: 6px; margin-top: 6px; }",
     ".savebubble-create, .savebubble-cancel {",
     "  flex: 0 0 auto; font: inherit; font-size: 11px; font-weight: 600;",
@@ -908,14 +911,18 @@
     // Two diagonal strokes in the panel's corner, over the content and beside
     // it in the tree, so they stay put while the cards scroll. They take no
     // clicks: a press there goes to the panel, which tells a drag from a click.
+    // Only over the scrollbar, which would keep the press, they do.
     ".grip {",
     "  --grip: rgba(0, 0, 0, 0.3);",
-    "  position: absolute; right: 1px; bottom: 1px; width: 15px; height: 15px;",
+    "  position: absolute; right: 1px; bottom: 1px;",
+    "  width: " + RESIZE_ZONE + "px; height: " + RESIZE_ZONE + "px;",
     "  pointer-events: none; border-bottom-right-radius: 9px;",
-    "  background-image: linear-gradient(135deg,",
+    "  background: linear-gradient(135deg,",
     "    transparent 0 30%, var(--grip) 30% 42%,",
-    "    transparent 42% 58%, var(--grip) 58% 70%, transparent 70% 100%);",
+    "    transparent 42% 58%, var(--grip) 58% 70%, transparent 70% 100%)",
+    "    right bottom / 15px 15px no-repeat;",
     "}",
+    ".grip.over-bar { pointer-events: auto; cursor: nwse-resize; }",
     "@media (prefers-color-scheme: dark) { .grip { --grip: rgba(255, 255, 255, 0.34); } }",
     "@media (forced-colors: active) { .grip { --grip: CanvasText; } }",
     "@media print { .grip { display: none; } }",
@@ -1299,16 +1306,22 @@
     // the native hit area is a handful of pixels, it scrolls the content when
     // missed, and it takes a plain click away from the row under it. The grip
     // is a picture that lets everything through (see .grip).
-    panel.addEventListener("mousedown", function (ev) {
-      if (ev.button !== 0 || !inResizeCorner(ev)) return;
-      if (saveBubble && saveBubble.node.contains(ev.target)) return;
-      ev.preventDefault();   // no drag-select
-      dragState = { x: ev.clientX, y: ev.clientY, moved: false, w: 0, h: 0 };
-    }, true);
+    var grip = shadow.querySelector(".grip");
+    [panel, grip].forEach(function (node) {
+      node.addEventListener("mousedown", function (ev) {
+        if (ev.button !== 0 || !inResizeCorner(ev)) return;
+        if (saveBubble && saveBubble.node.contains(ev.target)) return;
+        ev.preventDefault();   // no drag-select
+        dragState = { x: ev.clientX, y: ev.clientY, moved: false, w: 0, h: 0 };
+      }, true);
 
-    // The cursor says what a drag from here does.
-    panel.addEventListener("mousemove", function (ev) {
-      panel.classList.toggle("corner", !!dragState || inResizeCorner(ev));
+      // The cursor says what a drag from here does.
+      node.addEventListener("mousemove", function (ev) {
+        var corner = inResizeCorner(ev);
+        var bar = panel.getBoundingClientRect().left + panel.clientLeft + panel.clientWidth;
+        panel.classList.toggle("corner", !!dragState || corner);
+        grip.classList.toggle("over-bar", corner && ev.clientX >= bar);
+      });
     });
 
     listen(window, "mousemove", function (ev) {

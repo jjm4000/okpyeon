@@ -2309,6 +2309,28 @@
     }));
     check("moving with no button down does not size the popup", !api.isUserSized());
 
+    // A scrollbar keeps the mouse to itself once pressed, so where it reaches
+    // into the corner the grip takes the press. The headless browser draws no
+    // scrollbars: the panel gets the width it has beside one.
+    api.showAt(anchor, fake.__lookup("국").matches);
+    api.resizePanel(300, 220);
+    var barPanel = panelEl();
+    var barGrip = barPanel.nextSibling;
+    var barBox = barPanel.getBoundingClientRect();
+    Object.defineProperty(barPanel, "clientWidth", { configurable: true, value: 288 });
+    function hoverPanel(x) {
+      barPanel.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: x, clientY: barBox.bottom - 6 }));
+      return getComputedStyle(barGrip).pointerEvents;
+    }
+    var overBar = hoverPanel(barBox.right - 5);
+    var besideBar = hoverPanel(barBox.right - 16);
+    check("the grip takes a press over the scrollbar, and leaves the content beside it alone",
+      overBar === "auto" && besideBar === "none", overBar + " " + besideBar);
+    hoverPanel(barBox.left + 10);
+    delete barPanel.clientWidth;
+    api.resetPanelSize();
+    api.showAt(anchor, fake.__lookup("국").matches);
+
     // A mousedown away from the corner is an ordinary interaction.
     api.showAt(anchor, fake.__lookup("국").matches);
     var mid = api.hostRect();
@@ -6155,8 +6177,12 @@
     folderList.options[0].textContent = "A folder with a very long name indeed, longer than the popup is wide";
     check("saved words: the save bubble is as wide whatever the folders are called",
       api.saveBubble().getBoundingClientRect().width === shortNames, String(shortNames));
+    var folderFont = getComputedStyle(folderList).fontFamily;
     folderList.value = "okp:new-folder";
     folderList.dispatchEvent(new Event("change", { bubbles: true }));
+    check("fonts: folder names are drawn in no font with a name, so no page can take one over",
+      folderFont === "system-ui, sans-serif" &&
+      getComputedStyle(api.saveBubble().querySelector(".savebubble-name")).fontFamily === folderFont, folderFont);
     var foldersBefore = store.state().folders.length;
     api.saveBubble().querySelector(".savebubble-name").value = "  ";
     api.saveBubble().querySelector(".savebubble-create").click();
