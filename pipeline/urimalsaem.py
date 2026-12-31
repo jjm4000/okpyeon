@@ -457,6 +457,17 @@ def clean_definition(text):
     return RE_WS.sub(" ", s).strip()
 
 
+# Marks inside a hanja origin: ▽ after a character read in an altered way
+# (困難▽ for 곤란), a soft hyphen, <equ> around a coded character. A key
+# that keeps one matches no word of ours.
+RE_ORIGIN_MARK = re.compile("[▽\u00ad]|</?equ>")
+
+
+def clean_origin(orig, ltype):
+    return (html.unescape(RE_ORIGIN_MARK.sub("", orig)) if ltype == "한자"
+            else orig)
+
+
 def split_origins(pairs):
     """[(original_language, language_type)] -> alternatives.
 
@@ -471,7 +482,7 @@ def split_origins(pairs):
         if ltype == "/(병기)":
             alts.append([])
         else:
-            alts[-1].append((orig, ltype))
+            alts[-1].append((clean_origin(orig, ltype), ltype))
     return [a for a in alts if a]
 
 
@@ -1132,8 +1143,12 @@ def build(inter, words_out, native_words, chars_out, variant_map,
             glyph_keys.append(key)
         if rank == 0:
             direct_keys.add(key)
+        # The senses of the sound the card shows come first: 埃及 is 애급 and
+        # 애굽 in the corpus, 議論 의논 and 의론.
+        sounds = [s["hangul"] for s in words_out[key]]
+        rows.sort(key=lambda r: sounds.index(r[2]) if r[2] in sounds else 9)
         ko_words[key] = {"d": _defs(rows), "s": rows[0][0]}
-        if not any(r[2] == s["hangul"] for r in rows for s in words_out[key]):
+        if not any(r[2] in sounds for r in rows):
             hangul_disagree += 1
     # Fan-out (integrator rule): a directly decorated key also decorates
     # every glyph-twin words.json key that has no direct decoration of its
