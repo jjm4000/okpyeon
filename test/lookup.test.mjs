@@ -7270,6 +7270,51 @@ const readBundle = async () => {
   return bundle;
 };
 
+await testAsync("a hangul run is split where the least is left unexplained (real data)", async () => {
+  const bundle = await readBundle();
+  const say = (run, native = true) => {
+    const r = lookup(run, bundle, { native });
+    return {
+      hanja: [...new Map(r.matches.filter((m) => m.kind === "word").map((m) => [m.surface, m.canonical])).values()],
+      surfaces: [...new Set(r.matches.filter((m) => m.kind === "word").map((m) => m.surface))],
+      native: [...new Set((r.nativeMatches || []).map((m) => m.word))],
+    };
+  };
+  // The longest word from the left broke these: 經濟性 + 장률, 下草, 理順.
+  for (const [run, ...surfaces] of [
+    ["경제성장률", "경제", "성장"], ["율하초등학교", "초등학교"], ["우선협상자", "우선", "협상"],
+    ["제시간에", "시간"], ["이순간을", "순간"], ["저사람이"], ["재출혈이", "출혈"], ["재시험을", "시험"],
+    ["전재산을", "재산"], ["부보안관", "보안관"], ["한시간만", "시간"], ["공군기지", "공군", "기지"],
+    ["영화배우", "영화", "배우"], ["비밀문서를", "비밀", "문서"],
+    // An ending is no word: 法的, 奇蹟, 沈海, 歌謠, 西部, 去夜 and 介意 came out of these.
+    ["합법적인", "합법"], ["정기적으로", "정기"], ["명심해라", "명심"], ["치사하게", "치사"], ["작동시켜", "작동"],
+    ["일생일대의", "일생", "일대"], ["남자가요", "남자"], ["수십개의", "수십"], ["존경심을", "존경"],
+    ["환자분의", "환자"], ["몇개의"], ["속상한"], ["로날도가"], ["어디서부터"], ["알게될거야"],
+  ]) assert.deepEqual(say(run).surfaces, surfaces, run);
+  assert.deepEqual(say("감정적인").hanja, ["感情的"], "the word with 的 when there is one");
+  assert.deepEqual(say("비현실적인").hanja, ["現實的"], "one syllable may stand before it");
+  // A word stays whole, however rare it is.
+  for (const run of ["감정서", "시간적"]) assert.deepEqual(say(run).surfaces, [run], run);
+
+  // Native words count, and so does the verb form a run ends in.
+  for (const [run, ...native] of [
+    ["저사람이", "사람"], ["다음주에", "다음"], ["여러가지", "여러", "가지"], ["마찬가지예요", "마찬가지"],
+    ["엉망진창이야", "엉망"], ["필요없어", "없다"], ["짜증나게", "짜증", "나다"], ["저주받은", "받다"],
+    ["어디갔어", "어디", "가다"], ["필요가있어요", "있다"], ["걱정마세요", "걱정", "말다"],
+  ]) for (const word of native) assert.ok(say(run).native.includes(word), `${run}: ${word}`);
+  assert.deepEqual(say("상황보고").surfaces, ["상황", "보고"]);
+  assert.deepEqual(say("우리보고").native.slice(-1), ["보다"]);
+  assert.deepEqual(say("케이트는"), { hanja: [], surfaces: [], native: [] }, "a name, and 트는 no verb of it");
+  // Unflagged, the native table has no part in it.
+  assert.deepEqual(say("경제성장률", false).surfaces, ["경제", "성장"]);
+
+  // Particles and endings that were read as nothing or as a word.
+  for (const [run, word] of [["나로서는", "나"], ["너하고는", "너"], ["너야말로", "너"], ["이제부턴", "이제"],
+    ["그때까진", "그때"], ["하자꾸나", "하다"], ["말하건대", "말하다"], ["주옵소서", "주다"]]) {
+    assert.equal(say(run).native[0], word, run);
+  }
+});
+
 await testAsync("the likelier reading of a run leads, and a plausible second one stays (real data)", async () => {
   const bundle = await readBundle();
   // The cards in the order the popup draws them: a form of a verb and a
@@ -7385,7 +7430,8 @@ await testAsync("the likelier reading of a run leads, and a plausible second one
   shows("엄만", "엄마");
   shows("걸음만", "걸음");
   // A word cut out of the middle of an unknown one.
-  assert.deepEqual(say("요한복음"), []);
+  assert.deepEqual(say("마사하루"), []);
+  assert.deepEqual(say("요한복음"), ["福音"], "and 韓服 is not cut out of it");
   // 말해주렴 (Tell me!) showed 海州, a city, out of its middle.
   assert.deepEqual(say("말해주렴"), ["말하다", "주다"]);
 

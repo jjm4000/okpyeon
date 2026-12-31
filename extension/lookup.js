@@ -202,9 +202,8 @@ function respell(items, wordTable, also) {
 const wordFrequency = (senses) => Math.min(...[].concat(senses).map((sense) => (sense && sense.f) ?? Infinity));
 
 /**
- * Shared greedy longest-match segmentation core. Used three times: rule 3
- * (Han runs), rule 3b (Hangul runs) and the word-parts addendum, which differ
- * only in their key table, length bounds and — for word parts — an exclusion.
+ * Greedy longest-match segmentation, for rule 3 (Han runs). A hangul run is
+ * split by splitHangulRun.
  *
  * At each position it tries the longest candidate first and accepts the first
  * one `isWord` approves; a rejected position advances by a single item.
@@ -249,9 +248,6 @@ function greedySegment(items, isWord, minLen, maxLen, respelled) {
   }
   return segments;
 }
-
-/** Wrap a plain char array as segmentation items with surface === canonical. */
-const asItems = (chars) => chars.map((ch) => ({ surface: ch, canonical: ch }));
 
 /**
  * Rule 3: greedy longest-match segmentation of a single Han run.
@@ -307,21 +303,253 @@ export function wordAt(run, at, data) {
 }
 
 /**
- * Rule 3b: greedy longest-match segmentation of a single Hangul run against
- * `byHangul`. Spans of 1 syllable are never matched; unmatched syllables
- * produce nothing at all (there are no hangul "char" cards).
+ * The prices of a split (splitHangulRun). They were fitted on half of 40,000
+ * compounds of 우리말샘 that words.json does not have and checked on the other
+ * half, and then read against 60,000 runs of the subtitle list.
+ */
+const SPLIT = {
+  // A word: less for each syllable past the second, more for each bucket of
+  // rarity and for a word with no English.
+  word: 2, native: 2.5, longer: 0.45, bucket: 0.2, unglossed: 0.5, lessCommon: 0.5, rare: 1,
+  // A syllable no word covers: the first of the run, one of DETERMINERS or
+  // NOUN_PREFIXES there, one between words, the last, one of NOUN_SUFFIXES.
+  first: 4, determiner: 2.5, prefix: 3, middle: 3, last: 3.5, suffix: 2.5,
+  // What follows the last word (endingOf). likeWord is an ending that is also
+  // a hanja word (여자가요 and 歌謠), afterFirst one after a lone first syllable.
+  ending: 0.5, particle: 1, likeWord: 2, adjectival: 2.7, verb: 2, afterFirst: 1.5,
+};
+
+/**
+ * The syllables that most often stand before a word of two syllables to make
+ * one of three (非現實), and after one (現實性), in words.json. Text writes
+ * this, my and one together with a word too (이순간을, 한시간), and the nouns
+ * of place and time, the last of NOUN_SUFFIXES (고통속에).
+ */
+const NOUN_PREFIXES = new Set("비무초재반순탈총준항범신미고역불부과");
+const DETERMINERS = new Set("이그저내제한두세네몇");
+const NOUN_SUFFIXES = new Set("적자기성사화제장법인지학가원부관소수증선권대어물력병계식국금점체전차도서실론품범감량비형회시주상문표업염과판율심군구석률분애명중쪽씨날" +
+  "속후때앞뒤밖안위하밤");
+
+/** The splits and the endings already read, per bundle, as readMemos holds the runs. */
+const splitMemos = new WeakMap();
+
+function splitMemoOf(bundle) {
+  let memo = splitMemos.get(bundle);
+  if (memo === undefined) {
+    memo = { splits: new Map(), endings: new Map() };
+    splitMemos.set(bundle, memo);
+  }
+  return memo;
+}
+
+/** map.get(key), made and kept when it is not there yet. */
+function remembered(map, key, make) {
+  let value = map.get(key);
+  if (value === undefined) {
+    value = make();
+    if (map.size >= READ_MEMO_CAP) map.clear();
+    map.set(key, value);
+  }
+  return value;
+}
+
+/**
+ * Rule 3b: the words of a single hangul run, by the split of the whole run
+ * that leaves the least unexplained (Split ADDENDUM, 2026-12-31). It used to
+ * take the longest word from the left, which broke 경제성장률 into 經濟性 and
+ * a rest that is nothing.
+ *
+ * Every split has a price. A syllable no word covers costs more than a word,
+ * most of all the first one, and what can follow a noun costs less than a
+ * word: 정기적으로 is 定期 with an ending and not 奇蹟 with a syllable on each
+ * side. At equal prices the longer first word stays. A run that is a word is
+ * that word.
+ *
+ * With `native` the native words of the run count as words too. A syllable
+ * no word covers produces nothing (there are no hangul "char" cards).
  *
  * @param {string[]} run single Hangul run (array of syllables)
- * @param {object} byHangul words.json `byHangul` object
- * @param {number} [maxLen] longest span to try (words.json `maxHangulLen`)
- * @returns {Array<{start:number, length:number, surface:string}>} matched spans
+ * @param {object} bundle the data tables
+ * @param {boolean} native whether the native table is asked
+ * @returns {Array<{start:number, length:number, surface:string, hanja:boolean, verb?:true}>}
+ *          the words in order; `hanja` is false for one only the native table
+ *          has, and `verb` marks the verb form a run ends in
  */
-export function segmentHangulRun(run, byHangul, maxLen = MAX_HANGUL_WORD_LEN) {
-  const isWord = (key) =>
-    hasOwn(byHangul, key) && Array.isArray(byHangul[key]) && byHangul[key].length > 0;
-  return greedySegment(asItems(run), isWord, MIN_HANGUL_WORD_LEN, maxLen)
-    .filter((seg) => seg.kind === "word")
-    .map((seg) => ({ start: seg.start, length: seg.length, surface: seg.surface }));
+function splitHangulRun(run, bundle, native) {
+  const surface = run.join("");
+  return remembered(splitMemoOf(bundle).splits, (native ? "+" : "") + surface, () => {
+    const maxLen = Math.max(maxHangulLenOf(bundle.words), native ? nativeMaxLenOf(bundle.native) : 0);
+    const { price, hanja } = run.length < MIN_HANGUL_WORD_LEN ? { price: Infinity } : wordPrice(surface, bundle, native);
+    if (run.length <= maxLen && price < Infinity) return [{ start: 0, length: run.length, surface, hanja }];
+    return cheapestSplit(run, bundle, native, maxLen);
+  });
+}
+
+function cheapestSplit(run, bundle, native, maxLen) {
+  const count = run.length;
+  const { endings } = splitMemoOf(bundle);
+  const endingAt = (at, after) => {
+    const before = run.slice(Math.max(0, at - 2), at).join("");
+    const tail = run.slice(at).join("");
+    return remembered(endings, `${before.slice(-1)}${before.length}${after}${tail}`,
+      () => endingOf(before, tail, bundle, after));
+  };
+  // best[i] is the cheapest split of what follows syllable i: its first word,
+  // if one starts there, and the ending that follows, if the rest is one.
+  const best = new Array(count + 1);
+  best[count] = { price: 0, word: null, ending: null };
+  const withRest = (at, price, word, ending) => ending !== null && ending.price < best[at].price
+    ? { price: price + ending.price, word, ending }
+    : { price: price + best[at].price, word, ending: null };
+  for (let i = count - 1; i >= 0; i -= 1) {
+    const ending = i === count - 1 ? null : endingAt(i + 1, "syllable");
+    const closes = i === count - 1 || (ending !== null && ending.price < best[i + 1].price);
+    let bare = SPLIT.middle;
+    if (i === 0) {
+      bare = DETERMINERS.has(run[0]) ? SPLIT.determiner : NOUN_PREFIXES.has(run[0]) ? SPLIT.prefix : SPLIT.first;
+      // 분하고 is 분하다, whether the dictionary has it or not, and not 分下.
+      if (closes && run[1] !== "하") bare += SPLIT.afterFirst;
+    }
+    else if (closes) bare = NOUN_SUFFIXES.has(run[i]) ? SPLIT.suffix : SPLIT.last;
+    best[i] = withRest(i + 1, bare, null, ending);
+    for (let length = Math.min(maxLen, count - i); length >= MIN_HANGUL_WORD_LEN; length -= 1) {
+      const surface = run.slice(i, i + length).join("");
+      const at = i + length;
+      // 개의 is 개 with a particle before it is 介意, and more so inside a run.
+      if (i > 0 && at === count && surface !== REPORT && RUN_LEADS.has(surface) && RUN_LEADS.get(surface) !== surface) continue;
+      const { price, hanja, kind } = wordPrice(surface, bundle, native);
+      if (price + Math.min(SPLIT.ending, best[at].price) > best[i].price) continue;
+      const tried = withRest(at, price, { start: i, length, surface, hanja }, at === count ? null : endingAt(at, kind));
+      if (tried.price < best[i].price || (best[i].word === null && tried.price === best[i].price)) best[i] = tried;
+    }
+  }
+  const words = [];
+  for (let i = 0; i < count;) {
+    const { word, ending } = best[i];
+    if (word !== null) words.push(word);
+    i += word === null ? 1 : word.length;
+    if (ending === null) continue;
+    if (native && ending.verb !== null) {
+      words.push({ start: count - ending.verb.length, length: ending.verb.length, surface: ending.verb, hanja: false, verb: true });
+    }
+    break;
+  }
+  return words;
+}
+
+/**
+ * What `surface` costs as a word of a split, Infinity when it is none,
+ * whether hanja spell it, and "native" when the native table has it too (우리
+ * is also 牛李).
+ */
+function wordPrice(surface, bundle, native) {
+  const byHangul = (bundle.words && bundle.words.byHangul) || {};
+  const wordTable = (bundle.words && bundle.words.words) || {};
+  const nativeWords = (native && bundle.native && bundle.native.words) || {};
+  let price = Infinity;
+  const hanja = hasOwn(byHangul, surface) && Array.isArray(byHangul[surface]) && byHangul[surface].length > 0;
+  if (hanja) {
+    const senses = byHangul[surface].flatMap((spelling) => wordTable[spelling] || [])
+      .filter((entry) => entry && entry.hangul === surface);
+    const common = senses.filter((entry) => entry.rare !== true);
+    price = SPLIT.word - SPLIT.longer * (surface.length - MIN_HANGUL_WORD_LEN) + SPLIT.bucket * bestBucket(senses) +
+      (senses.some((entry) => entry.glosses && entry.glosses.length > 0) ? 0 : SPLIT.unglossed) +
+      (common.length === 0 ? SPLIT.rare : common.every((entry) => entry.lessCommon === true) ? SPLIT.lessCommon : 0);
+  }
+  if (surface !== COPULA) {
+    // 가공되다 inside a longer run is 加工 and what follows, not one native word.
+    const entries = usableNativeEntries(nativeWords, surface).filter((entry) => !(entry.parts && entry.parts[0] && [...(entry.parts[0].hanja || "")].length > 1));
+    if (entries.length > 0) {
+      // A native noun has no bucket, so its weight says how common it is.
+      const bucket = Math.min(bestBucket(entries), Math.max(0, (LEMMA_BUCKET_WEIGHTS[0] - nounWeight(surface, bundle)) / 2));
+      return { price: Math.min(price, SPLIT.native + SPLIT.bucket * bucket), hanja, kind: "native" };
+    }
+  }
+  return { price, hanja, kind: "hanja" };
+}
+
+/** The commonest frequency bucket of some entries, 7 when none has one. */
+const bestBucket = (entries) => entries.length === 0 ? 7 : Math.min(...entries.map((entry) => entry.f ?? 7));
+
+/** 報告, which ends compounds (상황보고) and is as often 보다's 보고 (우리보고). */
+const REPORT = "보고";
+
+/** 가지 "kinds" (여러가지), which on its own is 가다's or 가지다's. */
+const KINDS = "가지";
+
+/** No verb form that follows a noun is longer than this. */
+const MAX_VERB_TAIL = 7;
+
+/**
+ * What `tail` is as the rest of a run after the noun that ends in `word`:
+ * particles, 하다 and its like, the copula, -적 with either, or a verb form
+ * that text writes without the space (어디가요, 정신차려), which only a word
+ * takes and no lone syllable. {price, verb} with the verb form, or null.
+ */
+function endingOf(word, tail, bundle, after) {
+  const nativeWords = (bundle.native && bundle.native.words) || {};
+  const ending = (price, verb = null) => ({ price, verb });
+  if (tail[0] === "적" && word.length > 1) {
+    return tail === "적" || endsWord("적", tail.slice(1), nativeWords) ? ending(SPLIT.adjectival) : null;
+  }
+  if (followsNoun(word, tail, nativeWords)) {
+    if (tail.length === 1) return ending(SPLIT.particle);
+    return ending(isAttested(tail, bundle) ? SPLIT.likeWord : SPLIT.ending);
+  }
+  if (after === "syllable" || tail.length > MAX_VERB_TAIL) return null;
+  // The same syllables as a noun: kinds (여러가지), a report (상황보고), and a
+  // suffix with its particle (존경심을 is not 심다's).
+  if (tail.startsWith(KINDS) && (tail === KINDS || particlesFollow(KINDS, tail.slice(KINDS.length)))) return null;
+  if (tail === REPORT && after === "hanja") return null;
+  if (/^[^가하][을를은는도]$/.test(tail) && NOUN_SUFFIXES.has(tail[0])) return null;
+  // The likelier of the two, where the first syllable can be a particle:
+  // 필요가있다 is 필요가 있다, 어디가세요 is 어디 가세요.
+  const whole = verbRunWeight(tail, bundle);
+  const rest = "이가은는을를도에".includes(tail[0]) && particlesFollow(word, tail[0]) ? verbRunWeight(tail.slice(1), bundle) : 0;
+  if (Math.max(whole, rest) < MIN_VERB_TAIL_WEIGHT) return null;
+  return ending(SPLIT.verb, rest > whole ? tail.slice(1) : tail);
+}
+
+/** What makes a verb or an adjective of a noun, beside LIGHT_VERBS. */
+const AFTER_NOUN_VERBS = new Set(["스럽다", "당하다", "해지다"]);
+
+/** The first syllables of these, of LIGHT_VERBS and of the copula, in all their forms. */
+const AFTER_NOUN_FIRST = new Set("하한할함합해했되된될됨됩돼됐됬시스당이인일임입였예여");
+
+/** endsWord, and the endings that only a longer run has room for. */
+function followsNoun(word, tail, nativeWords) {
+  if (endsWord(word, tail, nativeWords) || (!endsInCoda(word) && !/^(게|지[를는도])$/.test(tail) && isCopula("이" + tail, nativeWords))) return true;
+  if (tail.endsWith("요") && tail.length > 1 && particlesFollow(word, tail.slice(0, -1))) return true;
+  if (/^이?(긴|기(도|는|까지|만|에|에는))$/.test(tail) || /^이래요?$/.test(tail)) return true;
+  if (/^하고./.test(tail) && particlesFollow("하고", tail.slice(2))) return true;
+  // 에서 without its 에 (여기서도), which takes no case particle: 문서를 is 文書.
+  if (/^서[^를의가에로와]/.test(tail) && word !== "서" && followsNoun("서", tail.slice(1), nativeWords)) return true;
+  if (/^[거것]/.test(tail) && isCopula(tail.slice(1), nativeWords)) return true;
+  const any = /^(.+)든지?$/.exec(tail);
+  if (any !== null && particlesFollow(word, any[1])) return true;
+  return AFTER_NOUN_FIRST.has(tail[0]) && [undefined, { contracted: true }].flatMap((opts) => conjugatedReadings(tail, opts)).some(({ lemma }) => {
+    if (AFTER_NOUN_VERBS.has(lemma) || LIGHT_VERBS.includes(lemma)) return true;
+    const helper = /^(해|돼|되어|시켜)(.+)$/.exec(lemma);
+    return helper !== null && HELPER_VERBS.has(helper[2]);
+  });
+}
+
+/** A verb form lighter than this ends a name sooner than a run: 제시카는 has no 카다. */
+const MIN_VERB_TAIL_WEIGHT = 8;
+
+/** The weight of the native verb the run `tail` is a form of on its own, 0 when it is none or a noun leads. */
+function verbRunWeight(tail, bundle) {
+  if (tail.length < 2) return 0;
+  const nativeWords = (bundle.native && bundle.native.words) || {};
+  const { blank, form, words } = readRun([...tail], bundle);
+  if (blank) return 0;
+  if (form === null) {
+    return tail.endsWith("다") && words.length === 1 && words[0].word === tail ? lemmaWeight(tail, nativeWords) : 0;
+  }
+  // 무쌍한 is 無雙 with 하다, a hanja word of the split.
+  const ofHanja = (lemma) => LIGHT_VERBS.some((light) => lemma.length > light.length + 1 && lemma.endsWith(light) &&
+    isAttested(lemma.slice(0, -light.length), bundle));
+  return words.length === 0 && form.surface === tail && !form.lemmas.some(ofHanja) ? lemmaWeight(form.lemmas[0], nativeWords) : 0;
 }
 
 /** The first usable sense of a `words` entry (entries are homograph arrays). */
@@ -829,7 +1057,8 @@ export function buildMatches(text, data, native) {
         if (reading !== null) readingMatches.push(reading);
       }
       // Rule 3b: hangul reverse lookup.
-      for (const span of segmentHangulRun(rest, byHangul, maxHangulLen)) {
+      for (const span of splitHangulRun(rest, bundle, native === true)) {
+        if (!span.hanja) continue;
         // Rule 3b: ALL spellings, no cap — the UI renders a selector.
         const resolved = [];
         for (const spelling of byHangul[span.surface]) {
@@ -1009,11 +1238,8 @@ const COMMON_LEMMA_F = 1;
  * succeeds, and native joins on that resolved hangul: the rule 3b span
  * surface for a hangul-sourced match, the entry's `hangul` reading for a
  * Han-sourced one (that reading is what the hanja-led card's Same sound
- * section lists). Only where the Sino resolver found nothing does the native
- * table get its own greedy longest-match pass, under the same span rules as
- * rule 3b (min 2 syllables, longest first) but bounded by native.json's own
- * `maxLen`. So selecting 하늘이 finds 하늘, the greedy pass leaving the josa
- * unmatched exactly as rule 3b leaves it on 국민이.
+ * section lists). Native words also count in the split of a hangul run
+ * (splitHangulRun), and one of them answers where the split has it.
  *
  * Deconjugation ADDENDUM (2026-09-05): the documented gap closed. A hangul
  * run no headword claims is offered to the generator (deconjugatedClaim),
@@ -1114,16 +1340,15 @@ function conjugatingEntries(nativeWords, lemma) {
  * 먹었어 is 먹다, 해주는 하다 + 주다, 안했어 안 + 하다). When only one of the two
  * explains the whole run, that is the answer. When both do, weigh() compares
  * how common they are. Before both comes a name (nameClaim), and after both,
- * for a run neither explains: an unknown loanword, which answers nothing
- * (unknownLoanword), and a native word at the start that a hanja word begins
- * inside (startWord): 다음주에 is 다음, not 飮酒. A word cut out of the middle of
- * an unknown one (strayWords: 韓服 in 요한복음) is not shown at all.
+ * for a run neither explains, the words of its split (splitHangulRun). An
+ * unknown loanword answers nothing (unknownLoanword), nor does a word cut out
+ * of the middle of an unknown one (strayWords: 瀉下 in 마사하루).
  *
  * The answer: `words` are native headwords to show ({word, pos}, pos a Set or
  * null for every POS); `form` is a conjugated reading ({surface, lemmas,
  * helper}) or null; `wordsFirst` true when both answer and the word leads;
  * `reading` a syllable whose hanja list answers, or ""; `rest` the syllables
- * left to rule 3b and the native pass; `claimed` how many syllables from the
+ * left to the split; `claimed` how many syllables from the
  * first the claim itself explains; `blank` true when the run answers nothing:
  * a loanword, the copula alone, or stray words.
  */
@@ -1199,11 +1424,6 @@ export function decideRun(chars, bundle) {
     return take(whole);
   }
   if (unknownLoanword(chars, bundle)) return blank();
-  const start = startWord(chars, bundle);
-  if (start !== null) {
-    read.words.push({ word: start.word, pos: null });
-    return take(start.length);
-  }
   return strayWords(chars, bundle) ? blank() : read;
 }
 
@@ -1788,7 +2008,7 @@ function dictionaryLemmas(candidates, nativeWords) {
  * (nounReading): a trailing particle comes off when what
  * it leaves is a dictionary word (엄마한테 is 엄마, so rule 3b never finds
  * 馬韓 inside it), a one-syllable noun before a particle answers with its
- * native card (집에 is 집; the native pass's two-syllable floor missed it),
+ * native card (집에 is 집; no word of a split has one syllable),
  * and a contraction answers with its full form (그건 is 그것, 니가 is 너).
  * Rendering is unchanged: the card of the word underneath, no note.
  * ------------------------------------------------------------------------- */
@@ -1808,7 +2028,8 @@ export const SECOND_PASS_PARTICLES = [
   // Contracted and stacked particles (나에겐, 아무한테도, 학교에선).
   "에겐", "한텐", "에선", "으론", "에게도", "한테도", "에서도", "까지도", "에게는", "한테는",
   "에서는", "으로는", "으로도", "에다", "에다가",
-  "대로", "만큼", "뿐", "엔",
+  "대로", "만큼", "뿐", "엔", "로서", "으로서", "로써", "으로써", "하고", "하고는", "하고도", "야말로", "이야말로",
+  "까진", "부턴", "보단",
   "이", "가", "은", "는", "을", "를", "에", "의", "도", "와", "과", "로", "만", "야",
   "랑", "나", "들", "다", "요",
 ].sort((a, b) => b.length - a.length);
@@ -1818,14 +2039,15 @@ export const SECOND_PASS_PARTICLES = [
  * (친구라면, never 컵라면; 후보다). What follows a consonant only: 은 and the like.
  */
 const AFTER_VOWEL_ONLY = new Set(["는", "가", "를", "와", "랑", "나", "다", "라면", "라고",
-  "라서", "라도", "라는", "란", "니까", "지만", "였다", "였어", "였고", "잖아"]);
-const AFTER_CODA_ONLY = new Set(["은", "이", "을", "과", "이랑", "이나", "이든", "이야", "으로", "으론",
+  "라서", "라도", "라는", "란", "니까", "지만", "였다", "였어", "였고", "잖아", "야말로"]);
+const AFTER_CODA_ONLY = new Set(["은", "이", "을", "과", "이랑", "이나", "이든", "이야", "이야말로", "으로", "으론",
   "으로는", "으로도"]);
 
 /** Particles another one may follow: 만의, 까지도, 에서만. After 는 or 의 none does. */
 const OPEN_PARTICLES = new Set([
   "에게서", "한테서", "들에게", "들한테", "에게", "한테", "에서", "까지", "부터", "으로", "로", "처럼",
   "보다", "마다", "조차", "마저", "이랑", "랑", "께서", "대로", "만큼", "뿐", "에", "와", "과", "만", "들",
+  "로서", "으로서",
 ]);
 
 /**
@@ -1839,10 +2061,11 @@ const AFTER_PARTICLE = new Map([
   ...["에", "에서", "에게", "한테", "에게서", "한테서", "께서"].map((p) =>
     [p, /^(는|은|도|만|의|요|나|라도|부터|까지|조차|마저|보다|처럼|밖에|뿐|야)/]),
   ["만", /^(은|도|의|요|을|으로|에$|이$|이라도|이야)/],
+  ...["로서", "으로서"].map((p) => [p, /^(는|도|의|만|요)/]),
 ]);
 
 /** Particles taken off a one-syllable word only (나보고, 둘이서), never a longer one. */
-const AFTER_ONE_SYLLABLE_ONLY = new Set(["보고", "이서"]);
+const AFTER_ONE_SYLLABLE_ONLY = new Set(["보고", "이서", "하고"]);
 
 /** True when the last syllable of `text` closes in a consonant. */
 function endsInCoda(text) {
@@ -1858,6 +2081,8 @@ function particleFits(particle, rest) {
   if (AFTER_ONE_SYLLABLE_ONLY.has(particle) && [...rest].length !== 1) return false;
   // 내가, 네가 and 제가; 나가 and 너가 are no form of 나 and 너.
   if (particle === "가" && (rest === "나" || rest === "저")) return false;
+  // After other syllables it is 하다 as often (일하고, 안하고).
+  if (particle === "하고" && !"나너저걔쟤얘".includes(rest)) return false;
   return true;
 }
 
@@ -2130,30 +2355,12 @@ function isLoanwordSyllable(chars, i) {
 }
 
 /**
- * The [start, length] intervals of a hangul run the dictionary covers with no
- * claim, in order: rule 3b spans, and on a flagged request native words in
- * the gaps between them.
+ * The [start, length, verb] intervals of a hangul run the dictionary covers
+ * with no claim, in order. On a flagged request native words count too, and
+ * the verb form the run ends in, which `verb` marks.
  */
 function runIntervals(chars, bundle, native) {
-  const byHangul = (bundle.words && bundle.words.byHangul) || {};
-  const nativeWords = (native && bundle.native && bundle.native.words) || {};
-  const isNativeWord = (key) => usableNativeEntries(nativeWords, key).length > 0;
-  const intervals = [];
-  const fill = (base, end) => {
-    if (!native || end <= base) return;
-    const gap = asItems(chars.slice(base, end));
-    for (const seg of greedySegment(gap, isNativeWord, MIN_HANGUL_WORD_LEN, nativeMaxLenOf(bundle.native))) {
-      if (seg.kind === "word") intervals.push([base + seg.start, seg.length]);
-    }
-  };
-  let cursor = 0;
-  for (const span of segmentHangulRun(chars, byHangul, maxHangulLenOf(bundle.words))) {
-    fill(cursor, span.start);
-    intervals.push([span.start, span.length]);
-    cursor = span.start + span.length;
-  }
-  fill(cursor, chars.length);
-  return intervals;
+  return splitHangulRun(chars, bundle, native === true).map(({ start, length, verb }) => [start, length, verb === true]);
 }
 
 /**
@@ -2166,7 +2373,9 @@ function runIntervals(chars, bundle, native) {
 function unknownLoanword(chars, bundle) {
   if (!chars.some((c, i) => isLoanwordSyllable(chars, i))) return false;
   const covered = new Array(chars.length).fill(false);
-  for (const [start, length] of runIntervals(chars, bundle, true)) {
+  for (const [start, length, verb] of runIntervals(chars, bundle, true)) {
+    // 케이트는 is a name, though 트는 is a verb form; 부탁드릴게요 is none.
+    if (verb && length < 3) continue;
     for (let i = start; i < start + length; i += 1) covered[i] = true;
   }
   if (!covered[0]) return true;
@@ -2175,15 +2384,17 @@ function unknownLoanword(chars, bundle) {
 
 /**
  * True when the words found in a run no claim covers say nothing about it.
- * The run begins with something else (요한복음, John's gospel), and either
- * goes on with something else after them, so that the word was cut out of its
- * middle (韓服), or holds only rare hanja words (할일이: 一二).
+ * The run begins with something else and either goes on with something else
+ * after them, so that the word was cut out of its middle (瀉下 in the name
+ * 마사하루), or holds only rare hanja words (할일이: 一二). One syllable that
+ * makes a word of another (비현실적인, 저사람이) is no something else.
  */
 function strayWords(chars, bundle) {
   const nativeWords = (bundle.native && bundle.native.words) || {};
   const intervals = runIntervals(chars, bundle, true);
   if (intervals.length === 0 || intervals[0][0] === 0) return false;
   const words = intervals.map(([start, length]) => chars.slice(start, start + length).join(""));
+  if (intervals[0][0] === 1 && (NOUN_PREFIXES.has(chars[0]) || DETERMINERS.has(chars[0])) && isAttested(words[0], bundle)) return false;
   if (words.every((word) => usableNativeEntries(nativeWords, word).length === 0 && !isAttested(word, bundle, true))) {
     return true;
   }
@@ -2199,33 +2410,8 @@ const NOUN_SUFFIX = /^(님|들)/;
 function endsWord(word, tail, nativeWords) {
   if (tail === "" || particlesFollow(word, tail) || isShortCopula(tail, nativeWords)) return true;
   if (NOUN_SUFFIX.test(tail)) return endsWord(tail[0], tail.slice(1), nativeWords);
-  return conjugatedReadings(tail, { minSyllables: 1 }).some(({ lemma }) =>
+  return AFTER_NOUN_FIRST.has(tail[0]) && conjugatedReadings(tail, { minSyllables: 1 }).some(({ lemma }) =>
     lemma === COPULA || LIGHT_VERBS.includes(lemma)) || LIGHT_VERBS.includes(tail);
-}
-
-/**
- * Start-word ADDENDUM (2026-10-25): the native headword at the start of an
- * unclaimed run that keeps its syllables from rule 3b ({word, length}, the
- * length with any particles that follow it), or null. Rule 3b's
- * spans used to be placed first and native words only filled the gaps,
- * so a hanja word beginning inside the first native word won: 다음주에
- * (next week) showed 飮酒 (drinking) from 음주, 마찬가지예요 讚歌. When the
- * longest native headword at the start is shorter than the run and the
- * first rule 3b span begins inside it, the headword keeps its syllables.
- * A hanja word that itself starts the run still wins (대학에서 is 大學).
- */
-function startWord(chars, bundle) {
-  const nativeWords = (bundle.native && bundle.native.words) || {};
-  const byHangul = (bundle.words && bundle.words.byHangul) || {};
-  const isNativeWord = (key) => usableNativeEntries(nativeWords, key).length > 0;
-  const k = anchoredLength(chars, isNativeWord, MIN_HANGUL_WORD_LEN, nativeMaxLenOf(bundle.native));
-  if (k === 0 || k >= chars.length) return null;
-  const spans = segmentHangulRun(chars, byHangul, maxHangulLenOf(bundle.words));
-  if (!(spans.length > 0 && spans[0].start > 0 && spans[0].start < k)) return null;
-  // What follows the start word, when it is particles only (누구보다도 is
-  // 누구 + 보다 + 도), is claimed with it, so nothing is found inside it.
-  const word = chars.slice(0, k).join("");
-  return { word, length: particlesFollow(word, chars.slice(k).join("")) ? chars.length : k };
 }
 
 /**
@@ -2393,8 +2579,6 @@ export function buildNativeMatches(text, data) {
   const variantMap = (bundle.variants && bundle.variants.map) || {};
   const also = (bundle.variants && bundle.variants.also) || {};
   const maxWordLen = maxWordLenOf(bundle.words);
-  const maxHangulLen = maxHangulLenOf(bundle.words);
-  const nativeMaxLen = nativeMaxLenOf(bundle.native);
 
   const out = [];
   /** @type {Map<string, object>} "word|pos" -> the emitted match */
@@ -2475,17 +2659,6 @@ export function buildNativeMatches(text, data) {
     }
   };
 
-  // The native-only pass over one uncovered stretch of a hangul run. A key
-  // with no usable entry does not count as a match, so it cannot block the
-  // greedy fallthrough that strips a trailing josa.
-  const nativePass = (chars) => {
-    if (chars.length === 0) return;
-    const isWord = (key) => key !== COPULA && usableNativeEntries(nativeWords, key).length > 0;
-    for (const seg of greedySegment(asItems(chars), isWord, MIN_HANGUL_WORD_LEN, nativeMaxLen)) {
-      if (seg.kind === "word") joinNative(seg.surface);
-    }
-  };
-
   // Lone syllables ADDENDUM: a selection of one syllable that no hanja is
   // read as (좀, 밤, 넌, 돼) answers natively. Reading-and-word ADDENDUM: one
   // that is a hanja reading answers with its native words too (말; 난 is
@@ -2527,16 +2700,16 @@ export function buildNativeMatches(text, data) {
       for (const { word, pos } of words) {
         joinEntries(word, pos === null ? entriesOf(word) : entriesWithPos(nativeWords, word, pos), null);
       }
-      // Hangul runs: rule 3b spans are authoritative where they exist; the
-      // stretches between them get the native-only pass.
-      let cursor = 0;
-      for (const span of segmentHangulRun(rest, byHangul, maxHangulLen)) {
-        nativePass(rest.slice(cursor, span.start));
-        joinNative(span.surface);
-        meetWord(span.surface, [span.surface]);
-        cursor = span.start + span.length;
+      for (const { surface, hanja, verb } of splitHangulRun(rest, bundle, true)) {
+        if (verb) {
+          const { form: tail } = readRun([...surface], bundle);
+          if (tail !== null) joinForm(tail.surface, tail.lemmas, tail.helper);
+          else joinNative(surface);
+          continue;
+        }
+        joinNative(surface);
+        if (hanja) meetWord(surface, [surface]);
       }
-      nativePass(rest.slice(cursor));
       if (form !== null && wordsFirst) joinForm(form.surface, form.lemmas, form.helper);
     }
   }
@@ -2621,8 +2794,7 @@ const CLASS_PARTIAL = 2;  // dictionary explains only part of the candidate
 
 /**
  * How much of one hangul candidate the dictionary explains, mirroring the
- * lookup itself: rule 3b spans first, then (flagged only) the native pass
- * over the stretches the Sino resolver left, same floor and cap.
+ * lookup itself: what readRun claims, then the words of the split.
  *
  * `covered` is the total explained syllable count. `anchored` is the length
  * of the contiguous explained run from the FIRST syllable: 발견했어 anchors
