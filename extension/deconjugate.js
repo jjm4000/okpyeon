@@ -37,8 +37,8 @@
  *
  * Exported surface: deconjugate, DECONJUGATE_CAP, conjugatedReadings (each
  * lemma with its ending), endingCost (how rare that ending is),
- * endsVerbOnly, infinitiveLemmas (the -어 form a helper verb follows). No
- * chrome.* usage, no data files, no imports.
+ * endsVerbOnly, endsAdjectiveOnly, infinitiveLemmas (the -어 form a helper
+ * verb follows). No chrome.* usage, no data files, no imports.
  */
 
 // ------------------------------------------------------------------ jamo
@@ -130,6 +130,9 @@ export function endsVerbOnly(ending, lemma) {
   return /^(을|ㄹ)(게|께|래)요?$|^(는|ㄴ)(다|대)|^(으?려|으?러$|자|느)/.test(ending) ||
     (ending === "는" && !/[있없]다$/.test(lemma));
 }
+
+/** True for the ending of a question that no verb takes: 안가 is 안 + 가다, for 알다 asks 아는가. */
+export const endsAdjectiveOnly = (ending) => /^(ㄴ|은)가요?$/.test(ending);
 
 /** What an ending, as conjugatedReadings names it, takes off the weight of its verb `lemma`. */
 export function endingCost(ending, lemma) {
@@ -226,8 +229,9 @@ function stripOne(f, e) {
 // their members, so a restoration that would invent an irregular verb is
 // refused by the restored stem's last syllable: 밀어 is 밀다, never 믿다 (믿어
 // keeps its ㄷ); 씨와 is 씨 + 와, never 씹다; 낼 is 내다, never 넣다 or 낳다.
-// A syllable both kinds use (걷 묻 닫, 굽 곱 줍, 짓) is in neither list.
-const REGULAR_D = new Set([..."뜯굳받믿얻쏟곧뻗돋"]);
+// A syllable both kinds use (걷 묻, 굽 곱 줍, 짓) is in neither list. 닫 is
+// regular but for 깨닫다, which is told apart where the list is asked.
+const REGULAR_D = new Set([..."닫뜯굳받믿얻쏟곧뻗돋"]);
 const REGULAR_B = new Set([..."잡씹입접뽑집좁업"]);
 const REGULAR_S = new Set([..."빗웃씻벗앗솟뭇뺏"]);
 const REGULAR_H = new Set([..."낳닿빻찧땋좋놓넣쌓"]);
@@ -375,8 +379,8 @@ function restoreStems(stem, ending) {
   }
   // 말다 drops its ㄹ in the bare imperative too: 마, 마요, 마라, 마렴.
   if (last === "마" && (ending === null || ["요", "라", "렴"].includes(ending))) add(l, v, "ㄹ", 1);
-  if (t === "ㄹ" && ending && vowelInitial(ending) && !REGULAR_D.has(comp(l, v, "ㄷ"))) {
-    // ㄷ-irregular: 들어 is 듣 + 어, 걸으면 is 걷 + 으면.
+  if (t === "ㄹ" && ending && vowelInitial(ending) && (!REGULAR_D.has(comp(l, v, "ㄷ")) || head.endsWith("깨"))) {
+    // ㄷ-irregular: 들어 is 듣 + 어, 걸으면 is 걷 + 으면, 깨달아 깨닫 + 아.
     add(l, v, "ㄷ", 1);
   }
   return out;

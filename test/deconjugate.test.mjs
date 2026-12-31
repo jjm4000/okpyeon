@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 import {
-  conjugatedReadings, deconjugate, DECONJUGATE_CAP, endingCost, endsVerbOnly, infinitiveLemmas,
+  conjugatedReadings, deconjugate, DECONJUGATE_CAP, endingCost, endsAdjectiveOnly, endsVerbOnly, infinitiveLemmas,
 } from "../extension/deconjugate.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -106,6 +106,19 @@ test("ㄹ stems: 사는 proposes 살다 and 사다; 만듦 and 압니다 restore
   }
   assert.deepEqual(deconjugate("삶"), []);
   includes("압니다", "알다");
+});
+
+test("닫다 keeps its ㄷ and 깨닫다 does not: 닫아, 깨달아, and no 닫다 for 달아", () => {
+  includes("닫아", "닫다");
+  includes("깨달아", "깨닫다");
+  includes("깨달았어", "깨닫다");
+  excludes("달아", "닫다");
+  excludes("달은", "닫다");
+});
+
+test("ㄴ가 and 은가 ask of an adjective, 는가 of a verb", () => {
+  for (const ending of ["ㄴ가", "ㄴ가요", "은가", "은가요"]) assert.equal(endsAdjectiveOnly(ending), true, ending);
+  for (const ending of ["는가", "는가요", "ㄴ", "은", "던가"]) assert.equal(endsAdjectiveOnly(ending), false, ending);
 });
 
 test("the surface plus 다 sorts last; a bare vowel stem still reaches its lemma", () => {
