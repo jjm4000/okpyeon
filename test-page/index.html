@@ -3981,6 +3981,25 @@
       api.query(".native-meta .native-tag").textContent === "native",
       "headChips=" + api.queryAll(".native-meta .pos-chip").length);
 
+    // A native word and a hanja word written alike are two words: each entry
+    // carries its own spelling and marker, and the head carries neither.
+    api.showAt(anchor, [], "고소하다", undefined, [
+      { kind: "native", word: "고소하다", pos: "adj", origin: "native", glosses: ["tasty"] },
+      { kind: "native", word: "고소하다", pos: "verb", origin: "hybrid", glosses: ["to sue"],
+        parts: [{ hanja: "告訴", hangul: "고소" }, { hangul: "하다" }] }
+    ]);
+    await wait(60);
+    check("two words of one hangul: the head names neither's hanja",
+      api.queryAll(".card.native .native-pos").length === 2 &&
+      !api.query(".headmeta .hybrid-spelling") && !api.query(".headmeta .native-tag"),
+      api.panelText().slice(0, 60));
+    check("and each entry names its own",
+      api.queryAll(".native-pos").map(function (b) {
+        return (b.querySelector(".hybrid-spelling") || { textContent: "" }).textContent + "/" +
+          b.querySelectorAll(".native-tag").length;
+      }).join(",") === "/1,告訴하다/1",
+      api.queryAll(".native-pos").map(function (b) { return b.textContent; }).join(" | "));
+
     // A hedged group PLUS a separate native-only headword in one view: the
     // whole-view shortcut must refuse (it would drop 하늘), and the ordinary
     // per-group render composes instead: 사랑 still hands its lead to the
