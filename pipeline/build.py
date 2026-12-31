@@ -753,7 +753,7 @@ ETYM_INHERIT = {"inh", "inh+", "der", "der+", "inherited", "derived"}
 ETYM_OLD_KOREAN = {"okm", "oko"}
 ETYM_COMPOUND = {"com", "com+", "compound", "af", "affix", "suf", "suffix",
                  "pre", "prefix"}
-# Places excluded by review, in the NOT_RARE discipline: every hangul here
+# Places excluded by review, in the discipline of homographs.json: every hangul here
 # must be a place the rules would otherwise admit, or the build aborts.
 NOT_PLACE_OVERRIDES = {
     # User-reviewed 2026-09-05 from the two-syllable admit list: a nonstandard
@@ -769,7 +769,7 @@ NAME_MIN_LEN, NAME_MAX_LEN = 2, 10
 RE_PERSON_NAME = re.compile(r"\b(?:given name|surname|family name|male name)", re.I)
 # hangul -> [glosses], in extract order.
 name_entries = {}
-# Reviewed out, in the NOT_RARE discipline: every hangul here must be a name
+# Reviewed out, in the discipline of homographs.json: every hangul here must be a name
 # the rules would otherwise admit.
 NOT_NAME_OVERRIDES = {
     # A particle, a first name and an English word first; Wiktionary has Esau,

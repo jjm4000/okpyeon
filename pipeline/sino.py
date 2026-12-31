@@ -703,7 +703,7 @@ def jazh_score(on, py):
 # The named pinyin also becomes its tone group's display representative
 # (宿: the 별자리 eum 수 is xiù, not the group's kMandarin pick xiǔ). An
 # eum the table leaves out has no Mandarin sibling in the char's reading
-# set and stays untagged. NOT_RARE discipline: every entry must fire during
+# set and stays untagged. discipline of homographs.json: every entry must fire during
 # the build, and an entry whose char the scorer meanwhile resolves on its
 # own is dead; either aborts the build (see the SystemExit in build) so the
 # curation is re-reviewed rather than silently drifting.
@@ -1215,7 +1215,7 @@ def build(chars, variants, words_ko, joyo_text, readings_text,
     if dead:
         # A dead override means the scorer or the data moved under the
         # table: the char stopped tying, or lost the eum or the reading.
-        # Both deserve a human look, not a silent pass (NOT_RARE pattern).
+        # Both deserve a human look, not a silent pass (the discipline of homographs.json).
         raise SystemExit("dead sino override(s): " + ", ".join(sorted(dead)))
 
     # ---- property test 2: bridge/scorer agreement -------------------

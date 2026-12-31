@@ -17,7 +17,7 @@ import re
 
 RE_SERIES = re.compile(r"^\d+")
 
-# Curated pins in the NOT_RARE discipline: every entry must change the
+# Curated pins in the discipline of homographs.json: every entry must change the
 # computed result or the build aborts. None forces no pin; an integer
 # forces that part-row index. 樂 computes an exact-tier pin on 幺 via its
 # 요 reading, but 樂 is a pictograph, not phono-semantic (SPEC spot-check).

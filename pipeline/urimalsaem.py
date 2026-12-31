@@ -203,7 +203,7 @@ NAME_OTHER_WORD = frozenset({
 # origin alternative stays out of the lane whatever its word_type says.
 NATIVE_TYPES = frozenset({"고유어", "외래어", "혼종어"})
 
-# Curated overrides (integrator rule, NOT_RARE discipline): per lane, key
+# Curated overrides (integrator rule, discipline of homographs.json): per lane, key
 # -> ordered target_codes whose definitions replace the computed ones (the
 # cap of two still applies; the first code becomes `s`). Every code must
 # exist under its key in the corpus and every entry must change the
@@ -1282,7 +1282,7 @@ def build(inter, words_out, native_words, chars_out, variant_map,
     ko_chars, char_sources = ko_huns.define(
         chars_out, native_words, ko_words, canon, own_chars, wiktionary)
 
-    # Curated overrides (NOT_RARE discipline): a code missing under its
+    # Curated overrides (discipline of homographs.json): a code missing under its
     # key, a key outside the decorated file, or an entry that leaves the
     # computed result unchanged aborts the build.
     ov_rows = inter.get("overrides", {})

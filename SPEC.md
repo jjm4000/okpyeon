@@ -4986,6 +4986,48 @@ overrides where the series link is with the meaning part (受 采 是).
 9. Names: 覆 뒤집힐 복, 다시 복, 덮을 부. 畫 and 畵 그림 화, 그을 획. 倭 is defined as Japan in Korean and 串 땅 이름 곶 as a headland.
 10. Build checks: `by` is on exactly the characters of point 1, its keys are readings of the character, at most 3 (English) and 30 (Korean) readings used by words have no definition, and 16 readings are checked by content.
 
+## Word data (ADDENDUM 2026-12-31, fixes after the first adversarial round)
+
+Which word leads. Every frequency list counts the hangul, so no count tells 事故
+from 思考. The 3,419 hangul with two or more hanja words, or with a native word
+beside a hanja word, were read. Their order is in pipeline/homographs.json:
+"leads" for the order, "last" for the 32 hangul where a sexual or violent word
+comes after the others. The JMdict rule and three hand lists are gone.
+Flags. `lessCommon` and `rare` compare a word with others of its hangul. A word
+without a rival has no flag (2,819 hangul lost a false one). `rare` also means
+that a verb form or a word with its particle goes first: 입고 is 입다, then 入庫.
+Words whose hanja is another word's. Each pair of hanja and hangul is compared
+syllable by syllable. pipeline/pairs.json has what the odd ones should be: 70
+corrected, 5 dropped, the rest kept with a reason. A new odd pair stops the build.
+Definitions. sense_order.json gives the everyday sense first for 185 more hanja
+words. Its part "ko_natives" names the 우리말샘 sense of a native or loan word
+whose hangul has several headwords. A loanword goes by its foreign word.
+Terms with spaces. Wiktionary's titles of several words (국제 통화 기금) are kept
+without the spaces: 183 terms.
+Words only the Korean dictionaries have. Wiktionary has no entry for 결재, 위법 or
+촉구. pipeline/corpus_words.py adds 16,434 words from 우리말샘. 13,774 of them open
+a hangul that opened nothing before. The score is the sum of
+  2 when Korean Wiktionary writes the hangul with this hanja,
+  ln(1 + other 우리말샘 headwords that contain the word),
+  ln(1 + uses of the hangul in 우리말샘's definitions),
+  ln(1 + its count in the subtitles), at most as much as the first two together.
+The last two count for the likeliest spelling of the hangul only, where a common
+Japanese word is likelier. A word joins at 3. Four-character idioms join when Chinese entries or JMdict call
+them idioms. Places, people, dialect, old and North Korean words stay out.
+Below 3 little is gained: of 64 everyday words that were missing, 3 found 32 with
+17,700 words, 2.6 found 34 with 22,600 and 2 found 38 with 32,200.
+They have no English, and the row has no `glosses` key. A word stays out when the
+page shows a part of it that has a meaning (手術 in 手術室), and an added word is
+never shown as a part: 人海戰術 stays 人 + 海 + 戰術. An added word does not come
+before a word the dictionary had, unless homographs.json, "added", says so (증시
+is 證市, not 贈詩). "after" and "out" hold the ones that would hide a verb form or
+a name. An entry that does nothing stops the build.
+Two rows of one part of speech. 심심하다 is a native word and also 甚深하다, 반하다
+also 反하다. The entry with hanja has its own row. A row is known by word, part of
+speech and hanja. The second row takes the Korean definition of its hanja.
+A form of two characters. "map" in variants.json takes the one that more 우리말샘
+headwords use: 饥 is 飢, and "also" has 饑.
+
 ## Verification expectations
 
 - A: after build, spot-check in the output: 國 has eumhun 나라/국 and compounds;
