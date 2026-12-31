@@ -1,7 +1,8 @@
 # Chrome Web Store listing
 
 <!-- Firefox (addons.mozilla.org) reuses this file: the same name, the same
-     detailed description and both screenshot sets. AMO's summary field
+     detailed description and the English screenshots (AMO shows one set to
+     everyone). AMO's summary field
      allows 250 characters, so the short description below fits as is.
      Package: okpyeon-firefox-<version>.zip from pipeline/make_firefox.py.
      Add-on id okpyeon@jjm4000.github.io (permanent once submitted).
@@ -13,9 +14,9 @@ Okpyeon: Korean Hanja Popup Dictionary
 
 ## Short description (manifest `description`, 132 char limit)
 
-Highlight a Korean word to see its hanja, or highlight hanja, hanzi, or kanji to see the Korean reading and English meaning.
+Highlight a Korean word to see its hanja and English meaning, or hanja, hanzi, or kanji to read them in Korean. Works offline.
 
-<!-- 124 chars. It comes from the package, so a change needs a new package. -->
+<!-- 126 chars. It comes from the package, so a change needs a new package. -->
 
 ## Detailed description
 
@@ -88,7 +89,7 @@ Support the project: ko-fi.com/okpyeon
 
 Name (from the package): 옥편: 한자 팝업 사전
 
-Short description (from the package, 75 chars): 웹 페이지에서 한자나 한글 단어를 드래그하면 한자, 음훈, 뜻풀이가 팝업으로 나옵니다. 중국 간체자와 일본 신자체도 찾을 수 있습니다.
+Short description (from the package, 84 chars): 웹 페이지에서 한글로 쓴 단어를 드래그하면 한자와 뜻풀이가, 한자를 드래그하면 음훈과 뜻풀이가 나옵니다. 무료이고 인터넷 연결 없이도 쓸 수 있습니다.
 
 Detailed description:
 

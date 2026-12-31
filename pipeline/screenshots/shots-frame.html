@@ -1,0 +1,54 @@
+<!doctype html>
+<!--
+  The store picture around a capture: the signature green, one caption line and
+  the captures on it as cards. Driven by pipeline/make_screenshots.py; not part
+  of the shipped extension.
+
+  Query parameters:
+    text=...   the caption
+    lang=ko    the language of the caption
+
+  The script calls place(cards) with [{x, y, w, h, corners, src}], src being the
+  capture as a data URL and corners the CSS border-radius.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Frame</title>
+<style>
+  body { margin: 0; height: 100vh; overflow: hidden; background: #2e6b57; position: relative; }
+  h1 {
+    margin: 0; height: 112px; display: flex; align-items: center; justify-content: center;
+    font: 600 43px/1 "Noto Serif KR", serif; letter-spacing: -.005em; white-space: nowrap;
+    color: #f8f4ea;
+  }
+  :lang(ko) h1 { font-size: 46px; }
+  img {
+    position: absolute; display: block;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, .12), 0 6px 30px rgba(10, 30, 22, .28);
+  }
+</style>
+</head>
+<body>
+<h1><span id="text"></span></h1>
+<script type="module">
+const params = new URLSearchParams(location.search);
+document.documentElement.lang = params.get("lang") || "en";
+document.getElementById("text").textContent = params.get("text");
+await document.fonts.load('600 40px "Noto Serif KR"', "가A");
+await document.fonts.ready;
+globalThis.place = async (cards) => {
+  for (const { x, y, w, h, corners, src } of cards) {
+    const img = new Image(w, h);
+    img.style.cssText = `left:${x}px; top:${y}px; border-radius:${corners}`;
+    img.src = src;
+    await img.decode();
+    document.body.append(img);
+  }
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  return true;
+};
+document.documentElement.dataset.shotReady = "frame";
+</script>
+</body>
+</html>

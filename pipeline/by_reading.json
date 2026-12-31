@@ -1,0 +1,32 @@
+{
+  "_note": "The definition of a character under one reading, where the source does not say which reading a meaning goes with, or says it wrongly for the words that use it. English entries are text, Korean ones are sense codes of 우리말샘. null: no definition. SPEC: Definitions by reading.",
+  "en": {
+    "剌": {"랄": "lively; vigorous", "라": "used in 수라 (水剌), a royal meal"},
+    "兩": {"냥": null},
+    "切": {"체": "all; whole"},
+    "參": {"삼": "ginseng; the Three Stars, one of the 28 lunar mansions"},
+    "吶": {"눌": "stammer", "납": "raise voice, yell out loud, shout"},
+    "咽": {"열": "choked; smothered"},
+    "枳": {"지": "trifoliate orange"},
+    "率": {"솔": "to lead; frank, straightforward"},
+    "番": {"반": "a placename"},
+    "畫": {"획": "stroke; to divide; to plan"},
+    "畵": {"획": "stroke; to divide; to plan"},
+    "磠": {"뇨": null, "로": "sal ammoniac"},
+    "艾": {"예": "to govern; to control"},
+    "若": {"야": "used in 반야 (般若), wisdom"},
+    "行": {"항": "row; line; generation of a family"},
+    "覆": {"복": "to turn over; again"},
+    "諦": {"제": "truth"},
+    "頁": {"혈": "head; page"},
+    "頃": {"경": "moment; a while"},
+    "黽": {"민": "to endeavor; to strive for"},
+    "佾": {"흘": null, "일": "a row or file of dancers"}
+  },
+  "ko": {
+    "兩": {"냥": null},
+    "見": {"현": 497154},
+    "頃": {"경": 543163},
+    "若": {"야": 569530}
+  }
+}

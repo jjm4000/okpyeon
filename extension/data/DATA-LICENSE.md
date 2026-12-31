@@ -30,8 +30,9 @@ compiled from the following sources by `pipeline/build.py`:
   variant mappings, supplementary definitions, and readings (including the
   Japanese and Mandarin readings behind `sino.json`).
 - **Korean Wiktionary** (https://ko.wiktionary.org), appendix
-  「부록:한문 교육용 기초 한자 1800」, under CC BY-SA: the 훈음 of school
-  characters English Wiktionary gives only a sound (互 서로 호).
+  「부록:한문 교육용 기초 한자 1800」, under CC BY-SA: which 훈음 of a school
+  character comes first, and the 훈음 of those English Wiktionary gives only a
+  sound (互 서로 호).
 - **Korean Wikipedia**, article 「대한민국 중고등학교 기초한자 목록」
   (https://ko.wikipedia.org/wiki/대한민국_중고등학교_기초한자_목록), used under
   the **Creative Commons Attribution-ShareAlike 4.0 International License**
@@ -97,9 +98,11 @@ This is separate from the license of the extension's source code (GPL-3.0;
 see /LICENSE at the repository root).
 
 Changes made here: entries were selected, shortened, merged and reordered. The
-order of some meanings and the names (훈음) of some characters were edited by
-Okpyeon; the edits are in `pipeline/names.json`, `pipeline/sense_order.json` and
-`pipeline/ko_hun_senses.json`.
+order of some meanings and words and the names (훈음) of some characters were edited
+by Okpyeon; the edits are in `pipeline/names.json`, `pipeline/sense_order.json`,
+`pipeline/ko_hun_senses.json`, `pipeline/homographs.json` and `pipeline/pairs.json`.
+The English meanings of 181 characters were written for Okpyeon and are in
+`pipeline/char_glosses.json`.
 
 Per-entry attribution: every entry links back to its source page on
 en.wiktionary.org via the popup's "Wiktionary" link; a card showing a

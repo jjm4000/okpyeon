@@ -3,222 +3,153 @@
   Staging page for the in-page popup screenshots. Driven by
   pipeline/make_screenshots.py; not part of the shipped extension.
 
-  It is a plausible newspaper article (Korean by default, Japanese for
-  scene 5) that runs the REAL extension: extension/background.js answers from
-  the REAL extension/data/*.json in a Web Worker (stage.js, worker.js), and the
-  REAL extension/content/content.js runs unmodified on top. Nothing about the
-  popup's markup, styling or layout is reproduced here.
+  It is a made-up newspaper page (articles.js) that runs the REAL extension:
+  extension/background.js answers from the REAL extension/data/*.json in a Web
+  Worker (stage.js, worker.js), and the REAL extension/content/content.js runs
+  unmodified on top. Nothing about the popup's markup, styling or layout is
+  reproduced here.
 
   This exists because Chrome 151 headless ignores --load-extension, so the
   content script cannot be injected the normal way for a capture run.
 
   Query parameters:
-    scene=N    which scene to drive (see the switch at the bottom)
-    scroll=N   window scroll offset before the selection is made
-    w=N        popup dragged to this width and to the height of its content
-    bottom=N   gap to leave under a popup dragged that way
-    set=K,K    settings keys to turn on (e.g. set=jaReadings,zhReadings)
-    lang=ko    the Korean UI: the language setting is 한국어
+    article=NAME  the page to show (a key of ARTICLES)
+    show=0        leave the page alone: no word is highlighted
+    w=N           popup dragged to this width and to the height of its content
+    bottom=N      where the picture ends, in CSS pixels from the top. The page
+                  itself may be taller, so that the popup has its usual room
+    margin=N      space left of the text (the popup's scenes work it out)
+    right=N       space right of the text to aim for (default: the same)
+    top=N         space over the first line
+    set=K,K       settings keys to turn on (e.g. set=jaReadings,zhReadings)
+    lang=ko       the Korean UI: the language setting is 한국어
 
-  Signals completion by setting documentElement.dataset.shotReady.
+  Signals completion by setting documentElement.dataset.shotReady, and says in
+  dataset.whole whether no line of the article is cut.
 -->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>새벽신문 — 한자 교육, 다시 敎室로</title>
+<title>새벽신문</title>
 <style>
-  html { color-scheme: light; }
+  html { color-scheme: light; --margin: 60px; --right: 60px; --gap: 14px; --line: 1.85; }
   body {
-    margin: 0; background: #fff; color: #16161a;
-    font: 16.5px/1.9 "Malgun Gothic", -apple-system, BlinkMacSystemFont,
-      "Segoe UI", Roboto, "Apple SD Gothic Neo", sans-serif;
-    -webkit-font-smoothing: antialiased;
+    margin: 0; background: #f8f4ea; color: #5b5a53;
+    font: 16.5px/1.85 "Noto Serif KR", serif;
   }
-  .masthead {
-    border-bottom: 1px solid #e6e6ec; padding: 20px 0 19px;
+  :lang(ja) { font-family: "Noto Serif JP", serif; }
+  #page { padding-top: var(--top, 14px); }
+  #paper {
+    display: flex; align-items: baseline; gap: 18px; overflow: hidden;
+    margin-bottom: 12px; padding: 2px var(--margin) 11px;
+    border-bottom: 1px solid rgba(60, 55, 40, .16);
+    font-size: 13px; line-height: 1.4; white-space: nowrap;
   }
-  .wrap { width: 704px; margin: 0 0 0 176px; }
-  /* Composite shots may give the page less than its usual 919px (the panel is
-     user-resizable); the article reflows instead of clipping. */
-  @media (max-width: 918px) {
-    .wrap { width: auto; max-width: 704px; margin: 0 32px; }
-  }
-  .brand { font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
-  .masthead .wrap { display: flex; align-items: baseline; gap: 28px; }
-  .masthead nav { display: flex; gap: 22px; font-size: 14px; color: #6b6b73; }
-  .masthead nav .on { color: #16161a; font-weight: 600; }
-  .kicker {
-    margin: 44px 0 0; font-size: 12.5px; font-weight: 600; color: #6b6b73;
-    letter-spacing: .08em;
-  }
+  #paper b { font-size: 17px; letter-spacing: -.01em; margin-right: 6px; }
+  #paper span { opacity: .75; }
+  #paper .on { opacity: 1; font-weight: 700; }
+  #text { margin: 0 var(--right) 0 var(--margin); }
   h1 {
-    margin: 10px 0 14px; font-size: 34px; line-height: 1.35; font-weight: 700;
-    letter-spacing: -.02em;
+    margin: 0 0 6px; font-size: 20px; line-height: 1.5; font-weight: 600;
+    letter-spacing: -.01em; white-space: nowrap;
   }
-  .standfirst { margin: 0 0 22px; font-size: 18px; line-height: 1.75; color: #3d3d46; }
-  .byline {
-    margin: 0; padding: 18px 0 0; border-top: 1px solid #e6e6ec;
-    font-size: 14px; color: #86868f;
-  }
-  article p { margin: 0 0 26px; }
-  #p1 { margin-top: 42px; }
-  h2 { margin: 34px 0 14px; font-size: 21px; font-weight: 700; letter-spacing: -.01em; }
-  blockquote {
-    margin: 30px 0; padding: 0 0 0 20px; border-left: 3px solid #d8d8e0;
-    font-size: 17px; color: #2c2c34;
-  }
-  blockquote p { margin: 0; }
-  .tail { height: 300px; }
-  .ja {
-    font-family: "Yu Gothic", "Meiryo", "MS PGothic", -apple-system,
-      BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  }
-  .ja h1 { line-height: 1.45; }
-  .ja article p { margin: 0 0 24px; }
+  /* The first paragraph holds the highlighted word, so it keeps its place. */
+  p { margin: 0 0 var(--gap); word-break: keep-all; }
+  p ~ p, h1 ~ p { line-height: var(--line); }
+  :lang(ja) p { word-break: normal; }
   [hidden] { display: none !important; }
-  /* The article restyles itself for dark captures (make_screenshots.py sets
-     prefers-color-scheme per shot), the way a real dark-themed site would. */
   @media (prefers-color-scheme: dark) {
     html { color-scheme: dark; }
-    body { background: #131316; color: #e6e6ea; }
-    .masthead, .byline { border-color: #26262c; }
-    .masthead nav { color: #8f8f98; }
-    .masthead nav .on { color: #e6e6ea; }
-    .kicker, .byline { color: #8f8f98; }
-    .standfirst { color: #b9b9c2; }
-    blockquote { border-color: #3a3a42; color: #cfcfd6; }
+    body { background: #191d1b; color: #a3a49c; }
+    #paper { border-color: rgba(230, 225, 205, .16); }
   }
 </style>
 </head>
 <body>
-
-<header class="masthead" id="ko-masthead">
-  <div class="wrap">
-    <span class="brand">새벽신문</span>
-    <nav><span>문화</span><span class="on">사회</span><span>경제</span><span>오피니언</span></nav>
-  </div>
-</header>
-
-<article id="ko-article">
-  <div class="wrap">
-    <p class="kicker">교육</p>
-    <h1>한자 교육, 다시 敎室로</h1>
-    <p class="standfirst">학교 현장에서 漢字를 다시 가르치자는 논의가 이어지고 있다.
-      낱말의 뿌리를 알면 國語 어휘가 넓어진다는 주장이다.</p>
-    <p class="byline">김수현 기자 · 2026년 3월 14일</p>
-
-    <p id="p1"><span id="s-gukmin">국민</span>의 언어생활에서 한자어가 차지하는 비중은
-      여전히 높다. 교과서만 펼쳐 보아도 한자에서 온 낱말이 많다.
-      <span id="s-cheon">天</span>이라는 한 글자만 보아도 천하, 천지, 천사, 천재처럼
-      일상적인 낱말이 줄줄이 이어진다.</p>
-
-    <p id="p2">한 중학교 교사는 “낱말을 통째로 외우는 대신 글자의 뜻을 알면 새 낱말을
-      스스로 풀어낼 수 있다”고 말했다. 예컨대 <span id="s-jabon">자본주의</span>라는
-      말도 자본과 주의로 나누어 보면 뜻이 또렷해진다.</p>
-
-    <blockquote><p>“낱말을 쪼개어 보는 습관이 곧 어휘력입니다. 국어 시간에 한자를
-      조금만 다루어도 학생들의 독해가 달라집니다.”</p></blockquote>
-
-    <h2>같은 소리, 다른 글자</h2>
-
-    <p id="p3">한글로만 적으면 소리가 같은 한자가 구별되지 않는다.
-      <span id="s-guk">국</span>이라는 한 음절만 해도 나라 國, 판 局, 국화 菊처럼 여러
-      글자가 있다. 문맥으로도 뜻을 짐작할 수 있지만, 글자를 알면 훨씬 빨리
-      구별된다.</p>
-
-    <p>반론도 있다. 한자 교육이 학습 부담을 늘린다는 지적이다. 다만 찬반 어느 쪽도
-      한자어 자체가 한국어의 큰 부분이라는 사실에는 이견이 없다. 문제는 그것을 언제,
-      얼마나 가르치느냐다.</p>
-
-    <p>교육 과정 개정안은 올해 안에 공개될 예정이다. 한자 병기의 범위와 평가 방식이
-      가장 큰 쟁점으로 꼽힌다.</p>
-
-    <p>현장 교사들은 평가보다 읽기를 먼저 이야기한다. 시험을 늘리지 않고 교과서 낱말
-      옆에 한자를 적어 두는 것만으로 충분하다는 것이다. 실제로 몇몇 학교는 수업 자료에
-      한자를 병기해 왔다.</p>
-
-    <div class="tail"></div>
-  </div>
-</article>
-
-<div id="ja-doc" class="ja" lang="ja" hidden>
-<header class="masthead">
-  <div class="wrap">
-    <span class="brand">朝陽新聞</span>
-    <nav><span class="on">教育</span><span>社会</span><span>経済</span><span>文化</span></nav>
-  </div>
-</header>
-
-<article>
-  <div class="wrap">
-    <p class="kicker">教育</p>
-    <h1>漢字の成り立ちから、語をほどく</h1>
-    <p class="standfirst">語を音のかたまりで覚えるのではなく、字の意味から読み解く。そんな授業が、大学の一年生向けの科目で静かに広がっている。</p>
-    <p class="byline">田中 千尋 · 2026年3月14日</p>
-
-    <p id="ja-p1">都内のある大学では、今年度から日本語表現の授業に漢字の成り立ちを学ぶ時間を取り入れた。担当の教員によれば、<span id="s-gakusei">学生</span>の多くは熟語をひとつの音として覚えており、字そのものの意味まで意識することは少ないという。</p>
-
-    <p>「文化」も「経済」も、字を一つずつ見ていけば意味の輪郭が浮かんでくる。辞書を引く手間は増えるが、初めて見る語に出会ったときに立ち止まらずに済む、と教員は話す。授業では毎回、記事から拾った熟語をいくつか取り上げている。</p>
-
-    <p>受講した一年生は「知らない語を見ても、字から見当がつくようになった」と話した。同じ音でも字が違えば意味が変わることに、初めて気づいたという声も多い。</p>
-
-    <div class="tail"></div>
-  </div>
-</article>
+<div id="page">
+  <div id="paper"></div>
+  <div id="text"></div>
 </div>
 
 <script type="module">
 /* Drives one scene. The lookups are answered by the real worker (stage.js). */
 import { params, sleep, startStage } from "./stage.js";
+import { ARTICLES } from "./articles.js";
 
-const scene = params.get("scene") || "1";
-const scrollY = Number(params.get("scroll") || 0);
+const root = document.documentElement;
+const text = document.getElementById("text");
+const number = (name, fallback) => Number(params.get(name) || fallback);
+const setPx = (name, value) => root.style.setProperty("--" + name, value + "px");
+
+/* ---- the page ---- */
+const article = ARTICLES[params.get("article")];
+root.lang = article.lang || "ko";
+const fill = (node, line) => {
+  const [before, word, after] = line.split(/\[\[|\]\]/);
+  node.append(before);
+  if (word) {
+    node.append(Object.assign(document.createElement("span"), { id: "word", textContent: word }), after);
+  }
+  text.append(node);
+};
+if (article.headline) fill(document.createElement("h1"), article.headline);
+for (const line of article.text) fill(document.createElement("p"), line);
+const paper = document.getElementById("paper");
+if (article.paper) {
+  document.title = article.paper.name;
+  paper.append(Object.assign(document.createElement("b"), { textContent: article.paper.name }));
+  for (const name of article.paper.sections) {
+    paper.append(Object.assign(document.createElement("span"),
+      { textContent: name, className: name === article.paper.on ? "on" : "" }));
+  }
+} else {
+  paper.hidden = true;
+}
+let margin = number("margin", 80);
+const setMargin = (value) => {
+  margin = value;
+  setPx("margin", margin);
+  setPx("right", number("right", margin));
+};
+setMargin(margin);
+setPx("top", number("top", 14));
+await document.fonts.load('16px "Noto Serif KR"', "가");
+await document.fonts.ready;
+
+/* ---- the popup ---- */
 const send = await startStage(null, ["content/content.js"]);
 const api = globalThis.__hanjaHover;
 // In a page the popup reads its settings from storage, which a plain page has
 // not got.
 api.setSettings((await send({ type: "settingsGet" })).settings);
 
-function select(id) {
-  const node = document.getElementById(id);
-  const range = document.createRange();
-  range.selectNodeContents(node);
-  const sel = window.getSelection();
-  sel.removeAllRanges();
-  sel.addRange(range);
-}
+const word = document.getElementById("word");
+const popup = params.get("show") !== "0";
 
-async function untilVisible() {
-  for (let i = 0; i < 100; i++) {
-    if (api.isVisible()) return true;
-    await sleep(50);
-  }
-  return false;
-}
-
-async function show(id) {
-  select(id);
-  api.handleSelection();
-  await untilVisible();
-  await sleep(250);
-}
-
-// The popup opens 340 wide and up to 360 high, and a reader can drag it larger.
-// A scene that asks for a width is a popup dragged to that width and to the
-// height of its content, or to the room there is; the others are as they open.
 function panelEl() {
   let node = api.query(".view");
   while (node && !node.classList.contains("panel")) node = node.parentElement;
   return node;
 }
 
-async function fit() {
-  const width = Number(params.get("w") || 0);
+async function show() {
+  const range = document.createRange();
+  range.selectNodeContents(word);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  api.handleSelection();
+  for (let i = 0; i < 100 && !api.isVisible(); i++) await sleep(50);
+  await sleep(250);
+  // The popup opens 340 wide and up to 360 high, and a reader can drag it
+  // larger. A scene that asks for a width is a popup dragged to that width and
+  // to the height of its content, or to the room there is.
+  const width = number("w", 0);
   if (!width) return;
   const panel = panelEl();
   const top = panel.getBoundingClientRect().top;
-  const room = Math.floor(window.innerHeight - top - Number(params.get("bottom") || 12));
+  const room = Math.floor(innerHeight - top - 12);
   api.resizePanel(width, room);
   await sleep(200);
   const last = panel.querySelector(".view").getBoundingClientRect().bottom;
@@ -226,28 +157,96 @@ async function fit() {
   await sleep(300);
 }
 
-if (scene === "5") {
-  document.documentElement.lang = "ja";
-  document.title = "朝陽新聞 — 漢字の成り立ちから、語をほどく";
-  document.getElementById("ko-masthead").hidden = true;
-  document.getElementById("ko-article").hidden = true;
-  document.getElementById("ja-doc").hidden = false;
+/* The popup opens under the word, so the word's place decides where the popup
+   is. Both side margins move until it is in the middle. */
+if (popup) {
+  for (let i = 0; i < 4; i++) {
+    await show();
+    const box = panelEl().getBoundingClientRect();
+    const off = (innerWidth - box.width) / 2 - box.x;
+    if (Math.abs(off) < 0.6) break;
+    setMargin(Math.round((margin + off) * 10) / 10);
+  }
 }
 
-window.scrollTo(0, scrollY);
-await sleep(60);
-
-if (scene === "1") await show("s-cheon");
-if (scene === "2") await show("s-gukmin");
-if (scene === "4") await show("s-guk");
-if (scene === "5") await show("s-gakusei");
-if (scene === "3") {
-  await show("s-jabon");
+/* ---- the text around the popup ---- */
+// The article is set again so that neither the popup's lower edge nor the end
+// of the picture runs through a line, and so that no letter shows as a speck
+// beside the popup's right edge. Three things move, all below the first line:
+// the right margin, the space between paragraphs and, slightly, the line height.
+{
+  const end = number("bottom", innerHeight);
+  const box = popup ? panelEl().getBoundingClientRect() : null;
+  const edges = box ? [box.bottom + 2, end] : [end];
+  const lines = () => [...text.querySelectorAll("p")].flatMap((p) => {
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    return [...range.getClientRects()].filter((r) => r.width > 4);
+  });
+  const cut = () => lines().some((r) => edges.some((y) => y > r.top + 3 && y < r.bottom + 1));
+  const specks = (within) => {
+    if (!box) return 0;
+    let count = 0;
+    const range = document.createRange();
+    const walker = document.createTreeWalker(within, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      for (let i = 0; i < node.length; i++) {
+        if (/\s/.test(node.data[i])) continue;
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const r = range.getBoundingClientRect();
+        const over = r.right - box.right;
+        if (r.bottom >= box.top && r.top <= box.bottom && r.left < box.right && over > 0.5 && over < 7) count++;
+      }
+    }
+    return count;
+  };
+  const place = (right, gap, line) => {
+    setPx("right", right);
+    setPx("gap", gap);
+    root.style.setProperty("--line", line);
+  };
+  const wanted = number("right", margin);
+  const home = popup && word.getBoundingClientRect();
+  let best = null;
+  for (let right = Math.max(22, margin - 46); right <= wanted + 8; right++) {
+    place(right, 14, 1.85);
+    if (popup) {
+      const now = word.getBoundingClientRect();
+      if (Math.abs(now.x - home.x) > 1 || Math.abs(now.y - home.y) > 1) continue;
+    }
+    const base = specks(text) * 12 + Math.abs(right - wanted) * 0.4;
+    for (let gap = 8; gap <= 24; gap += 0.5) {
+      for (const line of [1.85, 1.82, 1.88, 1.79, 1.91]) {
+        const cost = base + Math.abs(gap - 14) + Math.abs(line - 1.85) * 90;
+        if (best && cost >= best.cost) continue;
+        place(right, gap, line);
+        if (!cut()) best = { cost, right, gap, line };
+      }
+    }
+  }
+  if (best) place(best.right, best.gap, best.line);
+  // What specks are left go by widening or narrowing a paragraph's spaces by
+  // about a pixel, as long as it keeps its lines.
+  [...text.querySelectorAll("p")].forEach((p, index) => {
+    const height = p.offsetHeight;
+    let least = specks(p);
+    let spacing = 0;
+    for (let d = 0.1; d <= (index ? 1.1 : 0.6) && least; d += 0.1) {
+      for (const value of [d, -d]) {
+        p.style.wordSpacing = value + "px";
+        const count = specks(p);
+        if (p.offsetHeight === height && count < least) [least, spacing] = [count, value];
+      }
+    }
+    p.style.wordSpacing = spacing + "px";
+  });
+  root.dataset.whole = best && !cut() ? "yes" : "no";
 }
-if (api.isVisible()) await fit();
 
 await sleep(300);
-document.documentElement.dataset.shotReady = "scene" + scene;
+root.dataset.shotReady = "page";
 </script>
 
 </body>

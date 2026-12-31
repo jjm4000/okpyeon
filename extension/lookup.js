@@ -505,6 +505,8 @@ function buildCharMatch(item, entry) {
   if (isLevel(entry.lvl)) match.lvl = entry.lvl;
   // Also ADDENDUM: the other characters the selected form writes (医: 醫).
   if (item.also) match.also = item.also;
+  // Definitions by reading: the gloss a word's row shows for each reading.
+  if (entry.by) match.by = entry.by;
   return match;
 }
 
