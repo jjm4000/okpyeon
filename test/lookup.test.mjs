@@ -6646,6 +6646,14 @@ await testAsync("characters: names, meanings, levels, other forms and sound part
   for (const c of "常堂當賞") assert.equal(sound(c), "尙", c);
   assert.equal(sound("營"), "熒");
   assert.equal(sound("慈"), "茲");
+  // Definitions by reading reach the match, and stay off a character with one.
+  const by = (w) => lookup(w, bundle, {}).matches.find((m) => m.canonical === w).by;
+  assert.equal(by("龜").균, "crack");
+  assert.match(by("龜").귀, /turtle/);
+  assert.match(by("樂").락, /to enjoy/);
+  assert.match(by("更").경, /to change/);
+  assert.match(by("降").항, /surrender/);
+  assert.equal(by("國"), undefined);
 });
 
 await testAsync("lone syllables, fused particles and one-syllable hanja nouns (real data)", async () => {

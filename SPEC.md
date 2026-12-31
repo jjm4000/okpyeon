@@ -2531,7 +2531,7 @@ korean-mode-kickoff.md; this section is the binding contract.
   with its irregulars is a separate risk and the definition slot
   already replaces the English fallback. DATA-LICENSE and the listing
   Sources name Korean Wiktionary (CC BY-SA). Anchors: 恕 glossed
-  용서하다, 汞 glossed 수은, 遅 (only "遲의 약자.") stays bare, 學 still
+  용서하다, 汞 glossed 수은, 証 (only a note on its form) stays bare, 學 still
   leads with its 우리말샘 senses. BUILT 2026-09-05: the rule fills
   every char without a 우리말샘 sense, so 2,188 chars gained a gloss
   (1,556 with no hun, 632 that had a hun and now show a gloss beside
@@ -2848,6 +2848,7 @@ after rule 4 (余 excluded). Every one is a shinjitai or new-form twin:
 県/縣, 稲/稻, 渉/涉, 奨/奬. Balanced pairs where both forms carry
 Korean vocabulary (晚/晩 33/9, 祕/秘 12/15, 艶/艷 22/3) stay separate;
 the Korean-definitions glyph hop already shares their definitions.
+(2026-12-31: 106 pairs now. See "Character data" for the second group.)
 
 Build: the alias set is computed after hanja entries and words keys
 exist and BEFORE words canonicalization, compounds, decomposition, and
@@ -4887,6 +4888,103 @@ Interface, same review:
 - The empty sidebar says that tabs opened before the install need a reload. Chrome puts
   content scripts only into pages loaded afterwards; Firefox also into open ones, so it
   does not show the line there.
+
+## Sidebar, worker and saved words (ADDENDUM 2026-12-31, fixes after the first adversarial round)
+
+Private windows. One function in the worker, isPrivateLookup(message, sender), decides whether a lookup may be written down, and handleRecentAdd writes only on a plain `false`. The browser vouches for a tab (sender.tab.incognito). The sidebar has no tab, and chrome.extension.inIncognitoContext is false there even in a private window, so its page asks its own window and sends the answer as `private`. No answer counts as private. A right-click or `hj` lookup that has to open a tab does so in an ordinary window in Chrome. Unless it is known not to be private, the address is sidepanel.html?private=1, the word stays pending in the worker's memory and the page fetches it once, so the word is not in the browsing history. Lookups on that page are not recorded. Nothing else is written because of a lookup: storage.session is not used.
+
+Settings change in place. The page is built when it is shown and when the language changes. Each control has a paint() that shows the current value. An own write marks its control until the worker answers, and storage events from any surface are painted into the other controls. A refused write puts the control back. A rebuild keeps the scroll offset and the control in use. Before, all six controls tried went from offset 252, 402 or 552 to 0; now none moves.
+
+The keyboard. Tabs are kept and repainted. The inline rows of the Saved tab take the keyboard when they open (a question takes it on the question itself), Escape closes them, and the button that opened them gets it back. A control that goes out of use hands it to the folder list. Groups of radio buttons have arrow keys and one Tab stop.
+
+Screen readers. Every group and control in Settings is named by its row's title. Search says "N results". The count in the Saved tab is a status. The seal has empty alternative text.
+
+Fonts. Hanja in Saved, Recent and the 玉篇 button use the cards' font. Batang is a bitmap font below about 20 px on Windows. Only the 68 px seal keeps it.
+
+Colors. Text has at least 4.5:1 on every ground it is drawn on, also under the mouse, light and dark. A check in embed.html measures it: 76 combinations failed before, the lowest 2.85, and none does now. --page-faint is #70707a in light mode. It passes on the page only, so placeholders and text on rows use --page-muted. In dark mode --danger is #ec857c and --action-hover 7% white. In forced colors what is chosen takes Highlight.
+
+Narrow panels. Nothing is wider than a 280 px panel in either language, with folder names of 100 characters and unbroken words. "Move to..." is as wide as its label.
+
+Exports. Levels are written by name. Under 한국어 the CSV's header and its kinds are Korean; under English they are as before. The extension never reads a CSV back, so the header is free to change. A cell that starts with = + - @, their wide forms, a tab or a return gets an apostrophe in front, and so does one with apostrophes before such a sign, so taking one off gives the text back. Of the 598,224 cells of an export of all 54,384 entries this touches none in English and one in Korean (카르복실기, whose definition starts with －COOH). A saved word says what its first card says: of the 279 spellings with two readings, 199 rows had more or other text than the card, now 0.
+
+Limits, on what is added only. A typed folder name has at most 100 characters. A backup brings only words the dictionary or the list has, folder names are cut to 100 characters, a list grows to at most 500 folders (words of further folders go to the default folder), and a file over 20 MB is not read. The result line counts what was left out and what was shortened. A list that is already over a limit is kept as it is. 80,000 junk words: loaded before, and the Saved tab took 7.3 s; now 0 added, 0.06 s.
+
+Repair on update covers Recent as well as Saved, by one function (currentKey).
+
+No side panel (Chrome before 114): the toolbar button opens the sidebar page in a tab.
+
+First open under 한국어: the fourth example is 사과, "소리가 같은 여러 단어", instead of gungmin. An empty Saved tab says once that it is empty.
+
+## Character data (ADDENDUM 2026-12-31, fixes after the first adversarial round)
+
+Names. Every school character leads with the first name of the Korean Wiktionary
+appendix of the 1,800, or with a name read by hand in pipeline/names.json:
+"chars" gives the whole list of names, "kept" records the 101 characters whose
+own name is better than the appendix's (山 메 산, 樂 노래 악). The build stops at a
+school character that is neither, and at an entry that no longer does anything.
+"덜다덜 손" came from [[덜다]]덜, a link to the verb before its form. A hun written
+with a slash or a comma is two names.
+Meanings. A gloss that is a note on the character is not a meaning: a reading
+table, a radical number, a hexagram, "form of X". It is kept apart and used only
+for a character nothing else describes. pipeline/char_glosses.json gives the
+English of 181 characters whose sources have no everyday sense or lead with a
+rare one (革 reform, 部 part, 裁 judge). They are written for this dictionary.
+Levels. The level belongs to a card. The list prints 絶 毀 隸 衰 in glyphs without
+a card (絕 毁 隷 and U+2E569), so membership follows variants.json. The ministry's
+table prints 晩 and 玆, Unihan lists 晚 and 茲, and all four have cards and the
+level. m is 901 and h is 901: 900 each and one second glyph each.
+Forms. variants.json follows links until they reach a card: 饮 is the simplified
+form of 飲, a form of 飮. After the first step a link must keep the Mandarin
+sound. 127 forms open a card this way. HAND_LINKS has the forms no source links:
+舗 to 鋪, 働 to 動, U+2E569 to 衰.
+"Glyph aliases" gains a second group. A card with no name and in no Korean word
+holds nothing but a sound. When a source says it is a form of another character
+with the same sound it folds into it (税 决 恋 仮 亀): 52 cards, 106 with the
+first group. 范 stays, since Unihan also lists it as a traditional character.
+离 stays, since it is a part of 離.
+"also". variants.json has a second table beside "map". Its key is a form, its
+value a string of the characters that the form also writes, busiest first:
+  "医": "醫", "复": "復複覆", "发": "髮"
+The form keeps the card it has. The table has 187 forms, from the simplified,
+shinjitai, kyūjitai and orthodox-form sources, and only targets that Korean words
+use. A word is looked up with the spelling "map" gives first, and with "also"
+characters swapped in when that finds nothing.
+Sound parts. A sound on top of another part is drawn in a reduced shape above the
+BMP and was split into strokes. 𫩠 is 尙 (堂 當 賞), 𤇾 is 熒 (榮 營 螢), 𤴓 正 (定),
+𢎨 弟 (第), 𦍌 羊 (養). 常 is given as 龸 + 吊 and is read as 尙 + 巾. A part with no
+card that is an older form of a character opens that character when it is the
+sound (兹 in 慈 is 茲). A simplified form never does (开 in 刑). phonetic.py has
+overrides where the series link is with the meaning part (受 采 是).
+
+## Popup: input, privacy, layout (ADDENDUM 2026-12-31, fixes after the first adversarial round)
+
+1. Only real input opens or drives the popup. Every listener on the page's window or document goes through listen(), which drops events with isTrusted false (the test stub may switch this off). Why: a page could select a word, send a mouseup and read the answer. In the reviewers' attack a page learned all 5 saved words of a list of 67, and a 300x250 ad frame 3 of 3; now none, and nothing enters Recent.
+2. The saved state of a word is not readable from the page. The star is an SVG without text; filled and empty have the same size and the same label ("Save X"), and only aria-pressed and the title differ. The save bubble has a fixed width of 168 px. Folder names use only system-ui and sans-serif.
+3. The host element is guarded. If the page changes its style or moves it, the popup closes.
+4. Known limits. One real click on a hostile page can look up a word the page selected. A page can cover the popup with its own drawing that lets clicks through. A page can find the text of an open card, see that the save bubble opened, and hear keys typed in the folder field.
+5. Fonts: system-ui, okpyeon-ko (local Malgun Gothic), sans-serif, okpyeon-han (local Microsoft YaHei). The okpyeon names are FontFace objects with local() sources, added at the first popup. No other named font may be used, because a page can define it and its file would then be fetched for our characters. Measured on Windows with all 9,423 characters, kana, pinyin and hangul: the same fonts draw the same number of glyphs as in 1.6.0. Kana keep the browser's Japanese font through lang="ja".
+6. A frame costs nothing until it is used. Settings are read at the first mouseover and at each lookup; storage.onChanged is registered only while a popup is visible. Saving with 5,000 saved words and 40 frames: 233 ms before, 7.7 ms after. Main thread per save with 200 frames: 1,096 ms before, 0.2 ms after. A site that is turned off stays off from the first selection, in frames too.
+7. The host is shown in the top layer (popover="manual"), inside the nearest modal dialog or open popover around the selection, else in the root element. Zoom on the page is undone with 1/currentCSSZoom. This replaces the special case for full screen. Tried in Chrome and Firefox 159: plain page, transformed dialog, popover, zoom 1.5, .svg.
+8. Heads: headword, tags and buttons sit in one wrapping row, and no part breaks inside. Of 197 heads, 126 broke or overlapped at 280 px and 84 at 340 px; now 0 from 280 to 700 px in both languages.
+9. Resizing starts when the mouse has moved 3 px with the button down. A plain click goes to the row under it. The grip takes the press only over the scrollbar, which would keep it.
+10. Colors: --faint and --hedge-fg #70707a, Rare level text #6b6b73 (dark: #93939e, #a6a6b0). On a hovered row and on chips the faint text uses --muted, because #70707a is 4.33:1 and 4.41:1 there. A check computes the ratio of every text color on every background it is used on; the floor is 4.5:1.
+11. Forced colors: the chosen chip is Highlight with HighlightText. A focused menu item has an outline in every mode. The popup is hidden in print.
+12. Text carries lang (ko, en, ja, zh-Latn). Escape gives the focus back to where it was.
+13. Line ends: word-break: keep-all with overflow-wrap: anywhere. Of 312 line ends in Korean cards at 280 px, 179 fell inside a word; now 5 of 242, all in words wider than the line or in lines cut to one.
+14. A character beside a word (rows and chips) leads with the name whose reading the word uses, counting the initial sound law. Of 67,229 rows in 27,902 words, 494 rows (479 words, 85 characters) led with another reading. All 494 now lead with the right one. The definition beside it is that reading's: see "Definitions by reading". The full character card keeps its order.
+
+## Definitions by reading (ADDENDUM 2026-12-31, fixes after the first adversarial round)
+
+1. A character that occurs in words and has two or more names and two or more readings carries `by`, {reading: definition}, beside `glosses` in hanja.json and beside `d` in ko.json. 174 characters have it in hanja.json, 173 in ko.json. A reading and its form at the start of a word (락, 낙) are one reading. 량 and 냥 are two. A character with one name for all its readings (不 아닐 불, 아닐 부) has no `by`.
+2. A reading that no source gives a meaning is not in `by`. The word row then shows the name and no definition.
+3. English (pipeline/by_reading.py): a Wiktionary entry with one reading gives its meanings to that reading, and "hanja form of 균 (“crack”)" names the reading itself. The first gloss on the card with that reading is taken, else one the card has no room for. A first gloss that no source files under a reading goes with the first name.
+4. Korean: each name is defined through the word it stands for (ko_huns.define), so the definition of a name is the definition of its reading.
+5. pipeline/by_reading.json holds what was settled by reading the words: 21 characters in English, 4 in Korean. null takes a definition away. The build stops at an entry that changes nothing.
+6. Two names with one reading (與 더불 여, 줄 여, 참여할 여) cannot be told apart by sound. The row lists all names of the reading and shows the definition of the first one that has any, as it does for characters with one reading.
+7. charInWord() in content.js: the names with the word's sound come first, and the row shows the definition of the first of them that has one. If no name has the word's sound (菩提 보리), the first name of the card counts. The full card keeps its own order and definitions. lookup.js passes `by` on; `ko` was already passed whole.
+8. Measured over 66,909 rows (each character once per word). In 352 rows a name other than the first leads. 346 of them had no definition. Now 2 have none in English and 44 in Korean.
+9. Names: 覆 뒤집힐 복, 다시 복, 덮을 부. 畫 and 畵 그림 화, 그을 획. 倭 is defined as Japan in Korean and 串 땅 이름 곶 as a headland.
+10. Build checks: `by` is on exactly the characters of point 1, its keys are readings of the character, at most 3 (English) and 30 (Korean) readings used by words have no definition, and 16 readings are checked by content.
 
 ## Verification expectations
 
