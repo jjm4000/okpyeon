@@ -289,7 +289,7 @@ export function attachSino(result, sino) {
 }
 
 /**
- * Korean language mode ADDENDUM: the ko.json entry ({d, s}) for one key of
+ * Korean language mode ADDENDUM: the ko.json entry ({d, s, by}) for one key of
  * one table, or null. The entry rides WHOLE, attachSino's rule: the renderer
  * reads `d` and composes the source link from `s`, and nothing here reshapes
  * either.
