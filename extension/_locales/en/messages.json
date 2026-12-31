@@ -304,14 +304,6 @@
       }
     }
   },
-  "star_remove": {
-    "message": "Remove $WORD$",
-    "placeholders": {
-      "word": {
-        "content": "$1"
-      }
-    }
-  },
   "star_title_save": {
     "message": "Save"
   },
@@ -330,6 +322,14 @@
   "bubble_createFailed": {
     "message": "Could not create that folder."
   },
+  "note_usedFor": {
+    "message": "Also used for $CHARS$",
+    "placeholders": {
+      "chars": {
+        "content": "$1"
+      }
+    }
+  },
   "tooltip_reading": {
     "message": "Characters read $SYLLABLE$",
     "placeholders": {
@@ -340,14 +340,6 @@
   },
   "tooltip_lookup": {
     "message": "Look up $WORD$",
-    "placeholders": {
-      "word": {
-        "content": "$1"
-      }
-    }
-  },
-  "aria_nativeWord": {
-    "message": "$WORD$, native Korean word",
     "placeholders": {
       "word": {
         "content": "$1"

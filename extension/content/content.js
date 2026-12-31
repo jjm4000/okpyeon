@@ -595,7 +595,7 @@
     ".card.native > .head .headmeta {",
     "  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px;",
     "}",
-    ".native-meta { display: flex; gap: 6px; }",
+    ".native-meta { display: flex; align-items: center; gap: 6px; }",
     // Hybrid parts ADDENDUM: the mixed-script spelling beside the hangul head
     // (加工되다), the 한자 병기 form. The hanja part is a nav chip (.rnav
     // carries the accent, as on every head: accent-coloured text navigates),
@@ -2180,7 +2180,7 @@
   }
 
   // Group a view's entries by headword, first-appearance order, deduped by
-  // (word, pos) as the worker promises for interpreted unions. `claimed`
+  // (word, pos, hanja) as the worker promises for interpreted unions. `claimed`
   // starts false; renderers flip it, so leftovers are exactly the unclaimed.
   function nativeGroupsFor(view) {
     if (!nativeRenderOn()) return [];
@@ -2191,7 +2191,10 @@
       if (!entry || typeof entry !== "object") return;
       var word = nonEmptyString(entry.word);
       if (!word) return;
-      var dupKey = word + "\u0000" + nonEmptyString(entry.pos);
+      // The hanja too: 심심하다 is a native adjective and also 甚深하다.
+      var first = asArray(entry.parts)[0];
+      var dupKey = word + "\u0000" + nonEmptyString(entry.pos) +
+        "\u0000" + nonEmptyString(first && first.hanja);
       if (seen[dupKey]) return;
       seen[dupKey] = true;
       var group = byWord[word];
@@ -3582,14 +3585,19 @@
     // Hybrid parts ADDENDUM: the parts belong to the headword, so the first
     // entry carrying them names the card's mixed spelling and its chips.
     var partsEntry = entries.filter(hybridPartsOf)[0];
-    appendHybridSpelling(meta, partsEntry);
+    // 고소하다 is a native word (tasty) and also 告訴하다 (to sue). Those are
+    // two words, so each entry names its own spelling and origin, not the head.
+    var ownWords = !!partsEntry && entries.some(function (entry) {
+      return nativeOriginOf(entry) === "native";
+    });
+    if (!ownWords) appendHybridSpelling(meta, partsEntry);
     var line = el("div", "native-meta");
     if (entries.length === 1 && entries[0].pos) {
       line.appendChild(el("span", "pos-chip", posLabel(entries[0].pos)));
     }
     // One marker per card: the first entry that declares an origin names it
     // (the class belongs to the headword, so the entries agree when set).
-    appendOriginTag(line, entries.filter(nativeOriginOf)[0]);
+    if (!ownWords) appendOriginTag(line, entries.filter(nativeOriginOf)[0]);
     if (line.firstChild) meta.appendChild(line);
     if (meta.firstChild) head.word.appendChild(meta);
     // Korean native entries live at the hangul title, which is exactly what
@@ -3607,7 +3615,13 @@
     } else {
       entries.forEach(function (entry) {
         var block = el("div", "native-pos");
-        if (entry.pos) block.appendChild(el("span", "pos-chip", posLabel(entry.pos)));
+        var about = ownWords ? el("div", "native-meta") : block;
+        if (entry.pos) about.appendChild(el("span", "pos-chip", posLabel(entry.pos)));
+        if (ownWords) {
+          appendHybridSpelling(about, entry);
+          appendOriginTag(about, entry);
+          block.appendChild(about);
+        }
         appendDefinitions(block, entry, entry.glosses);
         if (block.firstChild) card.appendChild(block);
       });
@@ -4181,6 +4195,20 @@
     var big = nonEmptyString(m.canonical) || surface;
     if (surface && surface !== big && noteApplies(surface)) {
       meta.appendChild(el("div", "canonical", surface + " → " + big));
+    }
+    // 医 has a card of its own, and on a Chinese or Japanese page it nearly
+    // always stands for 醫. The lookup says so when it is met on its own.
+    var others = asArray(m.also).map(nonEmptyString).filter(Boolean);
+    if (others.length && noteApplies(surface || big)) {
+      var note = el("div", "canonical");
+      var around = t("note.usedFor", { CHARS: "|" }).split("|");
+      note.appendChild(document.createTextNode(around[0]));
+      others.forEach(function (ch, i) {
+        if (i) note.appendChild(document.createTextNode(" · "));
+        note.appendChild(inLanguage("ko", navChip(ch, t("tooltip.lookup", { WORD: ch }), ch)));
+      });
+      note.appendChild(document.createTextNode(around[1] || ""));
+      meta.appendChild(note);
     }
   }
 

@@ -1,6 +1,6 @@
 # Okpyeon data pipeline
 
-Builds the eight data files the extension ships with:
+Builds the nine data files the extension ships with:
 
 ```
 extension/data/hanja.json      per-character: eumhun, readings, glosses, compounds
@@ -11,9 +11,10 @@ extension/data/decomp.json     character -> its parts, for the Made of row
 extension/data/sino.json       Japanese and Mandarin readings
 extension/data/ko.json         Korean definitions of words and characters
 extension/data/ko-natives.json Korean definitions of native.json's words
+extension/data/ko-words.json   Korean definitions of the words only 우리말샘 has
 ```
 
-All eight are UTF-8 **without BOM** and compact (no indentation, no newlines).
+All nine are UTF-8 **without BOM** and compact (no indentation, no newlines).
 Schemas are defined in `../SPEC.md`; this pipeline is the only thing that may
 write to `extension/data/`.
 
@@ -38,7 +39,7 @@ Windows, if `python` still resolves to the Microsoft Store stub:
 ```
 
 The script does **download-if-missing → parse → emit → verify** in one pass and
-takes roughly 30 seconds once the downloads are cached. It exits non-zero if any
+takes about a minute once the downloads are cached. It exits non-zero if any
 verification check fails.
 
 The cache is a pinned snapshot. A cached source is used as is, whatever the
@@ -299,7 +300,8 @@ remaining Unihan fields → the Japanese kyūjitai forms. This order was tuned a
 a viable canonical. Within one source, ties are broken by how many sino-Korean
 words in `words.json` actually contain the candidate — Unihan fields are
 multi-valued (药 `kTraditionalVariant` = 葯 藥) and the first token is often not
-the form Korean uses.
+the form Korean uses. When a form belongs to two characters that are equally
+close, the one that more 우리말샘 headwords use wins (饥 is 飢).
 
 Every build prints the cases where the Japanese extract disagreed with the
 winning source rather than letting them pass silently. No hand-curated mapping
@@ -340,76 +342,49 @@ a line only when every part of it is in a line that stays, and
 build stops if a word lost any part of what it said. The rule is in SPEC
 "Repeated meanings".
 
-## The `rare` flag on words.json sense-sets
+## Which word leads, and the flags
 
-`"rare": true` marks a sense-set the frequency proxy cannot attest, so the UI
-can hedge it. The key is omitted when false. It exists for the reverse-lookup
-case: highlighting 사랑 ("love") should not surface 舍廊 ("hall in a traditional
-house") as a confident match.
+`homographs.json` has the order of every hangul that several words share
+("leads", 3,419 hangul), because every frequency list counts the hangul and not
+the word. A native word in a row is written in hangul. "last" has the words with
+a sexual or violent meaning, which come after the others. A new hangul with two
+words takes a computed order until it is read.
 
-The hard part is that `ngram_freq` and `inbound` are keyed by **hangul**, so
-homographs share them — 舍廊 inherits all 72 example-sentence hits belonging to
-사랑 "love", and 牛李 inherits 우리's 313 hits from the native pronoun "we".
-Only `alt_inbound` is keyed by the hanja spelling itself. So the build also
-records `native_hangul`: every hangul that has a Korean entry with **no** hanja
-spelling, i.e. a native word competing for that reading. Then:
+`rare` and `lessCommon` on a sense-set say that another word of the same hangul
+is the likelier one (사랑 is "love" before 舍廊). A word without a rival has
+neither, and none has both. `rare` is for a spelling that fewer than two other
+우리말샘 headwords contain (`RARE_INBOUND_K`), and for a word whose hangul is
+first of all a verb form or a word with its particle (입고). The popup looks for
+that form before it shows a rare word. `byHangul` lists the words without a flag
+first, then `lessCommon`, then `rare`.
 
-```
-rare = alt_inbound[spelling] < 2                        if hangul is native-contested
-       alt_inbound == 0 and ngram == 0
-                        and inbound == 0 and ext_freq == 0   otherwise
-```
+## Words whose hanja is another word's
 
-The `< 2` matters: 感謝 and 牛李 both have exactly one spelling-level reference
-(a single character's derived list), and the only thing separating them is that
-우리 is also a native word while 감사 is not. The external corpus is
-hangul-keyed, so it is **deliberately not consulted on the contested branch** —
-crediting 사랑's 771 subtitle hits to 舍廊 is exactly the mistake the branch
-exists to prevent.
+`pairs.json` has the Wiktionary pairs whose hangul is not a reading of the hanja.
+"correct" gives the right pair, "drop" leaves the word out, "keep" lists altered
+sounds that are right (滋味 재미). A new odd pair stops the build.
 
-**Agglutination.** A Korean noun rarely appears bare in running text: 의중 has
-zero occurrences as a token, while 의중을 / 의중에 / 의중대로 all occur. Counts
-are therefore folded back onto the stem whenever the tail is in a closed list
-of particles and light suffixes (`KO_PARTICLES`). The list is closed on
-purpose — open prefix matching would credit 인도 for every occurrence of
-인도네시아.
+Titles of several words (국제 통화 기금) are kept without the spaces when their
+hanja fills all the syllables.
 
-**Calibration.** 13.3% of sense-sets are flagged, down from 22.6% before the
-external corpus. The predicate is deliberately conservative: a false positive
-(hedging a correct, common match) is worse than a false negative. Two earlier
-drafts are worth recording. The first also flagged any minority homograph
-lacking its own `alt_inbound` — 30.2%, but it wrongly caught common secondary
-readings 監査 "audit", 士氣 "morale", 修道, 史記, all now regression-guarded.
-The second, Wiktionary-only, flagged real words that simply never appear in a
-Wiktionary example sentence — 意中, 正史, 療養院 — which is what the external
-list fixed.
+## Words only 우리말샘 has
 
-**Known residual:** 翌月 (익월) is still flagged. It has zero attestation in
-every accessible corpus — no occurrence in OpenSubtitles under any inflection,
-no Korean Wikipedia article title, nothing in the Wiktionary example corpus. It
-is a formal Sino-Korean term (contracts, banking) that subtitle and
-encyclopedic registers do not cover, so the flag is arguably correct rather
-than wrong. Obscure sino-sino homographs such as 靚飾 (정식) and 識度 (식도)
-also go unflagged, because `alt_inbound` is too sparse to tell them apart from
-監査.
+`corpus_words.py` chooses hanja words that Wiktionary lacks (SPEC "Words only the
+Korean dictionaries have"). It reads the intermediate, the subtitle list, JMdict,
+the Chinese extract and Korean Wiktionary. The words join `words.json` without a
+`glosses` key, which tells the popup that there is no English and that the word is
+not a part of longer words. Their definitions go to `ko-words.json`, because
+`ko.json` would pass Mozilla's limit of 5 MB.
 
-**Rare and lessCommon (addendum 2026-09-01).** The predicate above still
-gates, but a sense-set it fires on now splits by the corpus inbound count of
-its spelling: how many *other* Urimalsaem headwords (the preprocess
-intermediate's words lane) contain the spelling inside their hanja origin,
-counted once per headword. Fewer than `RARE_INBOUND_K` (2) is `rare`
-(unattested: 牛李 0, 生覺 0, 丁抹 1); otherwise `lessCommon` (a real word whose
-hangul usually means something else: 肝臟 15, 舍廊 9, 假裝 27). A sense-set
-never carries both. `NOT_RARE_OVERRIDES` suppress both flags and must still
-fire; the build logs every override that would now compute `lessCommon` on
-its own, for review. The `lvl` attestation rule is unchanged: it counts a
-spelling as attested when any sense carries neither flag, which is exactly
-the old predicate.
+The words that were read are in `homographs.json`, "added":
 
-`byHangul` lists unflagged spellings first, then `lessCommon`, then `rare`
-(a spelling's group is the every-sense rule, the same one inline compound
-rows use), so a reverse lookup leads with a confident match; ordering within
-each group is unchanged.
+    lead   "증시": "證市"      comes first, also before a word Wiktionary has
+    after  "입고": "入庫"      comes after the verb form, flagged `rare`
+    out    "이건 보성 ..."     hangul that no added word opens
+
+A word in lead or after joins whatever its score. An entry that changes nothing
+stops the build. `MIN_SCORE` is the bar. After changing it, read the words that
+share a hangul with a verb form, since the check looks at five of them only.
 
 ## The `f` frequency bucket
 
@@ -585,7 +560,7 @@ chunks, 1.73 GiB, one `<item>` per sense. It runs in three steps:
   order (seeded with 韓國, whose 대한민국 sense the corpus files under 지명
   behind the 대한 제국 abbreviation); an override whose code is missing or
   that changes nothing aborts the build, the same discipline as
-  `NOT_RARE_OVERRIDES`. Every emitted key must exist in the file it
+  `homographs.json`. Every emitted key must exist in the file it
   decorates or the build aborts. The verify step anchors 學生, 學校, 家族,
   生日, 學, 江, 우리, 契丹, 中國 and the other place names, 韓國, 麥, 히어로
   and the ko-less 生覺, and prints the coverage report with the glyph-form
@@ -609,13 +584,18 @@ An entry whose code is missing from the corpus, or that changes nothing, aborts 
 build. After a data update that adds characters or changes huns, read the new picks:
 compare `ko.json` with the committed one.
 
-Two files were written by reading (SPEC "Names and the everyday meaning first"):
+These files were written by reading, beside `homographs.json` and `pairs.json`:
 
     names.json         "主": ["주인 주", "임금 주"]     every name the card shows
     sense_order.json   ko_words: "經濟": [4447, 63795]  the senses shown, by code
                        en_words, en_chars: "生": "of life; to be born"  goes first
+                       ko_natives: "날씨|noun": [code]  the sense of a native or
+                       loan word whose hangul has several headwords; [] shows none
+    char_glosses.json  "革": [...]    the meanings of a character whose source has
+                       none that Korean words use
+    by_reading.json    the definition of a character under one reading (樂 악)
 
-After changing `ko_words`, rerun `python pipeline/urimalsaem.py preprocess` (about a
+After changing `ko_words` or `ko_natives`, rerun `python pipeline/urimalsaem.py preprocess` (about a
 minute). A changed name can leave notes in `ko_hun_senses.json` without effect; the
 build lists them so they can be removed.
 
@@ -651,7 +631,7 @@ its subtitle count is at least 20. It is excluded when the hangul is a
 `native.json` headword (나라 keeps its one card; 파리 the city is the
 accepted loss), a Wiktionary inflected form of a non-name (지난, 기니), a
 common word by subtitle count above 1,000 (가자), or listed in
-`NOT_PLACE_OVERRIDES`, which follows the `NOT_RARE_OVERRIDES` discipline: an entry the rules would not have
+`NOT_PLACE_OVERRIDES`, which follows the discipline of `homographs.json`: an entry the rules would not have
 admitted anyway aborts the build. The build prints every two-syllable
 admit for review. Glosses are the entry's first two, cleaned the same way
 as the other native rows. Measured 2026-09-05: 608 places of 903
@@ -691,7 +671,8 @@ HOMOGRAPH"). That headword supplies the origin, the parts and the
 ko.json definition, so the mixed-script spelling and the definition
 agree. Measured 2026-09-05: 7,204 keys with several headwords, 1,537
 re-pointed away from the first (1,873 keys decided by the f bucket,
-1,424 by sense count, 3,907 kept the first). A Wiktionary lemma with
+1,424 by sense count, 3,907 kept the first). A loanword takes the headword
+whose foreign word its English meaning names, and `ko_natives` settles the rest. A Wiktionary lemma with
 several mixed forms (始作하다 and 詩作하다) takes them in the same order.
 
 **Origin.** Every row may carry `origin`: `native` (고유어), `loan`
@@ -709,6 +690,10 @@ over an inheritance, which wins over a compound. Measured 2026-09-05
 over 16,915 rows: native 7,023, loan 3,762, hybrid 3,847, unmarked
 2,283 (13,115 from 우리말샘, 71 from a mixed form, 1,446 from the
 etymology templates).
+
+When 우리말샘 calls a word native and one of its Wiktionary entries is written
+with hanja, that entry gets a row of its own (심심하다: bored; 甚深하다: sincere).
+Two rows can then have the same word and part of speech.
 
 **Parts.** A hybrid row may carry `parts`, the segments of its headword in
 order: a 한자 segment as `{"hanja": "加工", "hangul": "가공"}`, a 고유어 or

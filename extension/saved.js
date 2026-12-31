@@ -871,7 +871,8 @@ function joinNative(item, nativeTable, koNatives) {
     row.mixed = parts.map((part) => part?.hanja ?? part?.hangul ?? "").join("");
   }
   // One Korean entry per part of speech; the row shows them in card order.
-  const kos = entries.map((entry) => koEntryFor(koNatives ?? {}, `${item.key}|${entry.pos}`))
+  const kos = [...new Set(entries.map((entry) => `${item.key}|${entry.pos}`))]
+    .map((key) => koEntryFor(koNatives ?? {}, key))
     .filter((ko) => ko !== null && Array.isArray(ko.d));
   if (kos.length > 0) row.ko = { ...kos[0], d: kos.flatMap((ko) => ko.d) };
   return row;

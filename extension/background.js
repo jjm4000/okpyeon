@@ -86,10 +86,12 @@ const KO_DATA_FILE = "data/ko.json";
 /**
  * Firefox ADDENDUM: ko.json's natives table lives in its own file, because
  * Mozilla's store linter refuses text files over 5 MB and the combined file
- * was 6.5 MB. getKo fetches both and merges them, so guardKo and everything
+ * was 6.5 MB. getKo fetches the files and merges them, so guardKo and everything
  * after it see the one object they always did.
  */
 const KO_NATIVES_DATA_FILE = "data/ko-natives.json";
+/** The words only the Korean dictionaries have, in a third file for the same reason. */
+const KO_WORDS_DATA_FILE = "data/ko-words.json";
 
 /**
  * Shape guard for native.json: a bundle without the file must leave flagged
@@ -369,10 +371,17 @@ export function attachKo(result, ko) {
       attachKoRows(match.candidates, guarded, "char");
     }
   }
+  const keyed = new Set();
   for (const match of Array.isArray(result.nativeMatches) ? result.nativeMatches : []) {
     if (!match || typeof match !== "object" || match.kind !== "native") continue;
     if (typeof match.word !== "string" || typeof match.pos !== "string") continue;
-    const entry = koEntry(guarded.natives, `${match.word}|${match.pos}`);
+    // The key's definition is the first row's. A second row with the same key
+    // is a hanja word (甚深하다 after the native 심심하다) and takes its hanja's.
+    const key = `${match.word}|${match.pos}`;
+    const entry = keyed.has(key)
+      ? koEntry(guarded.words, match.parts?.[0]?.hanja)
+      : koEntry(guarded.natives, key);
+    keyed.add(key);
     if (entry !== null) match.ko = entry;
     attachKoRows(match.parts, guarded, "word");
     for (const part of Array.isArray(match.parts) ? match.parts : []) {
@@ -592,15 +601,17 @@ function getKo() {
   if (koPromise === null) {
     koPromise = Promise.all([
       fetchJson(KO_DATA_FILE),
-      // A missing natives file costs only the native definitions.
+      // A missing file costs only its own definitions.
       fetchJson(KO_NATIVES_DATA_FILE).catch(() => null),
-    ]).then(([main, natives]) => guardKo(
+      fetchJson(KO_WORDS_DATA_FILE).catch(() => null),
+    ]).then(([main, natives, added]) => {
+      const ko = guardKo(main);
       // The natives file wins when it loaded; otherwise whatever the main
       // file carries stands (an older single-file ko.json still works).
-      main !== null && typeof main === "object" && natives !== null && typeof natives === "object"
-        ? { ...main, natives: natives.natives }
-        : main
-    ));
+      if (natives !== null) ko.natives = guardKo(natives).natives;
+      Object.assign(ko.words, guardKo(added).words);
+      return ko;
+    });
     koPromise.catch(() => {
       koPromise = null;
     });

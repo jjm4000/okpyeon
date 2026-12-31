@@ -420,8 +420,10 @@ export function buildWordParts(canonical, wordTable, maxLen = MAX_WORD_LEN) {
       const key = chars.slice(i, i + len).join("");
       if (!hasOwn(wordTable, key)) continue;
       const sense = firstSense(wordTable[key]);
-      if (sense === null) continue;
-      const glossBearing = Array.isArray(sense.glosses) && sense.glosses.length > 0;
+      // A word only the Korean dictionaries have carries no `glosses`. As a
+      // part it would hide what its characters mean (人海 in 人海戰術).
+      if (sense === null || !Array.isArray(sense.glosses)) continue;
+      const glossBearing = sense.glosses.length > 0;
       consider(len, true, glossBearing ? len : 0);
     }
 
@@ -2282,6 +2284,14 @@ function nativePartsOf(entry, nativeWords, wordTable) {
 }
 
 /**
+ * What two native rows share when they are the same row: word, pos and the
+ * hanja of a hybrid. 심심하다 is a native adjective and also 甚深하다.
+ */
+function nativeRowKey(word, row) {
+  return `${word}|${row.pos}|${row.parts?.[0]?.hanja ?? ""}`;
+}
+
+/**
  * One native.json entry shaped as a native match: kind, word, pos, glosses
  * (a copy), and `origin` when the entry declares one of the three classes.
  * The two fields a match may carry beyond these, `parts` and `form`, are
@@ -2322,7 +2332,7 @@ export function buildNativeEntryMatches(word, data) {
 
 /**
  * Build the `nativeMatches` array for a flagged lookup. One match per
- * (word, pos) pair, spans in text order, native.json entry order within a
+ * (word, pos, hanja), spans in text order, native.json entry order within a
  * word. Empty when the native table has nothing to say.
  *
  * Place names ADDENDUM: pos "name" is a POS like any other here; a place
@@ -2381,13 +2391,13 @@ export function buildNativeMatches(text, data) {
 
   // Deconjugation ADDENDUM: `form` is the claimed surface a lemma was reached
   // through (먹었어 on the 먹다 match), absent on a direct match. Dedupe by
-  // (word, pos) is unchanged, and a lemma reached directly keeps the direct
+  // nativeRowKey is unchanged, and a lemma reached directly keeps the direct
   // match without `form` whichever order the two arrive in. Helper verbs
   // ADDENDUM: `helper` is the helper's lemma on every match of a helper
   // split (보여주고 is 보이다 + 주다), and it goes wherever `form` goes.
   const joinEntries = (word, entries, form, helper) => {
     for (const entry of entries) {
-      const key = `${word}|${entry.pos}`;
+      const key = nativeRowKey(word, entry);
       const existing = seen.get(key);
       if (existing !== undefined) {
         if (form === null && existing.form !== undefined) {
@@ -2739,7 +2749,7 @@ function rrInterpretation(raw, data, native) {
       matches.push(match);
     }
     for (const match of survivor.nativeMatches) {
-      const key = `${match.word}|${match.pos}`;
+      const key = nativeRowKey(match.word, match);
       if (seenNative.has(key)) continue;
       seenNative.add(key);
       nativeMatches.push(match);
@@ -2864,7 +2874,7 @@ function flattenInterpretations(interps) {
 /**
  * Native words ADDENDUM: the response-level `nativeMatches` for an interpreted
  * lookup: the interpretations' native hits in preferred order, deduped by
- * (word, pos). The per-interpretation grouping is not preserved: the shape is
+ * (word, pos, hanja). The per-interpretation grouping is not preserved: the shape is
  * one flat array, parallel to `matches`.
  */
 function collectNativeMatches(interps) {
@@ -2873,7 +2883,7 @@ function collectNativeMatches(interps) {
   for (const interp of interps) {
     if (!Array.isArray(interp.nativeMatches)) continue;
     for (const match of interp.nativeMatches) {
-      const key = `${match.word}|${match.pos}`;
+      const key = nativeRowKey(match.word, match);
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(match);
