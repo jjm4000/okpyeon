@@ -93,7 +93,6 @@
   </header>
   <div class="searchbar">
     <input id="okp-input" type="text" class="query"
-           placeholder="한자 · 한글 · 음절"
            aria-label="Search hanja, a sino-Korean word, or a single syllable"
            autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
     <div id="okp-scope" class="scopebar" role="group" aria-label="Search scope"
@@ -102,7 +101,7 @@
   <div id="okp-views" class="views">
     <div id="okp-view-search" class="view view--search" data-view="search">
       <div id="okp-results" class="results">
-        <p id="okp-status" class="status"></p>
+        <p id="okp-status" class="status" role="status"></p>
       </div>
     </div>
   </div>
@@ -215,7 +214,9 @@
 </script>
 
 <!-- ------------------------------------------------------------------ -->
-<!-- Optional fake chrome.windows — only when the URL carries ?win=<id>.  -->
+<!-- Fake chrome.windows: an ordinary window, or a private one while      -->
+<!-- __privateWindow is set. It has an id only when the URL carries       -->
+<!-- ?win=<id>.                                                           -->
 <!--                                                                     -->
 <!-- sidepanel.js caches this page's own window id at boot to decide      -->
 <!-- whether a "pendingQueryChanged" poke was meant for it. Both halves   -->
@@ -231,19 +232,19 @@
 (function () {
   "use strict";
   var m = /[?&]win=(\d+)/.exec(location.search);
-  if (!m) return;
-  var id = Number(m[1]);
+  var id = m ? Number(m[1]) : undefined;
   globalThis.chrome = globalThis.chrome || {};
   globalThis.chrome.windows = {
     getCurrent: function (cb) {
+      var win = { id: id, incognito: globalThis.__privateWindow === true };
       if (typeof cb === "function") {
-        setTimeout(function () { cb({ id: id }); }, 0);
+        setTimeout(function () { cb(win); }, 0);
         return undefined;
       }
-      return Promise.resolve({ id: id });
+      return Promise.resolve(win);
     }
   };
-  globalThis.__fakeWindowId = id;
+  if (m) globalThis.__fakeWindowId = id;
 })();
 </script>
 
@@ -499,7 +500,7 @@
       api.query(".view").lastElementChild === api.query(".native-hint"),
       "hints=" + api.queryAll(".native-hint").length);
     check("the hint wording is exact, count emphasised",
-      api.query(".native-hint").textContent === "1 native word in All words" &&
+      api.query(".native-hint").textContent === "1 more in All words" &&
       api.query(".native-hint b").textContent === "1",
       JSON.stringify(api.query(".native-hint").textContent));
 
@@ -526,7 +527,7 @@
     await embed.searchFor("하늘 사랑", { native: true, scope: "hanja" });
     await wait(TAIL);
     check("two native words pluralise the hint",
-      api.query(".native-hint").textContent === "2 native words in All words",
+      api.query(".native-hint").textContent === "2 more in All words",
       JSON.stringify(api.query(".native-hint").textContent));
 
     // A native-only query in hanja scope is a bare hint under the seal.
@@ -535,7 +536,7 @@
     check("a hint-only render stays on screen and reports count 0",
       ntvSkyHint.ok === true && ntvSkyHint.count === 0 && api.isVisible() &&
       api.cardCount() === 0 &&
-      api.query(".native-hint").textContent === "1 native word in All words",
+      api.query(".native-hint").textContent === "1 more in All words",
       JSON.stringify(ntvSkyHint) + " cards=" + api.cardCount());
 
     // --- All scope renders per the lead rule and counts native results ----
@@ -1350,13 +1351,19 @@
     await shell.search("하늘");
     check("a query with no matches shows the no-results state",
       shell.state() === "none" && !api.isVisible() &&
-      status.textContent.indexOf("하늘") >= 0,
+      status.textContent === "No entry for “하늘”.",
+      JSON.stringify(status.textContent));
+
+    await shell.search("school");
+    check("and an English word is told that the search does not take English",
+      shell.state() === "none" && /“school”.*not English\.$/.test(status.textContent),
       JSON.stringify(status.textContent));
 
     await shell.search("국민");
-    check("results state hides the status line entirely",
-      shell.state() === "results" && status.hasAttribute("hidden") && api.isVisible(),
-      shell.state());
+    check("results leave no status line on the page, and a screen reader hears how many there are",
+      shell.state() === "results" && status.getBoundingClientRect().height <= 1 && api.isVisible() &&
+      /^\d+ results?$/.test(status.textContent) && status.getAttribute("role") === "status",
+      shell.state() + " " + status.textContent);
 
     fake.__failLookup = true;
     await shell.search("국민");
@@ -2175,17 +2182,16 @@
         .indexOf("☆") > 0,
       byId("okp-saved-list").textContent);
     // Empty folders ADDENDUM: the hint comes first, and the default folder's
-    // band still renders under it with its own empty line. Its checkbox is
-    // inert only because f0 has nothing to select and can never be deleted.
+    // band still renders under it, without saying again that it is empty. Its
+    // checkbox is inert only because f0 has nothing to select and can never be
+    // deleted.
     var zeroBand = byId("okp-saved-list").querySelector(".saved-folder");
-    check("and the default folder's band renders under the hint, its empty line and an inert checkbox",
+    check("and the default folder's band renders under the hint, with an inert checkbox and no second line",
       byId("okp-saved-list").firstElementChild.classList.contains("saved-empty") &&
       byId("okp-saved-list").querySelectorAll(".saved-folder").length === 1 &&
       !!zeroBand && zeroBand.getAttribute("data-folder") === "f0" &&
       zeroBand.querySelector(".saved-folder-count").textContent === "0" &&
-      !!zeroBand.nextElementSibling &&
-      zeroBand.nextElementSibling.classList.contains("saved-empty--folder") &&
-      zeroBand.nextElementSibling.textContent === "This folder is empty." &&
+      !zeroBand.nextElementSibling &&
       zeroBand.querySelector(".saved-folder-check").disabled === true,
       byId("okp-saved-list").textContent);
 
@@ -2539,7 +2545,7 @@
       "/" + anchor.getAttribute("data-skipped"));
 
     check("and the view says how many it left out",
-      document.querySelector(".saved-count").textContent === "1 left out: no longer in the dictionary",
+      document.querySelector(".saved-count").textContent === "1 left out: no longer in the dictionary.",
       document.querySelector(".saved-count").textContent);
     exportBtn.click();
     actsInline.querySelector(".saved-export-csv").click();
@@ -3114,6 +3120,13 @@
     check("the count outlasts a redraw of the page, which a new folder brings about",
       backupStatus.textContent.indexOf("Added 1.") === 0, backupStatus.textContent);
     backupRow = settingsBody.querySelector('.settings-row[data-key="backup"]');
+    await loadBackupText(JSON.stringify({ app: "okpyeon", kind: "saved-words", v: 1,
+      folders: [{ id: "f0", name: "Saved" }, { id: "f1", name: "x".repeat(500) }],
+      items: [{ kind: "word", key: "no such word", folderId: "f0" }] }));
+    check("what a backup could not bring is said: unknown words and long folder names",
+      backupStatus.textContent === "Added 0. 1 left out: not in the dictionary. 1 folder name shortened.",
+      backupStatus.textContent);
+    await send({ type: "folderDelete", id: store.state().folders[store.state().folders.length - 1].id });
     await loadBackupText("not a backup");
     check("another file is refused in words, and changes nothing",
       backupStatus.textContent === "That file isn't an Okpyeon backup." &&
@@ -3154,7 +3167,7 @@
     await wait(TAIL);
     check("Clear list empties the list and then says so",
       store.recent().length === 0 && recentAction.textContent === "Cleared" &&
-      recentAction.disabled === true,
+      recentAction.getAttribute("aria-disabled") === "true",
       recentAction.textContent + " " + JSON.stringify(store.recent()));
     var lastGroup = settingsGroups()[settingsGroups().length - 1];
     check("the Sites group comes last, with an empty list and an add box",
@@ -4040,21 +4053,21 @@
         nav.querySelector(".tab--search").textContent === "검색" &&
         nav.querySelector(".tab--saved").textContent === "단어장" &&
         nav.querySelector(".tab--settings").textContent === "설정" &&
-        nav.querySelector(".tab--settings").title === "저장 및 내보내기 설정" &&
+        nav.querySelector(".tab--settings").title === "설정" &&
         settingsGroups()[0].getAttribute("data-group") === "Language / 언어" &&
         settingsGroups()[0].querySelector(".settings-heading").textContent === "Language / 언어" &&
         byId("okp-set-language").value === "ko" &&
         brand.title === "玉篇 찾기" &&
-        input.getAttribute("aria-label") === "한자, 한자어, 또는 한 글자를 검색",
+        input.getAttribute("aria-label") === "한자, 단어, 음 검색",
         "applied=" + applied + " lang=" + i18n.language() + " tabs=" +
           Array.prototype.map.call(nav.querySelectorAll(".tab"), function (b) {
             return b.textContent;
           }).join(",") + " group=" + settingsGroups()[0].getAttribute("data-group"));
       check("the settings copy is Korean down to the about line",
         settingsBody.querySelector('.settings-row[data-key="nativeWords"] .settings-label')
-          .textContent === "고유어 검색" &&
+          .textContent === "고유어·외래어 검색" &&
         settingsGroups()[4].getAttribute("data-group") === "Anki 내보내기" &&
-        aboutText() === "Okpyeon. 자료: 영어 위키낱말사전, 우리말샘 (CC BY-SA). GitHub ↗",
+        aboutText() === "옥편. 자료: 영어 위키낱말사전, 우리말샘 (CC BY-SA). GitHub ↗",
         JSON.stringify(aboutText()));
       check("a storage change that says nothing about the language reads as English",
         (await sidebar.handleStorageChanged({ okpSaved: { newValue: 1 } }, "local")) === false &&
@@ -4115,12 +4128,9 @@
       byId("okp-saved-actions").querySelector(".saved-export-cancel").click();
       store.reset();
       await savedView.refresh();
-      check("the empty state is Korean and keeps the ☆, and so is the empty folder's line",
+      check("the empty state is Korean and keeps the ☆",
         byId("okp-saved-list").querySelector(".saved-empty").textContent ===
-          "아직 저장한 항목이 없습니다. 카드의 ☆을 눌러 저장하세요." &&
-        !!byId("okp-saved-list").querySelector(".saved-empty--folder") &&
-        byId("okp-saved-list").querySelector(".saved-empty--folder").textContent ===
-          "이 폴더는 비어 있습니다.",
+          "아직 저장한 항목이 없습니다. 카드의 ☆을 눌러 저장하세요.",
         byId("okp-saved-list").textContent);
       violations = violations.concat(sweep(app, "saved empty"));
 
@@ -4130,10 +4140,10 @@
       shell = reinit({ nativeEnabled: true, scopeBox: document.getElementById("okp-scope") });
       await wait(TAIL);
       check("the empty-state line and the scope pills are Korean",
-        status.textContent === "한자, 한국어 단어, 또는 한 글자를 검색하세요." &&
+        status.textContent === "한자나 단어, 한자의 음을 입력하세요." &&
         Array.prototype.map.call(document.querySelectorAll(".scope-pill"), function (b) {
           return b.textContent + "/" + b.title;
-        }).join("|") === "전체 단어/고유어 포함|한자어만/고유어 제외",
+        }).join("|") === "전체 단어/한자가 없는 단어 포함|한자어만/한자가 없는 단어 제외",
         JSON.stringify(status.textContent));
       violations = violations.concat(sweep(app, "search empty"));
       // 하늘 is the fixture's no-match query with native words off.
@@ -4145,7 +4155,7 @@
       fake.__failLookup = true;
       await shell.search("국민");
       check("the failure line is Korean",
-        status.textContent === "검색에 실패했습니다. 다시 시도하세요.", JSON.stringify(status.textContent));
+        status.textContent === "검색하지 못했습니다. 다시 시도해 주세요.", JSON.stringify(status.textContent));
       fake.__failLookup = false;
       await shell.search("학생");
       await wait(TAIL);
@@ -4169,7 +4179,7 @@
       }
       check("KO: a shell without the flag sends no ko; the ko-less cards carry the marker and Wiktionary",
         fake.__lastKo === false &&
-        api.query(".word-body .glosses .ko-marker").textContent === "한국어 없음" &&
+        api.query(".word-body .glosses .ko-marker").textContent === "한국어 뜻풀이 없음" &&
         api.query(".word-body .wiki").textContent === "Wiktionary ↗",
         "last=" + fake.__lastKo + " " + api.query(".word-body .glosses").textContent);
       shell.setKoEnabled(true);
@@ -4201,7 +4211,7 @@
       shell.setKoEnabled(false);
       await wait(TAIL);
       check("KO: setKoEnabled(false) re-runs it unflagged again",
-        fake.__lastKo === false && api.query(".word-body .glosses .ko-marker").textContent === "한국어 없음",
+        fake.__lastKo === false && api.query(".word-body .glosses .ko-marker").textContent === "한국어 뜻풀이 없음",
         "last=" + fake.__lastKo);
       shell.setKoEnabled(true);
       await wait(TAIL);
@@ -4235,6 +4245,527 @@
         JSON.stringify(status.textContent));
     }
     store.reset();
+
+    /* ==================================================================
+     * SPEC ADDENDUM 2026-12-31: private windows, settings that change in
+     * place, the keyboard, names for screen readers, colors, narrow panels.
+     * ================================================================== */
+
+    // The sidebar has no tab to vouch for it: its page says what its window
+    // is, and a page that cannot find out counts as private.
+    var ownWindows = globalThis.chrome.windows;
+    async function recordedAfter(query) {
+      store.setRecent([]);
+      await shell.search(query);
+      await wait(TAIL);
+      return store.recent().map(function (e) { return e.q; }).join(",");
+    }
+    shell = reinit();
+    var inOrdinary = await recordedAfter("학생");
+    globalThis.__privateWindow = true;
+    var inPrivate = await recordedAfter("국민");
+    globalThis.__privateWindow = false;
+    delete globalThis.chrome.windows;
+    var inUnknown = await recordedAfter("국민");
+    globalThis.chrome.windows = ownWindows;
+    check("a sidebar lookup is recorded in an ordinary window, not in a private or an unknown one",
+      inOrdinary === "學生" && inPrivate === "" && inUnknown === "",
+      JSON.stringify([inOrdinary, inPrivate, inUnknown]));
+
+    // The worker's write reaches the page as a storage event BEFORE the answer
+    // to the message that made it; the fake worker sends no events, so they are
+    // made here, in that order.
+    var plainSend = fake.sendMessage;
+    var refuse = false;
+    fake.sendMessage = function (msg, cb) {
+      var writes = msg && (msg.type === "settingsSet" || msg.type === "siteSet" || msg.type === "recentClear");
+      if (!writes) return plainSend.apply(this, arguments);
+      var before = [JSON.stringify(store.state().settings), JSON.stringify(store.recent())];
+      var answer = refuse ? Promise.resolve({ ok: false, error: "storage unavailable" })
+        : plainSend.call(this, msg);
+      var result = answer.then(async function (res) {
+        var changes = {};
+        if (JSON.stringify(store.state().settings) !== before[0]) {
+          changes.okpSettings = { newValue: store.state().settings };
+        }
+        if (JSON.stringify(store.recent()) !== before[1]) changes.okpRecent = { newValue: { items: store.recent() } };
+        settingsView.handleStorageChanged(changes, "local");
+        await wait(5);
+        return res;
+      });
+      if (typeof cb === "function") { result.then(cb); return undefined; }
+      return result;
+    };
+
+    store.reset();
+    await send({ type: "folderCreate", name: "Exam words" });
+    await send({ type: "siteSet", site: "a.example.com", off: true });
+    await send({ type: "siteSet", site: "b.example.com", off: true });
+    sidebar.showView("settings");
+    await wait(TAIL);
+    settingsBody = byId("okp-view-settings").querySelector(".settings-body");
+    function controlsIn(box) {
+      return Array.prototype.slice.call(box.querySelectorAll("select, input, button"))
+        .filter(function (c) { return c.offsetParent !== null; });
+    }
+    function use(control) {
+      control.focus();
+      if (control.tagName === "SELECT") {
+        control.selectedIndex = (control.selectedIndex + 1) % control.options.length;
+        control.dispatchEvent(new Event("change", { bubbles: true }));
+      } else {
+        control.click();
+      }
+    }
+    // Every control but the backup buttons (they open files) and the language
+    // (a new page by design, checked below).
+    var usable = controlsIn(settingsBody).filter(function (c) {
+      var key = c.closest(".settings-row").getAttribute("data-key");
+      return key !== "backup" && key !== "language" && key !== "offSites";
+    });
+    var lost = [];
+    for (var u = 0; u < usable.length; u++) {
+      settingsBody.scrollTop = Math.max(0, usable[u].offsetTop - 200);
+      var topBefore = settingsBody.scrollTop;
+      var settingsBefore = JSON.stringify(store.state().settings);
+      use(usable[u]);
+      await wait(30);
+      var row = usable[u].closest(".settings-row");
+      if (document.activeElement !== usable[u] || settingsBody.scrollTop !== topBefore ||
+          !settingsBody.contains(usable[u])) {
+        lost.push(row && row.getAttribute("data-key"));
+      }
+      if (!usable[u].classList.contains("settings-action") &&
+          usable[u].getAttribute("aria-checked") !== "true" && !usable[u].checked &&
+          JSON.stringify(store.state().settings) === settingsBefore) {
+        lost.push("no write: " + (row && row.getAttribute("data-key")));
+      }
+    }
+    check("using any control in Settings keeps the page, its scroll position and the keyboard",
+      usable.length > 12 && lost.length === 0, usable.length + " controls; lost: " + lost.join(", "));
+
+    // What the controls show is what is stored, after all of that.
+    function shows(key) {
+      var box = settingsBody.querySelector('.settings-row[data-key="' + key + '"]');
+      var select = box.querySelector("select");
+      if (select) return select.value;
+      var pressed = box.querySelectorAll('[role="radio"][aria-checked="true"]');
+      if (pressed.length) return pressed.length === 1 ? pressed[0].getAttribute("data-value") : "several";
+      var sw = box.querySelector(".settings-switch");
+      if (sw) return sw.checked;
+      return Array.prototype.filter.call(box.querySelectorAll(".settings-check"), function (c) {
+        return c.checked;
+      }).map(function (c) { return c.value; }).join(",");
+    }
+    function stored(key) {
+      var value = key.split(".").reduce(function (o, part) { return o[part]; }, store.state().settings);
+      return Array.isArray(value) ? value.join(",") : value;
+    }
+    function disagreeing() {
+      return Array.prototype.map.call(settingsBody.querySelectorAll(".settings-row"), function (r) {
+        return r.getAttribute("data-key");
+      }).filter(function (key) {
+        return key !== "backup" && key !== "offSites" && String(shows(key)) !== String(stored(key));
+      });
+    }
+    check("and every control shows what is stored", disagreeing().length === 0,
+      disagreeing().map(function (k) { return k + " " + shows(k) + "/" + stored(k); }).join(", "));
+
+    // Another surface writes while this page has the keyboard in a half-typed box.
+    var siteBox = byId("okp-set-offSites");
+    siteBox.value = "half.typ";
+    siteBox.focus();
+    settingsBody.scrollTop = 90;
+    var elsewhere = JSON.parse(JSON.stringify(store.state().settings));
+    elsewhere.jaReadings = !elsewhere.jaReadings;
+    elsewhere.anki.wordBack = ["defs"];
+    elsewhere.offSites = ["c.example.com"];
+    settingsView.handleStorageChanged({ okpSettings: { newValue: elsewhere } }, "local");
+    check("a change made on another surface shows at once, and leaves the reader where they were",
+      byId("okp-set-jaReadings").checked === elsewhere.jaReadings && shows("anki.wordBack") === "defs" &&
+      !!settingsBody.querySelector('.settings-site[data-site="c.example.com"]') &&
+      settingsBody.querySelectorAll(".settings-site").length === 1 &&
+      byId("okp-set-offSites") === siteBox && siteBox.value === "half.typ" &&
+      document.activeElement === siteBox && settingsBody.scrollTop === 90,
+      shows("anki.wordBack") + " " + siteBox.value + " " + settingsBody.scrollTop);
+    settingsView.handleStorageChanged({ okpSettings: { newValue: store.state().settings } }, "local");
+    settingsView.handleStorageChanged({ okpSaved: { newValue: { folders:
+      [{ id: "f0", name: "Saved" }, { id: "f1", name: "Renamed" }] } } }, "local");
+    check("a folder renamed elsewhere is renamed in the folder setting",
+      /Renamed/.test(byId("okp-set-defaultFolderId").textContent) &&
+      !/Exam words/.test(byId("okp-set-defaultFolderId").textContent),
+      byId("okp-set-defaultFolderId").textContent);
+
+    refuse = true;
+    var zhShown = byId("okp-set-zhReadings").checked;
+    byId("okp-set-zhReadings").click();
+    var langRow = settingsBody.querySelector('.settings-row[data-key="language"]');
+    langRow.querySelector('[data-value="ko"]').click();
+    await wait(30);
+    refuse = false;
+    check("a write the worker refuses puts the control back",
+      byId("okp-set-zhReadings").checked === zhShown && disagreeing().length === 0, disagreeing().join(","));
+
+    // Sites: the keyboard moves on when its button goes with its row.
+    siteBox.value = "";
+    settingsBody.querySelector('.settings-site[data-site="a.example.com"] button').focus();
+    settingsBody.querySelector('.settings-site[data-site="a.example.com"] button').click();
+    await wait(30);
+    var afterFirst = document.activeElement.closest(".settings-site");
+    if (afterFirst) document.activeElement.click();
+    await wait(30);
+    check("Enable hands the keyboard to the next site, and the last one to the box",
+      !!afterFirst && afterFirst.getAttribute("data-site") === "b.example.com" &&
+      document.activeElement === siteBox && store.state().settings.offSites.length === 0,
+      document.activeElement.className);
+
+    // Arrow keys, as in any group of radio buttons.
+    var radios = settingsBody.querySelectorAll('.settings-row[data-key="language"] [role="radio"]');
+    settingsBody.scrollTop = 0;
+    radios[0].focus();
+    check("only the pressed button of a group is in the tab order",
+      radios[0].tabIndex === 0 && radios[1].tabIndex === -1);
+    radios[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    await wait(TAIL);
+    radios = settingsBody.querySelectorAll('.settings-row[data-key="language"] [role="radio"]');
+    check("an arrow key moves the choice, and a new language keeps the keyboard on it",
+      store.state().settings.language === "ko" && i18n.language() === "ko" &&
+      radios[1].getAttribute("aria-checked") === "true" && document.activeElement === radios[1],
+      store.state().settings.language + " " + i18n.language() + " " + document.activeElement.className);
+    radios[0].click();
+    await wait(TAIL);
+    fake.sendMessage = plainSend;
+
+    // Every control has a name of its own and says which setting it belongs to.
+    function idsText(ids) {
+      return (ids || "").split(" ").filter(Boolean).map(function (id) {
+        var node = byId(id);
+        return node ? node.textContent : "MISSING " + id;
+      }).join(" ");
+    }
+    function nameOf(node) {
+      if (node.getAttribute("aria-labelledby")) return idsText(node.getAttribute("aria-labelledby"));
+      if (node.getAttribute("aria-label")) return node.getAttribute("aria-label");
+      if (node.labels && node.labels.length) return node.labels[0].textContent;
+      return node.tagName === "BUTTON" ? node.textContent : "";
+    }
+    await send({ type: "siteSet", site: "a.example.com", off: true });
+    await settingsView.render();
+    var unnamed = controlsIn(settingsBody).map(function (c) {
+      var group = c.closest('[role="radiogroup"], [role="group"]');
+      return { name: nameOf(c), group: group ? nameOf(group) : null,
+        title: c.closest(".settings-row").querySelector(".settings-label").textContent,
+        inGroup: c.matches('[role="radio"], .settings-check') };
+    }).filter(function (c) {
+      return !c.name || /MISSING/.test(c.name) || (c.inGroup && c.group !== c.title);
+    });
+    check("every control in Settings has a name, and grouped ones name their setting",
+      unnamed.length === 0 && nameOf(byId("okp-set-offSites")) === "Disabled sites" &&
+      nameOf(settingsBody.querySelector(".settings-site-on")) === "Enable a.example.com",
+      JSON.stringify(unnamed.slice(0, 4)) + " " + nameOf(byId("okp-set-offSites")));
+    check("the seal is a picture: it has no text for a screen reader",
+      /\/ ""$/.test(getComputedStyle(byId("okp-view-settings"), "::after").content),
+      getComputedStyle(byId("okp-view-settings"), "::after").content);
+
+    // The keyboard, on the tabs and in the Saved view.
+    var savedTab = nav.querySelector(".tab--saved");
+    savedTab.focus();
+    savedTab.click();
+    await wait(TAIL);
+    check("a tab keeps the keyboard when it is used",
+      document.activeElement === savedTab && nav.contains(savedTab) &&
+      savedTab.getAttribute("aria-current") === "page" &&
+      nav.querySelectorAll('[aria-current="page"]').length === 1, document.activeElement.className);
+    await send({ type: "savedToggle", kind: "word", key: "國民", folderId: "f1" });
+    await send({ type: "savedToggle", kind: "char", key: "學", folderId: "f1" });
+    await savedView.refresh();
+    var band = byId("okp-saved-list").querySelector('[data-folder="f1"] .saved-folder-check');
+    band.focus();
+    band.click();
+    check("a folder's checkbox checks its rows and keeps the keyboard",
+      document.activeElement === band && band.checked && savedView.selection().length === 2 &&
+      byId("okp-saved-list").querySelectorAll(".saved-check:checked").length === 2 &&
+      byId("okp-saved-actions").querySelector(".saved-count").textContent === "2 selected, 1 folder selected",
+      byId("okp-saved-actions").querySelector(".saved-count").textContent);
+    var removeBtn = byId("okp-saved-remove");
+    removeBtn.focus();
+    removeBtn.click();
+    var asked = document.activeElement;
+    asked.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    check("Delete asks with the keyboard on the question, and Escape gives it back to Delete",
+      /saved-confirm--remove/.test(asked.className) &&
+      asked.getAttribute("aria-label") === "Delete 2 items? Delete Exam words?" && document.activeElement === removeBtn &&
+      byId("okp-saved-actions-inline").hidden === true && savedView.items().length === 2,
+      asked.className + " " + asked.getAttribute("aria-label") + " " + document.activeElement.className);
+    removeBtn.click();
+    var yesBtn = byId("okp-saved-actions").querySelector(".saved-confirm-yes");
+    yesBtn.focus();
+    yesBtn.click();
+    await wait(TAIL);
+    check("after the last row is deleted the keyboard is on the folder list, not lost",
+      savedView.items().length === 0 && document.activeElement === byId("okp-saved-filter"),
+      document.activeElement.tagName + "." + document.activeElement.className);
+    byId("okp-saved-new").focus();
+    byId("okp-saved-new").click();
+    byId("okp-saved-name-input").value = "가".repeat(101);
+    byId("okp-saved-bar").querySelector(".saved-name-ok").click();
+    await wait(TAIL);
+    check("a folder name over the limit is refused in words",
+      byId("okp-saved-bar").querySelector(".saved-error").textContent ===
+        "A folder name can have up to 100 characters.",
+      byId("okp-saved-bar").querySelector(".saved-error").textContent);
+    byId("okp-saved-bar").querySelector(".saved-name-cancel").click();
+    check("Cancel gives the keyboard back to the button that opened the form",
+      document.activeElement === byId("okp-saved-new"), document.activeElement.className);
+
+    /* ------------------------------------------------------------------
+     * Colors. Every text on every ground it is drawn on, with rows and
+     * buttons as they are and as they are under the mouse, light and dark.
+     * The browser runs in one scheme, so the other is tried by rewriting the
+     * media rules of sidepanel.css, and :hover by taking it off the selectors.
+     * ------------------------------------------------------------------ */
+    var pageRules = Array.prototype.filter.call(document.styleSheets, function (s) {
+      return /sidepanel\.css$/.test(s.href || "");
+    })[0].cssRules;
+    function mediaRules(pattern) {
+      return Array.prototype.filter.call(pageRules, function (r) {
+        return r.media && pattern.test(r.media.mediaText);
+      });
+    }
+    var isDark = matchMedia("(prefers-color-scheme: dark)").matches;
+    var darkRules = mediaRules(/prefers-color-scheme:\s*dark/);
+    var forcedRules = mediaRules(/forced-colors/);
+    var hoverRules = Array.prototype.filter.call(pageRules, function (r) {
+      return r.selectorText && r.selectorText.indexOf(":hover") >= 0;
+    });
+    var ink = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    function rgba(color) {
+      ink.clearRect(0, 0, 1, 1);
+      ink.fillStyle = color;
+      ink.fillRect(0, 0, 1, 1);
+      var p = ink.getImageData(0, 0, 1, 1).data;
+      return [p[0], p[1], p[2], p[3] / 255];
+    }
+    function mix(top, under) {
+      return [0, 1, 2].map(function (i) { return top[i] * top[3] + under[i] * (1 - top[3]); }).concat(1);
+    }
+    function luminance(c) {
+      var p = c.slice(0, 3).map(function (v) {
+        v /= 255;
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+    }
+    function ground(node) {
+      var layers = [];
+      for (var n = node; n; n = n.parentElement) {
+        var c = rgba(getComputedStyle(n).backgroundColor);
+        if (c[3] > 0) layers.push(c);
+        if (c[3] >= 0.999) break;
+      }
+      return layers.reverse().reduce(function (under, top) { return mix(top, under); }, [255, 255, 255, 1]);
+    }
+    function measure(node, color) {
+      var under = ground(node);
+      var over = rgba(color);
+      for (var n = node; n && n !== app; n = n.parentElement) over[3] *= Number(getComputedStyle(n).opacity);
+      var a = luminance(mix(over, under));
+      var b = luminance(under);
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    }
+    var lowest = {};
+    var measured = 0;
+    function audit(where) {
+      Array.prototype.forEach.call(app.querySelectorAll("*"), function (node) {
+        if (node.disabled || !node.getClientRects().length || node.closest(":disabled")) return;
+        if (/^(OPTION|CANVAS)$/.test(node.tagName) || getComputedStyle(node).clipPath !== "none") return;
+        var texts = [];
+        var own = Array.prototype.some.call(node.childNodes, function (k) {
+          return k.nodeType === 3 && k.nodeValue.trim();
+        });
+        if (own || (/^(INPUT|SELECT)$/.test(node.tagName) && !/checkbox|file/.test(node.type))) {
+          texts.push(["", getComputedStyle(node).color]);
+        }
+        if (node.placeholder) texts.push(["::placeholder", getComputedStyle(node, "::placeholder").color]);
+        texts.forEach(function (part) {
+          measured++;
+          var ratio = measure(node, part[1]);
+          var name = where + " ." + String(node.className).split(" ").pop() + part[0];
+          if (ratio < 4.5) lowest[name] = ratio.toFixed(2);
+        });
+      });
+    }
+    function auditAll(where) {
+      [[isDark, "own"], [!isDark, "other"]].forEach(function (scheme) {
+        darkRules.forEach(function (r) { r.media.mediaText = scheme[0] ? "all" : "not all"; });
+        var name = where + (scheme[0] ? " dark" : " light");
+        audit(name);
+        var selectors = hoverRules.map(function (r) { return r.selectorText; });
+        hoverRules.forEach(function (r) { r.selectorText = r.selectorText.split(":hover").join(""); });
+        audit(name + " hover");
+        hoverRules.forEach(function (r, i) { r.selectorText = selectors[i]; });
+      });
+      darkRules.forEach(function (r) { r.media.mediaText = "(prefers-color-scheme: dark)"; });
+    }
+
+    var stillStyle = document.createElement("style");
+    stillStyle.textContent = "* { transition: none !important; }";
+    document.head.appendChild(stillStyle);
+    store.reset();
+    await send({ type: "folderCreate", name: "Exam words" });
+    await send({ type: "savedToggle", kind: "word", key: "國民", folderId: "f1" });
+    await send({ type: "savedToggle", kind: "word", key: "沒有此詞", folderId: "f1" });
+    await savedView.refresh();
+    auditAll("saved");
+    byId("okp-saved-list").querySelector(".saved-check").click();
+    removeBtn.click();
+    byId("okp-saved-new").click();
+    byId("okp-saved-bar").querySelector(".saved-name-ok").click();
+    auditAll("saved forms");
+    byId("okp-saved-bar").querySelector(".saved-name-cancel").click();
+    byId("okp-saved-actions").querySelector(".saved-confirm-no").click();
+    byId("okp-saved-filter").value = "f1";
+    byId("okp-saved-filter").dispatchEvent(new Event("change"));
+    byId("okp-saved-delete").click();
+    auditAll("saved delete folder");
+    byId("okp-saved-bar").querySelector(".saved-confirm-no").click();
+    byId("okp-saved-filter").value = "";
+    byId("okp-saved-filter").dispatchEvent(new Event("change"));
+    sidebar.showView("settings");
+    await wait(TAIL);
+    byId("okp-set-offSites").value = "no site";
+    settingsBody.querySelector(".settings-site-addbtn").click();
+    await wait(TAIL);
+    auditAll("settings");
+    byId("okp-set-offSites").value = "a.example.com";
+    settingsBody.querySelector(".settings-site-addbtn").click();
+    settingsBody.querySelector('.settings-row[data-key="recentLookups"] .settings-action').click();
+    await wait(TAIL);
+    auditAll("settings used");
+    sidebar.showView("search");
+    byId("okp-scope").textContent = ""; // the pills of the shells before
+    shell = reinit({ nativeEnabled: true, scopeBox: byId("okp-scope"),
+      onState: function (s) { sidebar.recent.onState(s); } });
+    await shell.search("");
+    await wait(TAIL);
+    auditAll("search");
+    store.setRecent([{ kind: "word", q: "國民", head: "國民", sub: "국민", gloss: "the people", at: 1 }]);
+    await sidebar.recent.refresh();
+    auditAll("recent");
+    check("every text has at least 4.5:1 on the ground it is drawn on, light and dark, at rest and under the mouse",
+      darkRules.length > 0 && hoverRules.length > 5 && measured > 300 && Object.keys(lowest).length === 0,
+      measured + " measured; " + JSON.stringify(lowest));
+
+    // Forced colors take the backgrounds that say what is chosen.
+    forcedRules.forEach(function (r) { r.media.mediaText = "all"; });
+    var highlight = document.createElement("i");
+    highlight.style.backgroundColor = "Highlight";
+    app.appendChild(highlight);
+    var chosen = [".tab--active", ".scope-pill--active", '.settings-segment[aria-checked="true"]'];
+    var unmarked = chosen.filter(function (selector) {
+      var node = app.querySelector(selector);
+      return !node || getComputedStyle(node).backgroundColor !== getComputedStyle(highlight).backgroundColor ||
+        getComputedStyle(node).forcedColorAdjust !== "none";
+    });
+    input.focus();
+    var ring = getComputedStyle(input).outlineStyle;
+    app.removeChild(highlight);
+    forcedRules.forEach(function (r) { r.media.mediaText = "(forced-colors: active)"; });
+    check("in forced colors what is chosen is highlighted and the search box shows the keyboard",
+      forcedRules.length === 1 && unmarked.length === 0 && ring === "solid", unmarked.join(", ") + " " + ring);
+
+    /* ------------------------------------------------------------------
+     * A 280px panel with a folder name at its limit and in one piece.
+     * ------------------------------------------------------------------ */
+    function tooWide() {
+      return Array.prototype.filter.call(frame.querySelectorAll("*"), function (node) {
+        if (!node.getClientRects().length || getComputedStyle(node).clipPath !== "none") return false;
+        var flow = getComputedStyle(node).overflowX;
+        if ((flow === "auto" || flow === "scroll") && node.scrollWidth > node.clientWidth) return true;
+        return node.getBoundingClientRect().right > frame.getBoundingClientRect().right + 0.5;
+      }).map(function (node) { return node.className || node.tagName; });
+    }
+    var wide = {};
+    function narrow(where) {
+      var found = tooWide();
+      if (found.length) wide[where] = found.slice(0, 4);
+    }
+    frame.style.width = "280px";
+    store.reset();
+    await send({ type: "folderCreate", name: "W".repeat(100) });
+    await send({ type: "folderCreate", name: "낱말".repeat(50) });
+    await send({ type: "savedToggle", kind: "word", key: "國民", folderId: "f1" });
+    await send({ type: "savedToggle", kind: "word", key: "朝鮮民主主義人民共和國".repeat(4), folderId: "f2" });
+    await send({ type: "siteSet", site: "a".repeat(60) + ".example.com", off: true });
+    for (var lang of ["en", "ko"]) {
+      await i18n.setLanguage(lang);
+      store.setRecent([]);
+      sidebar.showView("search");
+      await shell.search("");
+      await wait(TAIL);
+      narrow(lang + " examples");
+      store.setRecent([{ kind: "word", q: "x".repeat(80), head: "國".repeat(60), sub: "s".repeat(80), gloss: "g".repeat(90), at: 1 }]);
+      await sidebar.recent.refresh();
+      narrow(lang + " recent");
+      await shell.search("W".repeat(120));
+      narrow(lang + " no results");
+      sidebar.showView("settings");
+      await wait(TAIL);
+      narrow(lang + " settings");
+      sidebar.showView("saved");
+      await wait(TAIL);
+      narrow(lang + " saved");
+      byId("okp-saved-list").querySelector('[data-folder="f1"] .saved-folder-check').click();
+      removeBtn.click();
+      narrow(lang + " delete");
+      byId("okp-saved-actions").querySelector(".saved-confirm-no").click();
+      byId("okp-saved-export").click();
+      narrow(lang + " export");
+      byId("okp-saved-actions").querySelector(".saved-export-cancel").click();
+      byId("okp-saved-filter").value = "f2";
+      byId("okp-saved-filter").dispatchEvent(new Event("change"));
+      narrow(lang + " one folder");
+      byId("okp-saved-delete").click();
+      narrow(lang + " delete folder");
+      byId("okp-saved-rename").click();
+      byId("okp-saved-name-input").value = "W".repeat(300);
+      byId("okp-saved-bar").querySelector(".saved-name-ok").click();
+      await wait(TAIL);
+      narrow(lang + " rename");
+      byId("okp-saved-bar").querySelector(".saved-name-cancel").click();
+      byId("okp-saved-selectall").click();
+      byId("okp-saved-move").value = lang === "en" ? "f1" : "f2";
+      byId("okp-saved-move").dispatchEvent(new Event("change"));
+      await wait(TAIL);
+      narrow(lang + " moved");
+      byId("okp-saved-filter").value = "";
+      byId("okp-saved-filter").dispatchEvent(new Event("change"));
+    }
+    await i18n.setLanguage("en");
+    frame.style.width = "";
+    document.head.removeChild(stillStyle);
+    check("nothing is wider than a 280px panel, in English or Korean, with names of 100 characters",
+      Object.keys(wide).length === 0, JSON.stringify(wide));
+
+    // The Korean interface never offers typing without a Korean keyboard.
+    if (location.protocol !== "file:") {
+      store.reset();
+      await i18n.setLanguage("ko");
+      sidebar.showView("search");
+      await shell.search("");
+      await wait(TAIL);
+      var koExamples = Array.prototype.map.call(document.querySelectorAll(".example-q"), function (q) {
+        return q.textContent;
+      });
+      document.querySelectorAll(".example-row")[3].click();
+      await wait(250);
+      check("under 한국어 the examples are in hangul and hanja, and the last one lists words with one sound",
+        koExamples.length === 4 && !/[a-z]/i.test(koExamples.join("")) && koExamples[3] === "사과",
+        koExamples.join(" ") + " " + shell.state());
+      await i18n.setLanguage("en");
+    }
+    store.reset();
+    sidebar.showView("search");
 
     // Leave the page in a usable state for manual poking.
     tabsSpy.reset();

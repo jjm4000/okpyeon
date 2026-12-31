@@ -879,18 +879,20 @@ python make_screenshots.py
 Regenerates all nine shots twice from one scene list: the English UI in
 `screenshots/` and the Korean UI (the 한국어 language setting, with Korean
 definitions and 우리말샘 source links) in `screenshots/ko/`. The numbers are the
-order on the store page (`ORDER`), which takes the first five; the fifth differs
-between the two sets. Both sets are committed. A strip above every shot has one
-line saying what it is about (`caption` in `SHOTS`, set in Noto Serif KR, drawn by
-`shots-caption.html`). Every shot is 1280x800 24-bit RGB with no
-alpha, which is what the store accepts. The promotional tiles have their own
-script, see "Store tiles".
+order on the store page, which takes the first five; the README uses some of the
+rest. Both sets are committed. The two sets show different words and pages,
+because the readers differ: `SHOTS` in the script has a list for each. Every
+picture is the green frame of `shots-frame.html` with a caption (`caption`) and
+the captures on it, 1280x800 24-bit RGB with no alpha, which is what the store
+accepts. The captions are set in Noto Serif KR and the articles in Noto Serif KR
+and JP, which must be installed. The promotional tiles have their own script, see
+"Store tiles".
 
 `--lang en|ko|both` picks the set (default both); the Korean run appends
-`lang=ko` to every staging URL and nothing else. `--only parts,character` limits the
-run to those shots; `--keep-temp` leaves the working directory behind. Nothing
-is written until every shot has passed every assertion, so a broken run leaves
-the committed sets alone.
+`lang=ko` to every staging URL. `--only parts,character` limits the run to those
+shots, `--out DIR` writes them somewhere else, and `--keep-temp` leaves the
+working directory behind. Nothing is written until every shot has passed every
+assertion, so a broken run leaves the committed sets alone.
 
 ### Why there are staging pages
 
@@ -899,21 +901,18 @@ real extension inject itself into a real page in a headless capture, and a
 headful capture cannot be scripted to a stable pixel.
 
 So `pipeline/screenshots/shots-page.html` and `shots-panel.html` stage the
-scenes instead. They are not mockups. Each one loads the **real** extension
-code — `extension/lookup.js`, `extension/saved.js`,
-`extension/content/content.js`, the sidepanel scripts, the shipped stylesheet,
-the shipped `extension/data/*.json` — behind `__hanjaHoverTestRuntime`, the
-message-transport stub those scripts already accept in place of
-`chrome.runtime` (the same hook `test-page/embed.html` uses). The panel page
-copies the sidepanel markup verbatim, ids and all, and seeds an in-memory saved
-store where `chrome.storage` would be. It also imports `extension/background.js`
-itself for the decomposition join, so the Made of rows and the Part of count are
-the worker's own output over the shipped `decomp.json` rather than a second
-implementation of them (every `chrome.*` touch in that file is already guarded,
-so importing it into a plain page is safe). Selections are real DOM ranges handed to
-the content script's own `handleSelection()`; the popup is sized by the
-product's own `resizePanel`, the code path a drag runs. Every pixel of UI in
-the output is the product rendering itself.
+scenes instead. They are not mockups. `stage.js` runs the shipped
+`extension/background.js` in a Web Worker (`worker.js`), with a `chrome` object
+that holds only file addresses, the message listener and a storage area in
+memory. The page then loads the shipped `content.js` and sidebar scripts, which
+send their messages to that worker through `__hanjaHoverTestRuntime`, the hook
+those scripts already accept in place of `chrome.runtime`. So the settings are
+the ones a new user has, plus whatever the scene turns on with `set=`, and every
+answer is the worker's own over the shipped data. The panel page copies the
+sidepanel markup verbatim, ids and all, and starts with a small list of saved
+words. Selections are real DOM ranges handed to the content script's own
+`handleSelection()`. A popup keeps its default size unless the scene gives a
+width; then the product's own `resizePanel` sizes it, the code path a drag runs.
 
 The script serves the repo root over http on a free port, because the staging
 pages use ES modules and `fetch`, neither of which works from `file://`. It
@@ -922,46 +921,34 @@ websocket client in `cdp.py`: stdlib plus PIL, no Node and no pip installs. The 
 the popup on resize, so a viewport that changes afterwards captures an empty
 page.
 
-The popup's menu names the site ("Turn off on <host>"; from 1.5 to 1.6 a line
-under every popup did). So
-the page staging is served under made-up names on the reserved `.example`
-domain, one per masthead: `saebyeok.example` for the Korean paper and
-`choyo.example` for the Japanese one (scene 5). Chrome starts with a
-`--host-resolver-rules` mapping both names to 127.0.0.1, through the
-`extra_args` parameter of `cdp.Chrome`. The side-panel shots carry no menu
-and keep the plain address.
+The pages behind the popup are in `articles.js`: made-up newspaper pages with no
+real names in them. `shots-page.html` moves the text sideways until the popup is
+in the middle, and sets the lines so that none is cut by the popup's lower edge
+or by the end of the picture.
 
 ### What is asserted
 
 Per shot, before the pixels are kept:
 
-* the scene signalled `data-shot-ready`, and its DOM checks pass — the popup is
-  up, the card headline is the expected hanja, the variant note reads
-  `学生 → 學生`, no Japanese or Chinese readings show where they are not the
-  subject (they are off by default), and so on. A
-  check's expected text is written once as an `{en, ko}` pair and resolved for
-  the run in hand (the Korean side is the string from
-  `extension/_locales/ko/messages.json`); checks that only 한국어 can satisfy,
-  a Korean definition on screen and the 우리말샘 link on a card, are marked
-  ko-only and pass without evaluating under English;
+* the scene signalled `data-shot-ready`, and its DOM checks pass: the popup is up
+  and in the middle, no line of the article is cut, the card headline is the
+  expected hanja, the variant note reads `学生 → 學生`, no Japanese or Chinese
+  readings show where they are not the subject (they are off by default), and so
+  on. The Korean shots also check for a Korean definition and the 우리말샘 link;
+* the caption's font is installed and the caption fits on its line;
 * the image is exactly 1280x800, mode RGB, with no transparency key.
 
 ### Adding a scene
 
-1. Add the markup to `shots-page.html` (a new article block, shown for your
-   scene id) or a new query parameter to `shots-panel.html`, then extend the
-   scene switch at the bottom of that file. Signal readiness by leaving
-   `document.documentElement.dataset.shotReady` set, which the driver waits on.
-2. Add an entry to `SHOTS` in `make_screenshots.py` and its name to `ORDER`:
-   `kind` is `page` for a whole-viewport capture, `composite` for a page beside
-   a 360px side panel, or `solo` for the side panel alone, `caption` is the line
-   above it in both languages, `page` and `panel` are the staging query strings, and `checks` are JS
-   expressions that must every one evaluate `true` before anything is captured.
+1. Add the page to `articles.js`, with the word to highlight in `[[ ]]`, or a new
+   query parameter to `shots-panel.html`.
+2. Add an entry to the language's list in `SHOTS` in `make_screenshots.py`:
+   `kind` is `page` for the popup on an article, `docked` for an article beside
+   the sidebar, or `solo` for the sidebar alone, `zoom` is how much larger than in
+   a browser it is drawn, `page` and `panel` are the staging query strings, and
+   `checks` are JS expressions that must every one evaluate `true` before anything
+   is captured.
 3. Run `python make_screenshots.py --only <name>` and look at the result.
-
-The `scroll` in each scene is the page offset that frames it; the `bottom` is
-how much page to leave visible under the popup, which is what decides how much
-of a long list the popup shows.
 
 ## Store tiles
 

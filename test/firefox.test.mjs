@@ -53,7 +53,16 @@ globalThis.chrome = {
     create(options) { tabCalls.push(["create", options]); },
     update(options) { tabCalls.push(["update", options]); },
   },
+  windows: {
+    WINDOW_ID_NONE: -1,
+    getLastFocused(done) { if (focused) done(focused); },
+    onFocusChanged: { addListener(fn) { listeners.focus = fn; } },
+  },
 };
+// The window in front: ordinary, and with no id, so that nothing below opens a
+// panel by it.
+let focused = { id: null, incognito: false };
+const focus = (win) => { focused = win; listeners.focus(win ? win.id : 9); };
 
 // open() behaviour is swapped per test; toggles are counted.
 let openImpl = () => Promise.resolve();
@@ -154,6 +163,18 @@ await test("where the sidebar will not open, Settings opens in a tab", async () 
   assert.deepEqual(await bg.handleGetPendingQuery(), { ok: true, query: null });
 });
 
+await test("with no sidebar at all (Chrome before 114), the toolbar button opens the page in a tab", async () => {
+  tabCalls.length = 0;
+  const { browser } = globalThis;
+  delete globalThis.browser;
+  try {
+    listeners.clicked();
+  } finally {
+    globalThis.browser = browser;
+  }
+  assert.deepEqual(tabCalls, [["create", { url: "moz-extension://okpyeon/sidepanel/sidepanel.html" }]]);
+});
+
 const click = (selectionText, tab) =>
   listeners.menu({ menuItemId: menuItems[0].id, selectionText }, tab);
 
@@ -173,7 +194,7 @@ await test("a right-click lookup opens the sidebar synchronously, in All words w
     [false, { ok: true, query: "국민" }]]) {
     stored.okpSettings = { v: 2, nativeWords };
     const before = openCalls;
-    click(" 국민\n", { id: 1, windowId: 7 });
+    click(" 국민\n", { id: 1, windowId: 7, incognito: false });
     assert.equal(openCalls, before + 1, "open() ran inside the handler, before any await");
     assert.deepEqual(await bg.handleGetPendingQuery(), want);
   }
@@ -200,6 +221,45 @@ await test("in Chrome it opens the clicked tab's window, or a search tab when th
   } finally {
     delete globalThis.chrome.sidePanel;
   }
+});
+
+await test("a private lookup that falls back to a tab says nothing in the address, and is not recorded", async () => {
+  openImpl = () => Promise.reject(new Error("not a user action"));
+  const lookups = {
+    "the address bar of a private window": () => {
+      focus({ id: null, incognito: true });
+      listeners.entered("비밀", "currentTab");
+    },
+    "the address bar before the browser has said which window it is": () => {
+      focus(null);
+      listeners.entered("비밀", "currentTab");
+    },
+    "a right-click in a private window": () => {
+      focus({ id: null, incognito: false });
+      click("비밀", { id: 1, windowId: 7, incognito: true });
+    },
+    "a right-click in a private window's PDF viewer": () => {
+      focus({ id: null, incognito: true });
+      click("비밀", { id: -1, windowId: -1, incognito: false });
+    },
+  };
+  for (const [name, look] of Object.entries(lookups)) {
+    await bg.handleGetPendingQuery();
+    tabCalls.length = 0;
+    stored.okpRecent = undefined;
+    look();
+    for (let i = 0; i < 20 && tabCalls.length === 0; i += 1) await settle();
+    const url = "moz-extension://okpyeon/sidepanel/sidepanel.html?private=1";
+    assert.deepEqual(tabCalls, [["create", { url }]], name);
+    // The page fetches the query, once, and its lookup leaves nothing.
+    assert.equal((await bg.handleGetPendingQuery()).query, "비밀", name);
+    const answer = await bg.MESSAGE_HANDLERS.recentAdd(
+      { type: "recentAdd", entry: { kind: "word", q: "祕密" }, private: false },
+      { url, tab: { id: 2, incognito: false } });
+    assert.deepEqual(answer, { ok: true, added: false }, name);
+    assert.equal(stored.okpRecent, undefined, name);
+  }
+  focus({ id: null, incognito: false });
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

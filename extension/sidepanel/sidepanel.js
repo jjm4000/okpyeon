@@ -269,41 +269,41 @@
   }
 
   // Tabs exist to choose BETWEEN views, so one view means no nav at all — not
-  // a lone tab that does nothing. Returns the number of tabs rendered.
+  // a lone tab that does nothing. A tab that is there is kept and only painted
+  // again: it is what the reader has just pressed, and a new one would not
+  // have the keyboard. Returns the number of tabs rendered.
   function renderNav() {
     if (!navBox) return 0;
-    while (navBox.firstChild) navBox.removeChild(navBox.firstChild);
-    if (SIDEBAR_VIEWS.length < 2) {
-      navBox.classList.add("nav--hidden");
-      return 0;
-    }
-    navBox.classList.remove("nav--hidden");
-    for (var i = 0; i < SIDEBAR_VIEWS.length; i++) {
-      var view = SIDEBAR_VIEWS[i];
-      if (!view || !view.key) continue;
-      var button = document.createElement("button");
-      button.type = "button";
-      button.className = "tab tab--" + view.key;
+    var views = SIDEBAR_VIEWS.filter(function (view) { return view && view.key; });
+    if (views.length < 2) views = [];
+    navBox.classList.toggle("nav--hidden", views.length === 0);
+    [].slice.call(navBox.children).forEach(function (button) {
+      var known = views.some(function (view) { return view.key === button.getAttribute("data-key"); });
+      if (!known) navBox.removeChild(button);
+    });
+    views.forEach(function (view) {
+      var button = navBox.querySelector('[data-key="' + view.key + '"]');
+      if (!button) {
+        button = document.createElement("button");
+        button.type = "button";
+        button.className = "tab tab--" + view.key;
+        button.setAttribute("data-key", view.key);
+        button.addEventListener("click", function () { showView(view.key); });
+        navBox.appendChild(button);
+      }
       button.textContent = viewLabel(view);
       var title = viewTitle(view);
-      if (title) button.title = title;
+      button.title = title;
       button.setAttribute("aria-label", title || button.textContent || view.key);
-      if (view.key === activeKey) {
-        button.classList.add("tab--active");
-        button.setAttribute("aria-current", "page");
-      }
+      var active = view.key === activeKey;
+      button.classList.toggle("tab--active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
       // Same convention as the header actions: a not-yet-usable entry is
       // present, dimmed, inert, and explained by its title.
-      if (isEnabled(view)) {
-        button.addEventListener("click", (function (key) {
-          return function () { showView(key); };
-        })(view.key));
-      } else {
-        button.disabled = true;
-        button.classList.add("tab--disabled");
-      }
-      navBox.appendChild(button);
-    }
+      button.disabled = !isEnabled(view);
+      button.classList.toggle("tab--disabled", button.disabled);
+    });
     return navBox.childElementCount;
   }
 
@@ -356,7 +356,11 @@
 
     function open(q) {
       var input = document.getElementById("okp-input");
-      if (input) input.value = q;
+      if (input) {
+        input.value = q;
+        // The list hides, and the keyboard goes to the search it started.
+        input.focus();
+      }
       var shell = globalThis.__okpyeonSearchShell;
       var controller = shell && typeof shell.controller === "function" ? shell.controller() : null;
       if (controller) {
@@ -364,12 +368,16 @@
       }
     }
 
-    // The word example is a native word where the search would find one.
+    // The word example is a native word where the search would find one. The
+    // last one shows a search by sound: romanized for a reader of English, who
+    // may have no Korean keyboard, and in hangul for a reader of Korean.
     function renderExamples() {
       var shell = globalThis.__okpyeonSearchShell;
       var controller = shell && shell.controller ? shell.controller() : null;
       var native = !!controller && controller.findsNative();
-      [["國民", "hanja"], [native ? "하늘" : "학교", "word"], ["국", "sound"], ["gungmin", "roman"]]
+      var korean = !!I18N && I18N.language() === "ko";
+      [["國民", "hanja"], [native ? "하늘" : "학교", "word"], ["국", "sound"],
+        korean ? ["사과", "homonym"] : ["gungmin", "roman"]]
         .forEach(function (example) {
           var row = document.createElement("button");
           row.type = "button";
@@ -418,6 +426,9 @@
       clear.textContent = t("recent.clear");
       clear.addEventListener("click", function () {
         sendToWorker({ type: "recentClear" }).then(refresh);
+        // This button goes with the list.
+        var input = document.getElementById("okp-input");
+        if (input) input.focus();
       });
       head.appendChild(heading);
       head.appendChild(clear);

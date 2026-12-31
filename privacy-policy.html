@@ -45,8 +45,9 @@
   <h1>Privacy Policy</h1>
   <p class="sub">Okpyeon: Korean Hanja Popup Dictionary</p>
 
-  <p class="lede">Okpyeon does not collect, store, transmit, or share any personal
-  information. It has no servers, no analytics, and no accounts.</p>
+  <p class="lede">Okpyeon does not collect, transmit, or share any personal
+  information. What it keeps stays on your own computer. It has no servers, no
+  analytics, and no accounts.</p>
 
   <h2>What the extension does with your data</h2>
   <p>When you highlight or Alt+click text on a page, look it up from the right-click menu, or
@@ -63,8 +64,8 @@
 
   <h2>Recent lookups</h2>
   <p>So that the sidebar can list what you looked up last, Okpyeon keeps the
-  last 20 entries you looked up: the word or character and its short
-  definition, not the page it came from or the text around it. The list is
+  last 20 entries you looked up: the word or character, its reading and short
+  definition, and when you looked it up, not the page it came from or the text around it. The list is
   stored with <code>chrome.storage.local</code> on your own computer, is never
   transmitted anywhere, and is deleted when you remove the extension. You can
   clear it or turn it off in Settings; turning it off also clears it. In
@@ -72,7 +73,7 @@
 
   <h2>Saved words</h2>
   <p>You can save dictionary entries to a list with folders. This list exists
-  only because you build it: it holds the entries you choose to save, the
+  only because you build it: it holds the entries you choose to save and when you saved them, the
   folder names you create, and your display preferences, including any sites
   where you turned the popup off. It is stored with
   <code>chrome.storage.local</code> on your own computer, is never transmitted
@@ -88,8 +89,10 @@
 
   <h2>Permissions and storage</h2>
   <p>The popup works on any page, so the extension runs on every site you
-  visit. There it reads only the text you select, to look it up. Your browser
-  lists this as access to your data on all websites. Beyond that the extension
+  visit. There it reads only the text you highlight or Alt+click, to look it up,
+  and the site's address, to check it against your list of disabled sites. Your
+  browser lists this as permission to read and change your data on all websites.
+  Okpyeon adds its popup to the page and changes nothing else. Beyond that the extension
   declares:</p>
   <ul>
     <li><code>sidePanel</code> (Chrome only), which lets the dictionary open in

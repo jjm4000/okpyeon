@@ -132,11 +132,17 @@
   var flashUntil = 0;
   function flashCount(text) {
     flashUntil = Date.now() + 2500;
-    if (els.count) els.count.textContent = text;
+    if (els.count) sayCount(text);
     setTimeout(function () {
       flashUntil = 0;
       renderActions();
     }, 2600);
+  }
+
+  // Screen readers say the count slot when it changes, so it is only written
+  // when the text is new.
+  function sayCount(text) {
+    if (els.count.textContent !== text) els.count.textContent = text;
   }
 
   // The seal only marks empty paper (SPEC "Corner seal"): with enough rows
@@ -343,8 +349,7 @@
       // it clears the folders too, so the clearing gesture leaves nothing
       // armed behind it.
       if (!selectAll.checked) selectedFolders = Object.create(null);
-      renderList();
-      renderActions();
+      syncSelectionUi();
     });
     selectAllLabel.appendChild(selectAll);
     var selectAllText = el("span", "saved-selectall-text");
@@ -355,9 +360,7 @@
 
     // One slot for whichever inline form is open — new folder, rename, or the
     // delete confirmation. Only one at a time, so one slot is enough.
-    var inline = el("div", "saved-bar-inline");
-    inline.id = "okp-saved-bar-inline";
-    inline.hidden = true;
+    var inline = inlineSlot("okp-saved-bar-inline", "saved-bar-inline", closeBarInline);
     bar.appendChild(inline);
 
     els.bar = bar;
@@ -390,18 +393,59 @@
     els.exportBtn.title = t("saved.exportSelection.title");
   }
 
-  function closeBarInline() {
-    if (!els.barInline) return;
-    clear(els.barInline);
-    els.barInline.hidden = true;
-    els.bar.classList.remove("saved-bar--inline");
+  // An inline row takes the keyboard when it opens and gives it back to the
+  // button that opened it. `first` is what gets it; without one the row itself
+  // does, so a question is read out and its answers are the next Tab away.
+  // Escape closes the row.
+  function openInline(slot, node, first) {
+    if (!slot.contains(document.activeElement)) slot.opener = document.activeElement;
+    var text = node.querySelector(".saved-confirm-text, .saved-export-text");
+    if (text) {
+      node.setAttribute("role", "group");
+      node.setAttribute("aria-label", text.textContent);
+      node.tabIndex = -1;
+    }
+    clear(slot);
+    slot.appendChild(node);
+    slot.hidden = false;
+    (first || node).focus();
   }
 
-  function openBarInline(node) {
-    clear(els.barInline);
-    els.barInline.appendChild(node);
-    els.barInline.hidden = false;
+  function closeInline(slot) {
+    var held = slot.contains(document.activeElement);
+    clear(slot);
+    slot.hidden = true;
+    if (held && slot.opener) slot.opener.focus();
+  }
+
+  function inlineSlot(id, className, close) {
+    var slot = el("div", className);
+    slot.id = id;
+    slot.hidden = true;
+    slot.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Escape" || ev.isComposing) return;
+      ev.preventDefault();
+      close();
+    });
+    return slot;
+  }
+
+  // A control that went out of use would drop the keyboard: the folder select,
+  // which always works, takes it.
+  function releaseFocus() {
+    var used = document.activeElement;
+    if (root.contains(used) && (used.disabled || used.closest("[hidden]"))) els.filter.focus();
+  }
+
+  function closeBarInline() {
+    if (!els.barInline) return;
+    els.bar.classList.remove("saved-bar--inline");
+    closeInline(els.barInline);
+  }
+
+  function openBarInline(node, first) {
     els.bar.classList.add("saved-bar--inline");
+    openInline(els.barInline, node, first);
   }
 
   // mode: "new" creates, "rename" renames the filtered folder. One builder,
@@ -425,6 +469,7 @@
     var okBtn = button("saved-name-ok", t(mode === "new" ? "saved.create" : "saved.save"));
     var cancelBtn = button("saved-name-cancel", t("saved.cancel"));
     var error = el("span", "saved-error");
+    error.setAttribute("role", "alert");
     error.hidden = true;
 
     function submit() {
@@ -440,7 +485,9 @@
         : { type: "folderRename", id: target, name: name };
       sendToWorker(message).then(function (res) {
         if (!res || res.ok !== true) {
-          error.textContent = (res && res.error) ? String(res.error) : t("saved.failed");
+          error.textContent = res && res.max
+            ? t("saved.nameLong", { MAX: res.max })
+            : (res && res.error) ? String(res.error) : t("saved.failed");
           error.hidden = false;
           return;
         }
@@ -458,14 +505,12 @@
     input.addEventListener("keydown", function (ev) {
       // An Enter that ends a Korean composition commits the syllable.
       if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); submit(); }
-      else if (ev.key === "Escape") { ev.preventDefault(); closeBarInline(); }
     });
 
     form.appendChild(okBtn);
     form.appendChild(cancelBtn);
     form.appendChild(error);
-    openBarInline(form);
-    input.focus();
+    openBarInline(form, input);
   }
 
   // Inline, never window.confirm: a modal dialog in a side panel is a much
@@ -529,6 +574,7 @@
     els.selectAll.checked = rows.length > 0 && picked.length === rows.length;
     els.selectAll.indeterminate = picked.length > 0 && picked.length < rows.length;
     els.selectAll.disabled = rows.length === 0;
+    releaseFocus();
   }
 
   /* ------------------------------------------------------------------ *
@@ -615,9 +661,7 @@
       // ever stands for its items: the default folder is never deleted.
       if (check.checked && folder.id !== "f0") selectedFolders[folder.id] = true;
       else delete selectedFolders[folder.id];
-      renderList();
-      renderActions();
-      renderBar();
+      syncSelectionUi();
     });
     // Same forgiving hit target as item rows: a near-miss around the folder
     // checkbox selects the folder instead of folding it away.
@@ -631,12 +675,7 @@
     header.appendChild(el("span", "saved-tri", "▸"));
     var name = el("span", "saved-folder-name", folder.name);
     name.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
-    onKeyActivate(name, "button", function () {
-      toggleFolder(folder.id);
-      // The list was rebuilt; the keyboard stays on the band it folded.
-      var again = els.list.querySelector('[data-folder="' + folder.id + '"] .saved-folder-name');
-      if (again) again.focus();
-    });
+    onKeyActivate(name, "button", function () { toggleFolder(folder.id); });
     header.appendChild(name);
     header.appendChild(el("span", "saved-folder-count", String(rows.length)));
     header.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
@@ -684,8 +723,17 @@
     check.indeterminate = !whole && picked.length > 0;
   }
 
+  // The rows are built again, and the keyboard stays on the one it was on.
   function renderList() {
+    var used = els.list.contains(document.activeElement) ? document.activeElement : null;
+    var row = used && used.closest("[data-id], [data-folder]");
     renderListBody();
+    if (row) {
+      var name = row.hasAttribute("data-id") ? "data-id" : "data-folder";
+      var again = els.list.querySelector(
+        "[" + name + '="' + row.getAttribute(name) + '"] .' + used.classList[0]);
+      if (again) again.focus({ preventScroll: true });
+    }
     updateSealRoom();
   }
 
@@ -705,7 +753,7 @@
     // The hint for a user who has saved nothing yet: once, above the bands,
     // which render regardless (a folder shows whether or not it has items,
     // user-directed), so the folders a user made are still there after the
-    // last item leaves them.
+    // last item leaves them. With this line up, no band says it again.
     if (!items.length) {
       list.appendChild(el("p", "saved-empty", t("saved.emptyAll")));
     }
@@ -717,6 +765,7 @@
       list.appendChild(buildFolderHeader(folder));
       if (collapsed[folder.id] === true) continue;
       if (!inFolder.length) {
+        if (!items.length) continue;
         list.appendChild(el("p", "saved-empty saved-empty--folder", t("saved.emptyFolder")));
         continue;
       }
@@ -758,13 +807,13 @@
     exportBtn.addEventListener("click", openExportChoice);
     main.appendChild(exportBtn);
 
-    main.appendChild(el("span", "saved-count", ""));
+    var count = el("span", "saved-count", "");
+    count.setAttribute("role", "status");
+    main.appendChild(count);
 
     bar.appendChild(main);
 
-    var inline = el("div", "saved-actions-inline");
-    inline.id = "okp-saved-actions-inline";
-    inline.hidden = true;
+    var inline = inlineSlot("okp-saved-actions-inline", "saved-actions-inline", closeActionsInline);
     bar.appendChild(inline);
 
     // One anchor, reused: a fresh one per export would litter the view, and
@@ -780,7 +829,7 @@
     els.move = move;
     els.removeBtn = removeBtn;
     els.exportBtn = exportBtn;
-    els.count = main.querySelector(".saved-count");
+    els.count = count;
     els.actionsInline = inline;
     els.anchor = anchor;
     return bar;
@@ -795,15 +844,12 @@
 
   function closeActionsInline() {
     if (!els.actionsInline) return;
-    clear(els.actionsInline);
-    els.actionsInline.hidden = true;
     setActionsMainHidden(false);
+    closeInline(els.actionsInline);
   }
 
-  function openActionsInline(node) {
-    clear(els.actionsInline);
-    els.actionsInline.appendChild(node);
-    els.actionsInline.hidden = false;
+  function openActionsInline(node, first) {
+    openInline(els.actionsInline, node, first);
     setActionsMainHidden(true);
   }
 
@@ -888,7 +934,7 @@
     box.appendChild(anki);
     box.appendChild(csv);
     box.appendChild(cancel);
-    openActionsInline(box);
+    openActionsInline(box, anki);
   }
 
   // Blob + a download click, filename from the worker, then revoke. The object
@@ -905,7 +951,7 @@
         var back = button("saved-export-cancel", t("saved.close"));
         back.addEventListener("click", closeActionsInline);
         box.appendChild(back);
-        openActionsInline(box);
+        openActionsInline(box, back);
         return;
       }
       var filename = res.filename ||
@@ -960,23 +1006,30 @@
     if (pickedFolders.length) {
       counts.push(t("saved.selectedFolders", { COUNT: pickedFolders.length }));
     }
-    els.count.textContent = flashUntil > Date.now()
-      ? els.count.textContent
-      : counts.length
+    if (flashUntil <= Date.now()) {
+      sayCount(counts.length
         ? counts.join(", ")
-        : (target ? t("saved.itemsN", { COUNT: target }) : "");
+        : (target ? t("saved.itemsN", { COUNT: target }) : ""));
+    }
     // Move acts on checked items; Delete also takes folders, so a checked
     // empty folder is enough to arm it. Export needs no checkbox.
     move.disabled = !available || !picked.length;
     els.removeBtn.disabled = !available || (!picked.length && !pickedFolders.length);
     els.exportBtn.disabled = !available || target === 0;
     els.actions.hidden = !available;
+    releaseFocus();
     updateSealRoom();
   }
 
   // The cheap half of a refresh: checkbox states and the action labels, with
-  // no list rebuild, so clicking one checkbox does not rebuild every row.
+  // no list rebuild, so a click on a checkbox neither rebuilds every row nor
+  // takes the keyboard off the checkbox.
   function syncSelectionUi() {
+    var rows = els.list.querySelectorAll(".saved-row");
+    for (var r = 0; r < rows.length; r++) {
+      rows[r].querySelector(".saved-check").checked =
+        selected[rows[r].getAttribute("data-id")] === true;
+    }
     var headers = els.list.querySelectorAll(".saved-folder");
     for (var i = 0; i < headers.length; i++) {
       var folder = folderById(headers[i].getAttribute("data-folder"));
@@ -993,7 +1046,11 @@
 
   function openInSearch(key, kind) {
     var input = document.getElementById("okp-input");
-    if (input) input.value = key;
+    if (input) {
+      input.value = key;
+      // This view hides, and the keyboard goes to the search it started.
+      input.focus();
+    }
     var shellModule = (ctx && ctx.shell) || globalThis.__okpyeonSearchShell;
     var controller = shellModule && typeof shellModule.controller === "function"
       ? shellModule.controller()

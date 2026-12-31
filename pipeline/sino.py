@@ -326,8 +326,7 @@ def parse_joyo(text):
         if not m:
             continue
         new = m.group(1)
-        m2 = RE_JOYO_WIKT.search(cells[2])
-        if m2:
+        for m2 in RE_JOYO_WIKT.finditer(cells[2]):      # 弁 has 辨 瓣 辯
             old2new[m2.group(1)] = new
         kana_part = cells[-1].split("<br")[0]
         kana_part = RE_JOYO_REF.sub("", kana_part)

@@ -3,7 +3,7 @@
     "message": "Okpyeon: Korean Hanja Popup Dictionary"
   },
   "appDesc": {
-    "message": "Highlight a Korean word to see its hanja, or highlight hanja, hanzi, or kanji to see the Korean reading and English meaning."
+    "message": "Highlight a Korean word to see its hanja and English meaning, or hanja, hanzi, or kanji to read them in Korean. Works offline."
   },
   "level_m": {
     "message": "Middle school"
@@ -207,7 +207,7 @@
     }
   },
   "hint_nativeInAll_one": {
-    "message": "$COUNT$ native word in All words",
+    "message": "$COUNT$ more in All words",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -215,7 +215,7 @@
     }
   },
   "hint_nativeInAll_other": {
-    "message": "$COUNT$ native words in All words",
+    "message": "$COUNT$ more in All words",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -328,7 +328,7 @@
     "message": "New folder…"
   },
   "bubble_createFailed": {
-    "message": "Could not create that folder"
+    "message": "Could not create that folder."
   },
   "tooltip_reading": {
     "message": "Characters read $SYLLABLE$",
@@ -494,7 +494,7 @@
     "message": "Saved words and characters"
   },
   "title_settings": {
-    "message": "Saving and export settings"
+    "message": "Settings"
   },
   "search_empty": {
     "message": "Search hanja, a Korean word, or a syllable."
@@ -507,8 +507,32 @@
       }
     }
   },
+  "search_noneLatin": {
+    "message": "No entry for “$QUERY$”. Search takes hanja, Korean, or romanized Korean, not English.",
+    "placeholders": {
+      "query": {
+        "content": "$1"
+      }
+    }
+  },
   "search_error": {
     "message": "Lookup failed. Try again."
+  },
+  "search_count_one": {
+    "message": "$COUNT$ result",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "search_count_other": {
+    "message": "$COUNT$ results",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
   },
   "scope_all": {
     "message": "All words"
@@ -517,10 +541,10 @@
     "message": "Hanja only"
   },
   "scope_all_title": {
-    "message": "Includes native Korean words"
+    "message": "Includes words without hanja"
   },
   "scope_hanja_title": {
-    "message": "Sino-Korean entries, as before"
+    "message": "Leaves out words without hanja"
   },
   "about": {
     "message": "$WORDMARK$ $VERSION$. Data from English Wiktionary and Urimalsaem, CC BY-SA. $GITHUB$",
@@ -566,7 +590,7 @@
     "message": "Views"
   },
   "input_placeholder": {
-    "message": "한자 · 한글 · 음절"
+    "message": "Hanja or Korean"
   },
   "input_aria": {
     "message": "Search hanja, a sino-Korean word, or a single syllable"
@@ -640,7 +664,7 @@
     "message": "Move to…"
   },
   "saved_exportSkipped": {
-    "message": "$COUNT$ left out: no longer in the dictionary",
+    "message": "$COUNT$ left out: no longer in the dictionary.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -697,6 +721,48 @@
   "csv_desc": {
     "message": "Spreadsheet with every field"
   },
+  "csv_kind": {
+    "message": "kind"
+  },
+  "csv_key": {
+    "message": "key"
+  },
+  "csv_hangul": {
+    "message": "hangul"
+  },
+  "csv_eumhun": {
+    "message": "eumhun"
+  },
+  "csv_readings": {
+    "message": "readings"
+  },
+  "csv_definitions": {
+    "message": "definitions"
+  },
+  "csv_level": {
+    "message": "level"
+  },
+  "csv_japanese": {
+    "message": "japanese"
+  },
+  "csv_chinese": {
+    "message": "chinese"
+  },
+  "csv_folder": {
+    "message": "folder"
+  },
+  "csv_added": {
+    "message": "added"
+  },
+  "csv_kind_word": {
+    "message": "word"
+  },
+  "csv_kind_char": {
+    "message": "char"
+  },
+  "csv_kind_native": {
+    "message": "native"
+  },
   "saved_exportUnavailable": {
     "message": "Export is not available."
   },
@@ -711,6 +777,14 @@
   },
   "saved_nameNeeded": {
     "message": "A folder needs a name."
+  },
+  "saved_nameLong": {
+    "message": "A folder name can have up to $MAX$ characters.",
+    "placeholders": {
+      "max": {
+        "content": "$1"
+      }
+    }
   },
   "saved_deleteFolder": {
     "message": "Delete $FOLDER$?",
@@ -902,6 +976,30 @@
       }
     }
   },
+  "backup_unknown": {
+    "message": "$COUNT$ left out: not in the dictionary.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backup_shortened_one": {
+    "message": "$COUNT$ folder name shortened.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backup_shortened_other": {
+    "message": "$COUNT$ folder names shortened.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "backup_invalid": {
     "message": "That file isn't an Okpyeon backup."
   },
@@ -1040,6 +1138,9 @@
   },
   "example_roman": {
     "message": "romanized: 국민"
+  },
+  "example_homonym": {
+    "message": "words that sound the same"
   },
   "example_page": {
     "message": "On a page, highlight a word or $KEY$+click it.",

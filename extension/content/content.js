@@ -1708,9 +1708,25 @@
     };
   }
 
+  // Whether this page's window is private, as a promise of true, false, or
+  // undefined when nothing here can say, which the worker takes for private.
+  // In the sidebar inIncognitoContext is false even in a private window, so
+  // the sidebar asks its window.
   function inPrivateWindow() {
-    return typeof chrome !== "undefined" && !!chrome && !!chrome.extension &&
-      chrome.extension.inIncognitoContext === true;
+    var api = typeof chrome !== "undefined" && chrome ? chrome : {};
+    return new Promise(function (resolve) {
+      if (!IS_EMBED) {
+        resolve(api.extension ? api.extension.inIncognitoContext : undefined);
+      } else if (!api.windows || typeof api.windows.getCurrent !== "function") {
+        resolve(undefined);
+      } else {
+        api.windows.getCurrent(function (win) {
+          // Reading lastError keeps the browser from logging it.
+          var failed = api.runtime && api.runtime.lastError;
+          resolve(!failed && win ? win.incognito : undefined);
+        });
+      }
+    });
   }
 
   function recentEntryFor(view) {
@@ -1747,12 +1763,16 @@
   }
 
   function recordRecent(view) {
-    // A private window leaves no trace.
-    if (inPrivateWindow()) return;
     var settings = sectionSettings();
     if (settings && settings.recentLookups === false) return;
     var entry = recentEntryFor(view);
-    if (entry) sendToWorker({ type: "recentAdd", entry: entry });
+    // A private window leaves no trace. The worker decides, from this answer
+    // and from the tab the message comes from.
+    if (entry) {
+      inPrivateWindow().then(function (isPrivate) {
+        if (isPrivate !== true) sendToWorker({ type: "recentAdd", entry: entry, private: isPrivate });
+      });
+    }
   }
 
   /* ---- Native Korean words (SPEC ADDENDUM 2026-08-31) ------------------- *

@@ -54,7 +54,16 @@ RADICAL_ALIASES = {
     # single parent to name.
     "⺂": "乙", "⺄": "乙", "⺆": "冂", "⺈": "刀", "⺊": "卜",
     "⺕": "彐", "⺗": "心", "⺻": "聿",
+    # Shapes a whole character takes on top of another, above the BMP like
+    # the first group. Four of them are the sound of what they stand on:
+    # 尙 in 堂 當 賞 掌 黨, 熒 in 榮 營 螢 鶯, 正 in 定, 弟 in 第. 羊 is the
+    # top of 美 善 養.
+    "𫩠": "尙", "𤇾": "熒", "𤴓": "正", "𢎨": "弟", "𦍌": "羊",
 }
+
+# The sequence for a character whose K one cuts through a part: 常 is given
+# as 龸 + 吊, and is 尙 + 巾 (the file's own second sequence).
+SEQUENCES = {"常": "⿱𫩠巾"}
 
 # Skip-through recursion cap (SPEC). Real chains are 1-2 deep; the cap only
 # stops a cycle in the source data.
@@ -151,7 +160,7 @@ def raw_parts(ch: str, seqs, placeholders):
     rows = seqs.get(ch)
     if not rows:
         return None, "nosource"
-    body = pick(rows)
+    body = SEQUENCES.get(ch) or pick(rows)
     if any(c in DROP_OPERATORS for c in body):
         return None, "operator"
     body = substitute(body, placeholders)
@@ -179,7 +188,7 @@ def resolve(ch: str, seqs, placeholders):
         for g in glyphs:
             if not is_bmp(g):
                 t = alias(g)
-                if t and is_bmp(t):
+                if t and is_bmp(t) and t != ch:
                     out.append(t)
                     continue
                 if depth >= MAX_DEPTH:
@@ -225,23 +234,30 @@ def short_name(defn: str) -> str:
 # ---------------------------------------------------------------- build
 
 def build(ids_text: str, dict_chars, unihan_defs, unihan_strokes=None,
-          glyph_alias=None):
+          glyph_alias=None, sound_form=None):
     """decomp.json object plus a counts dict.
 
     Emitted only for characters the dictionary has a card for; the runtime
     never asks about anything else. glyph_alias: variants.json's glyph
     aliases (B -> A, SPEC "Glyph aliases"); a part written as a folded
     twin keeps its display glyph and targets A's card, the way 亻 -> 人
-    does (讏 shows 衞 -> 衛).
+    does (讏 shows 衞 -> 衛). sound_form(g, ch) is the card of the character
+    a card-less part is a form of, when that is the sound of ch (兹 in 慈 is
+    茲).
     """
     seqs, placeholders = parse_ids(ids_text)
+    dead = [c for c, body in SEQUENCES.items() if pick(seqs.get(c)) == body]
+    if dead:
+        raise SystemExit("dead decomp.SEQUENCES entry: %s" % " ".join(dead))
     strokes = unihan_strokes or {}
     twins = glyph_alias or {}
 
-    def target(g):
+    def target(g, ch):
         """The card a display glyph opens: the radical alias, else the
-        glyph-alias twin, else the glyph itself."""
-        return alias(g) or twins.get(g) or g
+        glyph-alias twin, else the glyph itself, else what it is a form of."""
+        t = alias(g) or twins.get(g) or g
+        return t if t in dict_chars or not sound_form \
+            else sound_form(g, ch) or t
 
     def carded(t, ch):
         """A part must open a card other than the one it is on: 縣 is
@@ -274,7 +290,7 @@ def build(ids_text: str, dict_chars, unihan_defs, unihan_strokes=None,
             return None
         out = []
         for s in sub:
-            t = target(s)
+            t = target(s, ch)
             if carded(t, ch):
                 out.append((s, t))
                 continue
@@ -292,7 +308,7 @@ def build(ids_text: str, dict_chars, unihan_defs, unihan_strokes=None,
             continue
         pairs = []
         for g in glyphs:
-            t = target(g)
+            t = target(g, ch)
             if carded(t, ch):
                 pairs.append((g, t))
                 continue

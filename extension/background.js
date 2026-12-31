@@ -20,6 +20,9 @@ import {
 import {
   DEFAULT_FOLDER_ID,
   DEFAULT_FOLDER_NAME,
+  EXPORT_TEXT,
+  FOLDER_NAME_LONG,
+  FOLDER_NAME_MAX,
   SETTINGS_VERSION,
   addRecent,
   buildAnkiTsv,
@@ -38,6 +41,7 @@ import {
   readBackup,
   removeItems,
   renameFolder,
+  repairRecentKeys,
   repairSavedKeys,
   resolveExportSelection,
   toggleItem,
@@ -1198,6 +1202,11 @@ export async function handleSavedMove(ids, folderId) {
   });
 }
 
+/** A refused folder name. `max` comes with the one the view has words for. */
+export function folderError(error) {
+  return error === FOLDER_NAME_LONG ? { ok: false, error, max: FOLDER_NAME_MAX } : { ok: false, error };
+}
+
 /**
  * {type:"folderCreate", name} → a new folder.
  * @returns {Promise<{ok:true, folder:object}|{ok:false, error:string}>}
@@ -1205,7 +1214,7 @@ export async function handleSavedMove(ids, folderId) {
 export async function handleFolderCreate(name) {
   return withStorage(async (area) => {
     const { state, folder, error } = createFolder(await readSaved(area), name);
-    if (error !== null) return { ok: false, error };
+    if (error !== null) return folderError(error);
     await writeSaved(area, state);
     return { ok: true, folder };
   });
@@ -1218,7 +1227,7 @@ export async function handleFolderCreate(name) {
 export async function handleFolderRename(id, name) {
   return withStorage(async (area) => {
     const { state, folder, error } = renameFolder(await readSaved(area), id, name);
-    if (error !== null) return { ok: false, error };
+    if (error !== null) return folderError(error);
     await writeSaved(area, state);
     return { ok: true, folder };
   });
@@ -1269,17 +1278,24 @@ function migrateStoredSettings() {
 }
 
 /**
- * Repaired saved keys ADDENDUM: after an update the tables may spell a saved
- * entry differently, so the stored list is checked against them once. Nothing
- * is written when nothing moved, or when there is no list yet.
+ * Repaired saved keys ADDENDUM: after an update the tables may spell an entry
+ * differently, so the saved list and the recent list are checked against them
+ * once. Nothing is written when nothing moved, or when there is no list yet.
  */
 export function repairStoredKeys() {
   return withStorage(async (area) => {
-    const raw = await readKey(area, SAVED_KEY);
-    if (raw === undefined || raw === null) return { ok: true, repaired: 0 };
-    const { state, changed } = repairSavedKeys(normalizeSavedState(raw), await getData());
-    if (changed > 0) await writeSaved(area, state);
-    return { ok: true, repaired: changed };
+    let repaired = 0;
+    for (const [key, repair] of [
+      [SAVED_KEY, (raw, data) => repairSavedKeys(normalizeSavedState(raw), data)],
+      [RECENT_KEY, repairRecentKeys],
+    ]) {
+      const raw = await readKey(area, key);
+      if (raw === undefined || raw === null) continue;
+      const { state, changed } = repair(raw, await getData());
+      if (changed > 0) await area.set({ [key]: state });
+      repaired += changed;
+    }
+    return { ok: true, repaired };
   });
 }
 
@@ -1340,14 +1356,31 @@ export async function handleSiteSet(site, off) {
   });
 }
 
+/** On the sidebar page's address when it opens in a tab for a private lookup. */
+const PRIVATE_PAGE = "private=1";
+
+/**
+ * Whether a lookup must leave no trace. This is the only place that decides,
+ * and handleRecentAdd, the only one that writes a lookup down, does so on a
+ * plain `false`. The browser vouches for a tab. The sidebar has none, and its
+ * inIncognitoContext is false even in a private window, so its page asks its
+ * window and says so in `private`. A page that says nothing counts as private.
+ */
+export function isPrivateLookup(message, sender) {
+  if (message?.private === true) return true;
+  if (typeof sender?.url === "string" && sender.url.endsWith(`?${PRIVATE_PAGE}`)) return true;
+  if (typeof sender?.tab?.incognito === "boolean") return sender.tab.incognito;
+  return message?.private !== false;
+}
+
 /**
  * Recent lookups ADDENDUM: {type:"recentAdd", entry} → put one lookup at the
  * top of the recent list. Nothing is written while the setting is off, or
- * for a lookup made in a private window.
+ * unless the lookup is known to come from an ordinary window.
  * @returns {Promise<{ok:true, added:boolean}|{ok:false, error:string}>}
  */
 export async function handleRecentAdd(entry, isPrivate) {
-  if (isPrivate === true) return { ok: true, added: false };
+  if (isPrivate !== false) return { ok: true, added: false };
   return withStorage(async (area) => {
     const settings = await readSettings(area);
     if (settings.recentLookups === false) return { ok: true, added: false };
@@ -1483,6 +1516,15 @@ export function exportWantsKo(settings, format) {
   return fields.includes("defs");
 }
 
+/** The words the exports print, in the interface language. */
+export async function exportText(language) {
+  const text = {};
+  for (const key of Object.keys(EXPORT_TEXT)) {
+    text[key] = await messageText(language, key, EXPORT_TEXT[key]);
+  }
+  return text;
+}
+
 /**
  * {type:"savedExport", ids? | folderIds? | all?, format} → the export file.
  * `format` is "anki" (default) or "csv"; `tsv` carries the body either way,
@@ -1514,9 +1556,10 @@ export async function handleSavedExport(selection, format) {
     }
     const rows = joinItems(resolveExportSelection(state, selection), joinData);
     const skipped = rows.filter((row) => row.missing === true).length;
+    const text = await exportText(settings.language);
     const body = csv
-      ? buildCsv(rows, state.folders)
-      : buildAnkiTsv(rows, settings, state.folders);
+      ? buildCsv(rows, state.folders, text)
+      : buildAnkiTsv(rows, settings, state.folders, text);
     return {
       ok: true,
       tsv: body,
@@ -1548,17 +1591,20 @@ export async function handleBackupGet() {
  * {type:"backupLoad", text} → add a backup file's words to the saved list.
  * An old backup can spell an entry the way older tables did, so it is
  * repaired as a stored list is on an update. The error is "invalid" or
- * "newer" when the file cannot be read as a backup.
- * @returns {Promise<{ok:true, added:number, already:number}|{ok:false, error:string}>}
+ * "newer" when the file cannot be read as a backup. `unknown` counts what the
+ * dictionary does not have, so native.json has to load where it is asked.
+ * @returns {Promise<{ok:true, added:number, already:number, unknown:number, shortened:number}|{ok:false, error:string}>}
  */
 export async function handleBackupLoad(text) {
   return withStorage(async (area) => {
     const backup = readBackup(text);
     if (backup.error !== null) return { ok: false, error: backup.error };
-    const repaired = repairSavedKeys(backup.state, await getData());
-    const { state, added, already } = mergeBackup(await readSaved(area), repaired.state);
+    const data = { ...(await getData()) };
+    if (backup.state.items.some((item) => item.kind === "native")) data.native = await getNative();
+    const repaired = repairSavedKeys(backup.state, data);
+    const { state, ...counts } = mergeBackup(await readSaved(area), repaired.state, data);
     await writeSaved(area, state);
-    return { ok: true, added, already };
+    return { ok: true, ...counts };
   });
 }
 
@@ -1588,7 +1634,7 @@ export const MESSAGE_HANDLERS = {
   settingsGet: () => handleSettingsGet(),
   settingsSet: (m) => handleSettingsSet(m.patch),
   siteSet: (m) => handleSiteSet(m.site, m.off === true),
-  recentAdd: (m, sender) => handleRecentAdd(m.entry, sender?.tab?.incognito === true),
+  recentAdd: (m, sender) => handleRecentAdd(m.entry, isPrivateLookup(m, sender)),
   recentGet: () => handleRecentGet(),
   recentClear: () => handleRecentClear(),
   savedExport: (m) =>
@@ -1648,15 +1694,17 @@ export function firefoxSidebar() {
   return sidebar && typeof sidebar.open === "function" ? sidebar : null;
 }
 
-// Firefox ADDENDUM: the toolbar button toggles the sidebar, as the action
-// click does in Chrome through setPanelBehavior. toggle() is called
-// synchronously inside the click handler, which Firefox counts as a user
-// action, so the gesture holds.
-if (typeof chrome !== "undefined" && chrome.action && chrome.action.onClicked &&
-    firefoxSidebar() !== null) {
+// The toolbar button. Chrome with a side panel toggles it and sends no click
+// (setPanelBehavior above). Firefox toggles its sidebar here: toggle() is
+// called synchronously inside the handler, which Firefox counts as a user
+// action. A browser with neither (Chrome before 114) gets the page in a tab.
+if (typeof chrome !== "undefined" && chrome.action && chrome.action.onClicked) {
   chrome.action.onClicked.addListener(() => {
     const sidebar = firefoxSidebar();
-    if (sidebar === null || typeof sidebar.toggle !== "function") return;
+    if (sidebar === null || typeof sidebar.toggle !== "function") {
+      chrome.tabs.create({ url: panelUrl() });
+      return;
+    }
     try {
       const pending = sidebar.toggle();
       if (pending && typeof pending.catch === "function") pending.catch(() => {});
@@ -1674,17 +1722,26 @@ if (typeof chrome !== "undefined" && chrome.action && chrome.action.onClicked &&
 // keystrokes wake the worker well before Enter lands) and kept fresh by
 // onFocusChanged. Guarded like the listeners above for Node importability.
 let focusedWindowId = null;
+// Whether that window is private, for the omnibox, which names no tab.
+// undefined until the browser has said.
+let focusedIsPrivate;
 if (typeof chrome !== "undefined" && chrome.windows && chrome.windows.getLastFocused) {
   const WINDOW_ID_NONE = chrome.windows.WINDOW_ID_NONE;
-  chrome.windows.getLastFocused((win) => {
+  const take = (win) => {
     // Read lastError so Chrome doesn't log an unchecked-error warning.
     if (chrome.runtime && chrome.runtime.lastError) return;
-    if (win && win.id !== WINDOW_ID_NONE) focusedWindowId = win.id;
-  });
+    if (!win || win.id === WINDOW_ID_NONE) return;
+    focusedWindowId = win.id;
+    focusedIsPrivate = win.incognito;
+  };
+  chrome.windows.getLastFocused(take);
   if (chrome.windows.onFocusChanged) {
     chrome.windows.onFocusChanged.addListener((windowId) => {
       // WINDOW_ID_NONE means focus left Chrome entirely; keep the last real id.
-      if (windowId !== WINDOW_ID_NONE) focusedWindowId = windowId;
+      if (windowId === WINDOW_ID_NONE) return;
+      focusedWindowId = windowId;
+      focusedIsPrivate = undefined;
+      chrome.windows.getLastFocused(take);
     });
   }
 }
@@ -1716,14 +1773,19 @@ function pokePanelPages(windowId) {
   }
 }
 
+/** The sidebar page's address, for opening it as a tab. */
+function panelUrl(params) {
+  const base = chrome.runtime.getURL("sidepanel/sidepanel.html");
+  return params ? `${base}?${params}` : base;
+}
+
 /**
  * Sidebar ADDENDUM: the panel page as a TAB, deep-linked with the typed query.
  * Native words ADDENDUM: `scope=all` rides on the URL when the omnibox flow
  * was native-flagged. It is the tab path's equivalent of the pending query's scope.
  */
 function searchUrl(text, scope) {
-  const base = `${chrome.runtime.getURL("sidepanel/sidepanel.html")}?q=${encodeURIComponent(text)}`;
-  return scope === "all" ? `${base}&scope=all` : base;
+  return panelUrl(`q=${encodeURIComponent(text)}${scope === "all" ? "&scope=all" : ""}`);
 }
 
 /**
@@ -1749,12 +1811,22 @@ function openSearchTab(text, disposition, scope) {
  * the URL carries it and a leftover would re-run this search the next time
  * the sidebar opens. `scope` is "all", null, or a promise of either.
  *
+ * `isPrivate` matters to the tab alone, since the sidebar opens in the window
+ * asked for. Chrome opens an extension's page only in an ordinary window, also
+ * for a private one, and an address goes into the browsing history. So unless
+ * the lookup is known not to be private, the query stays pending instead, and
+ * the address says no more than that the page is for a private lookup.
+ *
  * Firefox ADDENDUM: the same handshake through sidebarAction.open(). Firefox
  * may not count omnibox Enter as a user action; then open() throws or rejects
  * and the tab stands in.
  */
-function searchInSidebar(text, scope, windowId, disposition) {
+function searchInSidebar(text, scope, windowId, disposition, isPrivate) {
   const inTab = () => {
+    if (isPrivate !== false) {
+      chrome.tabs.create({ url: panelUrl(PRIVATE_PAGE) });
+      return;
+    }
     setPendingQuery(null);
     if (scope !== null && typeof scope === "object") {
       scope.then((s) => openSearchTab(text, disposition, s));
@@ -1776,9 +1848,7 @@ export async function handleOpenSettings(windowId) {
   pendingView = "settings";
   openSidebar(typeof windowId === "number" ? windowId : focusedWindowId, () => {
     pendingView = null;
-    chrome.tabs.create({
-      url: `${chrome.runtime.getURL("sidepanel/sidepanel.html")}?view=settings`,
-    });
+    chrome.tabs.create({ url: panelUrl("view=settings") });
   });
   return { ok: true };
 }
@@ -1917,7 +1987,8 @@ if (typeof chrome !== "undefined" && chrome.omnibox && chrome.omnibox.onInputCha
   // Native words ADDENDUM: a native-flagged flow opens it in All words scope,
   // read from the keystroke-cached value, never awaited here.
   chrome.omnibox.onInputEntered.addListener((text, disposition) => {
-    searchInSidebar(text, omniboxNative ? "all" : null, focusedWindowId, disposition);
+    searchInSidebar(text, omniboxNative ? "all" : null, focusedWindowId, disposition,
+      focusedIsPrivate);
   });
 }
 
@@ -1964,8 +2035,9 @@ if (typeof chrome !== "undefined" && chrome.contextMenus && chrome.contextMenus.
     const text = menuQuery(info.selectionText);
     if (text === "") return;
     // The PDF viewer can report a tab without a window.
-    const windowId = tab && tab.windowId >= 0 ? tab.windowId : focusedWindowId;
+    const placed = !!tab && tab.windowId >= 0;
     searchInSidebar(text, readNativeToggle().then((on) => (on ? "all" : null)),
-      windowId, "newForegroundTab");
+      placed ? tab.windowId : focusedWindowId, "newForegroundTab",
+      placed ? tab.incognito : focusedIsPrivate);
   });
 }
