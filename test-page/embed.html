@@ -2840,7 +2840,7 @@
       settingsView.schema.map(function (e) { return e.group + "/" + e.key + ":" + e.type; })
         .join(" ") === "Language / 언어/language:segmented Search/nativeWords:toggle " +
         "Search/recentLookups:toggle " +
-        "Character cards/jaReadings:toggle Character cards/zhReadings:toggle " +
+        "Readings/jaReadings:toggle Readings/zhReadings:toggle " +
         "Saving/defaultFolderId:folder-select Saving/backup:backup " +
         "Anki export/anki.wordFront:select Anki export/anki.wordBack:checkset " +
         "Anki export/anki.charFront:select Anki export/anki.charBack:checkset " +
@@ -2862,12 +2862,12 @@
     check("the readings rows carry the SPEC's exact copy, both default off",
       schemaEntry("jaReadings").label === "Japanese reading" &&
       schemaEntry("jaReadings").description ===
-        "Shows the character's on'yomi reading in katakana." &&
+        "Shows words in hiragana (がっこう) and a character's on'yomi in katakana (ガク)." &&
       schemaEntry("jaReadings").default === false &&
       byId("okp-set-jaReadings").checked === false &&
       schemaEntry("zhReadings").label === "Chinese reading" &&
       schemaEntry("zhReadings").description ===
-        "Shows the character's Mandarin reading in pinyin." &&
+        "Shows the Mandarin reading of words and characters in pinyin." &&
       schemaEntry("zhReadings").default === false &&
       byId("okp-set-zhReadings").checked === false,
       JSON.stringify(schemaEntry("jaReadings").label + " / " +
@@ -2879,7 +2879,7 @@
       settingsGroups()[0].querySelector("h2.settings-heading").textContent === "Language / 언어" &&
       settingsGroups()[1].getAttribute("data-group") === "Search" &&
       settingsGroups()[1].querySelector("h2.settings-heading").textContent === "Search" &&
-      settingsGroups()[2].getAttribute("data-group") === "Character cards" &&
+      settingsGroups()[2].getAttribute("data-group") === "Readings" &&
       settingsGroups()[3].getAttribute("data-group") === "Saving" &&
       settingsGroups()[4].getAttribute("data-group") === "Anki export" &&
       settingsGroups()[4].querySelector("h2.settings-heading").textContent ===
@@ -2945,7 +2945,7 @@
     var sealFrameH = sealFrame.style.height;
     // 1200, not 1040: the Language group (Korean language mode ADDENDUM)
     // made the settings column a heading and a described select row taller
-    // again (1040 had replaced 880 for the Character cards group), and the
+    // again (1040 had replaced 880 for the Readings group), and the
     // check is about the tall case.
     // 1500 since 2026-10-26: the recent lookups row and the Sites group
     // made the column taller again.
@@ -3253,6 +3253,10 @@
       !recentBox.querySelector(".recent-row, .recent-head") &&
       exampleText() === "國民: a word or character in hanja | 학교: a Korean word | " +
         "국: every hanja read 국 | gungmin: romanized: 국민", exampleText());
+    check("a line under them says how to look a word up on a page",
+      /^On a page, select a word or (Alt|Option)\+click it\.$/.test(
+        recentBox.querySelector(".example-page").textContent),
+      recentBox.querySelector(".example-page").textContent);
     recentBox.querySelectorAll(".example-row")[3].click();
     await wait(250);
     check("clicking an example searches it like typed text",

@@ -37,6 +37,7 @@ import {
   RESOLVE_CAP,
   extractRuns,
   segmentRun,
+  wordAt,
   maxWordLenOf,
   maxHangulLenOf,
   MAX_OMNIBOX_SUGGESTIONS,
@@ -7553,6 +7554,22 @@ await testAsync("first run: the default folder takes the language's name from th
     globalThis.fetch = realFetch;
     delete globalThis.chrome;
   }
+});
+
+await testAsync("Alt+click: the longest word at a character of a run, the commonest on a tie", async () => {
+  const real = {
+    words: await readJson("../extension/data/words.json"),
+    variants: await readJson("../extension/data/variants.json"),
+  };
+  const at = (run, i) => wordAt(run, i, real);
+  assert.equal(at("大韓民國憲法", 2), "大韓民國");
+  assert.equal(at("大韓民國憲法", 4), "憲法"); // 國憲 is a word too
+  assert.equal(at("大韓民國憲法", 5), "憲法");
+  assert.equal(at("美國國民", 2), "國民");
+  assert.equal(at("感氣", 0), "感氣");
+  assert.equal(at("我們学校", 3), "学校"); // as written, found through its Korean form
+  assert.equal(at("國", 0), "國");
+  assert.equal(at("匘匘", 1), "匘");
 });
 
 await testAsync("right-click lookup: the menu's English title and its query", async () => {

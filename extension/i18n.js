@@ -196,11 +196,11 @@
     "group_search": "Search",
     "nativeWords_label": "Native Korean word search",
     "nativeWords_sub": "Adds native Korean words to the dictionary. Search shows all words, and highlighting a native word on a page shows its meaning.",
-    "group_charCards": "Character cards",
+    "group_readings": "Readings",
     "jaReadings_label": "Japanese reading",
-    "jaReadings_sub": "Shows the character's on'yomi reading in katakana.",
+    "jaReadings_sub": "Shows words in hiragana (がっこう) and a character's on'yomi in katakana (ガク).",
     "zhReadings_label": "Chinese reading",
-    "zhReadings_sub": "Shows the character's Mandarin reading in pinyin.",
+    "zhReadings_sub": "Shows the Mandarin reading of words and characters in pinyin.",
     "group_saving": "Saving",
     "defaultFolder_label": "By default, newly saved items go to",
     "backup_label": "Back up saved words",
@@ -253,7 +253,8 @@
     "example_hanja": "a word or character in hanja",
     "example_word": "a Korean word",
     "example_sound": "every hanja read 국",
-    "example_roman": "romanized: 국민"
+    "example_roman": "romanized: 국민",
+    "example_page": "On a page, select a word or $KEY$+click it."
   };
 
   var tables = { en: EN };

@@ -218,6 +218,33 @@ export function segmentRun(run, wordTable, variantMap, maxLen = MAX_WORD_LEN) {
 }
 
 /**
+ * Alt+click ADDENDUM: the word at one character of a Han run, as written. The
+ * longest dictionary word that covers it, the commonest of those as long (in
+ * 大韓民國憲法 憲 is in 憲法, not 國憲), or the character alone.
+ *
+ * @param {string} run a run of hanja
+ * @param {number} at which of its characters was clicked, from 0
+ * @param {{words: object, variants: object}} data
+ */
+export function wordAt(run, at, data) {
+  const chars = [...run];
+  const keys = chars.map((ch) => toCanonical(ch, data.variants.map));
+  const longest = Math.min(maxWordLenOf(data.words), chars.length);
+  for (let len = longest; len >= MIN_WORD_LEN; len -= 1) {
+    const last = Math.min(at, chars.length - len);
+    let best = null;
+    for (let from = Math.max(0, at - len + 1); from <= last; from += 1) {
+      const key = keys.slice(from, from + len).join("");
+      if (!hasOwn(data.words.words, key)) continue;
+      const f = Math.min(...data.words.words[key].map((sense) => sense.f ?? Infinity));
+      if (best === null || f < best.f) best = { from, f };
+    }
+    if (best) return chars.slice(best.from, best.from + len).join("");
+  }
+  return chars[at] ?? run;
+}
+
+/**
  * Rule 3b: greedy longest-match segmentation of a single Hangul run against
  * `byHangul`. Spans of 1 syllable are never matched; unmatched syllables
  * produce nothing at all (there are no hangul "char" cards).

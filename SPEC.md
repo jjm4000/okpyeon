@@ -2671,9 +2671,9 @@ Settings:
 | language.label / sub | Language / Menus, cards, and definitions | 언어 / 화면과 뜻풀이의 언어 |
 | group.search | Search | 검색 |
 | nativeWords.label / sub | Native Korean word search / (today's sentence) | 고유어 검색 / 사전에 고유어를 추가합니다. 검색에 ‘전체 단어’ 범위가 생깁니다. |
-| group.charCards | Character cards | 글자 카드 |
-| jaReadings.label / sub | Japanese reading / Shows the character's on'yomi reading in katakana. | 일본어 읽기 / 글자의 음독을 가타카나로 보여 줍니다. |
-| zhReadings.label / sub | Chinese reading / Shows the character's Mandarin reading in pinyin. | 중국어 읽기 / 글자의 표준 중국어 읽기를 병음으로 보여 줍니다. |
+| group.readings | Readings | 읽기 |
+| jaReadings.label / sub | Japanese reading / Shows words in hiragana (がっこう) and a character's on'yomi in katakana (ガク). | 일본어 읽기 / 단어는 히라가나(がっこう)로, 글자의 음독은 가타카나(ガク)로 보여 줍니다. |
+| zhReadings.label / sub | Chinese reading / Shows the Mandarin reading of words and characters in pinyin. | 중국어 읽기 / 단어와 글자의 표준 중국어 읽기를 병음으로 보여 줍니다. |
 | group.saving | Saving | 저장 |
 | defaultFolder.label | By default, newly saved items go to | 새로 저장하는 항목의 기본 폴더 |
 | anki.wordFront / wordBack | Word cards: front / back | 단어 카드: 앞면 / 뒷면 |
@@ -4716,6 +4716,41 @@ Jesse: the "Turn off on this site" line takes too much room. It was 34 of the
   them: 2px of padding where they had 4, and 5px above the first where it had 9.
 - MEASURED: the popup for 學 is 320px high, from 341.
 - Test: harness.
+
+## Alt+click (ADDENDUM 2026-12-31, user-directed)
+
+- Some pages block selecting, Naver blogs among them, so there is nothing for
+  the popup to read. Alt+click (Option on a Mac) on a hanja or hangul word opens
+  its popup without a selection, on any page and in frames.
+- THE TEXT is the run of hanja or of hangul under the pointer, read from the
+  page's own text. A run ends at a space, at punctuation, where the script
+  changes and where the element ends.
+- HANGUL is looked up as if that run had been selected.
+- HANJA is written without spaces, so the worker finds the word. The request
+  carries `at`, the clicked character's place in the run, and the answer names
+  the word in `word`. `wordAt` takes the longest dictionary word over that
+  character, and the commonest of those as long: 憲 in 大韓民國憲法 is in 憲法,
+  not 國憲. With no word it is the character alone.
+- MEASURED on 40,000 pairs of common words written together: right for 99.7% or
+  more, also when the text starts in the middle of a word. The browser's own word
+  splitting keeps 52% of the dictionary's hanja words whole.
+- The click that follows does not reach the page, so a link is neither followed
+  nor downloaded. On other text, inside the popup and on a site that is off,
+  Alt+click is the page's own. A press that moves 5px or more is a drag.
+- No setting. The first-open examples end with a line about it:
+  `example.page`, "On a page, select a word or Alt+click it."
+- NOT COVERED: text drawn as a picture, text under another element, and the
+  browser's own PDF viewer, where no extension can run.
+- Tests: node (`wordAt`), harness, embed (the line).
+
+## Readings: wording and kana (ADDENDUM 2026-12-31, user-directed)
+
+- The two reading settings named only characters, though words have had readings
+  since 1.5. Their group is "Readings" and the notes name both.
+- Words stay in hiragana and a character's on'yomi in katakana, as Japanese
+  dictionaries print them.
+- Kana are set in a Japanese font. They fell to the Korean one, which sets them
+  wide and thin.
 
 ## Verification expectations
 

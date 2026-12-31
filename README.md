@@ -47,6 +47,8 @@ typing `hj` in the address bar searches from anywhere.
   Anki tags.
 - **Backup.** Settings saves the list and its folders to a file, and adds the
   words in such a file to the list.
+- **Alt+click.** Opens a word's popup without selecting it (Option+click on a
+  Mac). It works on pages that block selecting, such as some Naver blogs.
 - **Right-click.** "Look up in Okpyeon" in the browser's menu opens the
   selected text in the sidebar. It works in PDFs and text boxes, where the
   popup cannot open.

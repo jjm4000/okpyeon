@@ -837,20 +837,20 @@
   "nativeWords_sub": {
     "message": "Adds native Korean words to the dictionary. Search shows all words, and highlighting a native word on a page shows its meaning."
   },
-  "group_charCards": {
-    "message": "Character cards"
+  "group_readings": {
+    "message": "Readings"
   },
   "jaReadings_label": {
     "message": "Japanese reading"
   },
   "jaReadings_sub": {
-    "message": "Shows the character's on'yomi reading in katakana."
+    "message": "Shows words in hiragana (がっこう) and a character's on'yomi in katakana (ガク)."
   },
   "zhReadings_label": {
     "message": "Chinese reading"
   },
   "zhReadings_sub": {
-    "message": "Shows the character's Mandarin reading in pinyin."
+    "message": "Shows the Mandarin reading of words and characters in pinyin."
   },
   "group_saving": {
     "message": "Saving"
@@ -1040,5 +1040,13 @@
   },
   "example_roman": {
     "message": "romanized: 국민"
+  },
+  "example_page": {
+    "message": "On a page, select a word or $KEY$+click it.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
   }
 }

@@ -53,7 +53,7 @@ A study tool for Korean learners. Highlight hanja, hanzi, or kanji to read them 
 
 Okpyeon is a popup hanja dictionary for Korean learners. Much of Korean vocabulary is built from hanja roots the way English words are built from Latin, so once you know that 國 is 나라 국, the shared root in 국민, 국가, and 외국 becomes visible.
 
-Select text on any page and a card appears. Or click the toolbar icon for a sidebar with a search box; typing hj in the address bar searches from anywhere. In a PDF or a text box, right-click the selection to look it up in the sidebar.
+Select text on any page and a card appears. Alt+click on a word does the same, even on pages that block selecting. Or click the toolbar icon for a sidebar with a search box; typing hj in the address bar searches from anywhere. In a PDF or a text box, right-click the selection to look it up in the sidebar.
 
 --  CHARACTERS INTO KOREAN  --
 Select a hanja to see its eumhun (나라 국 for 國), English definitions, and common compounds. Simplified Chinese and Japanese forms resolve to the same entries, so those pages work too.
@@ -126,7 +126,7 @@ Detailed description:
 
 옥편은 웹 페이지 위에서 바로 쓰는 한자 팝업 사전입니다. 한국어 어휘의 많은 부분이 한자로 이루어져 있어서, 國이 나라 국이라는 것을 알면 국민, 국가, 외국에 같은 뿌리가 보입니다.
 
-페이지에서 글자를 드래그하면 카드가 뜹니다. 툴바 아이콘을 누르면 검색창이 있는 사이드바가 열리고, 주소창에 hj를 입력하면 어디서든 검색할 수 있습니다. PDF나 입력창에서는 선택한 글자를 오른쪽 클릭하면 사이드바에서 찾을 수 있습니다.
+페이지에서 글자를 드래그하면 카드가 뜹니다. 단어를 Alt+클릭해도 되고, 드래그를 막아 둔 페이지에서도 됩니다. 툴바 아이콘을 누르면 검색창이 있는 사이드바가 열리고, 주소창에 hj를 입력하면 어디서든 검색할 수 있습니다. PDF나 입력창에서는 선택한 글자를 오른쪽 클릭하면 사이드바에서 찾을 수 있습니다.
 
 --  한자를 우리말로  --
 한자를 드래그하면 음훈(國은 나라 국), 뜻풀이, 자주 쓰는 단어가 나옵니다. 중국어 간체와 일본어 한자도 같은 글자로 찾아 주므로 중국어와 일본어 페이지에서도 쓸 수 있습니다.
@@ -198,7 +198,7 @@ Adds one entry, "Look up in Okpyeon", to the right-click menu for selected text.
 
 Host permission justification:
 
-The content script needs to run on all pages, including the frames inside them (a blog post is often a frame of its page), so users can highlight hanja or Korean text on any website and see a definition popup. It does not read, modify, or transmit page content beyond the text the user selects, and makes no network requests.
+The content script needs to run on all pages, including the frames inside them (a blog post is often a frame of its page), so users can select or Alt+click hanja or Korean text on any website and see a definition popup. It does not read, modify, or transmit page content beyond the text the user selects or Alt+clicks, and makes no network requests.
 
 Remote code: No. Data usage: no categories collected; all three certifications checked.
 

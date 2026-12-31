@@ -118,7 +118,7 @@
     },
     {
       key: "jaReadings",
-      groupKey: "group.charCards",
+      groupKey: "group.readings",
       type: "toggle",
       labelKey: "jaReadings.label",
       descriptionKey: "jaReadings.sub",
@@ -126,7 +126,7 @@
     },
     {
       key: "zhReadings",
-      groupKey: "group.charCards",
+      groupKey: "group.readings",
       type: "toggle",
       labelKey: "zhReadings.label",
       descriptionKey: "zhReadings.sub",

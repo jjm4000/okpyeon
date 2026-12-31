@@ -5735,6 +5735,70 @@
       boxOf(".menu-list").bottom <= vh, boxOf(".menu-list").bottom + " of " + vh);
     pressKey("Escape");
 
+    // --- Alt+click (SPEC ADDENDUM 2026-12-31) -------------------------------
+    api.hide();
+    getSelection().removeAllRanges();
+    var stage = document.createElement("div");
+    stage.style.cssText = "position:fixed;left:20px;top:40px;width:420px;z-index:9;" +
+      "background:#fff;color:#000;font:20px/30px sans-serif";
+    stage.innerHTML = "<p id=alt-open style='margin:0'>Hello, 국민 여러분 國民學校</p>" +
+      "<p id=alt-shut style='margin:0;user-select:none' onselectstart='return false'>오늘 국민 여러분</p>" +
+      "<p style='margin:0'><a id=alt-link href='#alt-followed'>국민</a></p>";
+    document.body.appendChild(stage);
+    // A press, release and click at the middle of one character.
+    function altClick(id, text, i, opts) {
+      var node = document.getElementById(id).firstChild;
+      var r = document.createRange();
+      var from = node.data.indexOf(text) + i;
+      r.setStart(node, from);
+      r.setEnd(node, from + 1);
+      var b = r.getBoundingClientRect();
+      var ok = true;
+      ["mousedown", "mouseup", "click"].forEach(function (type) {
+        ok = node.parentNode.dispatchEvent(new MouseEvent(type, Object.assign({
+          bubbles: true, cancelable: true, composed: true, altKey: true,
+          clientX: b.left + b.width / 2 + (type === "mousedown" ? 0 : (opts && opts.moved) || 0),
+          clientY: b.top + b.height / 2
+        }, opts))) && ok;
+      });
+      return ok;
+    }
+    function cardWord() { return api.isVisible() ? api.query(".surface").textContent : ""; }
+    altClick("alt-open", "국민", 1);
+    await wait(60);
+    check("Alt+click: a hangul word opens its card, with nothing selected",
+      cardWord() === "國民" && getSelection().isCollapsed, cardWord());
+    check("Alt+click: the popup sits beside the word",
+      api.hostRect().top >= 68 && api.hostRect().top < 100, JSON.stringify(api.hostRect()));
+    altClick("alt-open", "國民學校", 1);
+    await wait(60);
+    check("Alt+click: in a run of hanja the dictionary finds the word", cardWord() === "國民", cardWord());
+    altClick("alt-open", "國民學校", 2);
+    await wait(60);
+    check("Alt+click: and the next word from its own first character", cardWord() === "學校", cardWord());
+    altClick("alt-shut", "국민", 0);
+    await wait(60);
+    check("Alt+click: works where the page blocks selecting", cardWord() === "國民", cardWord());
+    var ours = altClick("alt-link", "국민", 0);
+    await wait(60);
+    check("Alt+click: a word in a link opens the card and leaves the link alone",
+      ours === false && cardWord() === "國民" && location.hash !== "#alt-followed", location.hash);
+    var callsAlt = fake.__calls;
+    altClick("alt-open", "Hello", 1);
+    await wait(60);
+    check("Alt+click: on other text nothing is looked up", !api.isVisible() && fake.__calls === callsAlt);
+    altClick("alt-open", "국민", 0, { altKey: false });
+    altClick("alt-open", "국민", 0, { moved: 40 });
+    await wait(60);
+    check("Alt+click: a plain click and an Alt+drag look nothing up",
+      !api.isVisible() && fake.__calls === callsAlt, callsAlt + " → " + fake.__calls);
+    api.setSettings({ offSites: [pageHostName] });
+    altClick("alt-open", "국민", 0);
+    await wait(60);
+    check("Alt+click: off on a site that is off", !api.isVisible() && fake.__calls === callsAlt);
+    api.setSettings({ offSites: [] });
+    stage.remove();
+
     // The rows between a character's meanings and its compounds sit as close
     // as the compounds themselves.
     var both = JSON.parse(JSON.stringify(fake.__lookup("國").matches));

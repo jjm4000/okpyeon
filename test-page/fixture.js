@@ -616,7 +616,7 @@
     var r = needReal();
     var b = dataBundle(o.native === true);
     return r.B.answerLookup(String(text === null || text === undefined ? "" : text),
-      { interpret: o.interpret === true, native: o.native === true }, b, {
+      { interpret: o.interpret === true, native: o.native === true, at: o.at }, b, {
         sino: o.sino === true ? r.B.guardSino({ version: 1, chars: SINO, words: SINO_WORDS }) : null,
         ko: o.ko === true ? koTable() : null,
         getFoundInIndex: function () { return r.B.buildFoundInIndex(b.decomp.parts); }
@@ -1001,7 +1001,7 @@
           // request touches the native, sino or ko table).
           resp = answerLookup(String(msg.text || ""), {
             interpret: msg.interpret === true, native: msg.native === true,
-            sino: msg.sino === true, ko: msg.ko === true
+            sino: msg.sino === true, ko: msg.ko === true, at: msg.at
           });
         } else if (msg && msg.type === "compounds") {
           this.__compoundCalls++;

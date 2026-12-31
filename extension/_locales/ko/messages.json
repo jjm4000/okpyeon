@@ -753,20 +753,20 @@
   "nativeWords_sub": {
     "message": "사전에 고유어를 추가합니다. 검색에 ‘전체 단어’ 범위가 생깁니다."
   },
-  "group_charCards": {
-    "message": "글자 카드"
+  "group_readings": {
+    "message": "읽기"
   },
   "jaReadings_label": {
     "message": "일본어 읽기"
   },
   "jaReadings_sub": {
-    "message": "글자의 음독을 가타카나로 보여 줍니다."
+    "message": "단어는 히라가나(がっこう)로, 글자의 음독은 가타카나(ガク)로 보여 줍니다."
   },
   "zhReadings_label": {
     "message": "중국어 읽기"
   },
   "zhReadings_sub": {
-    "message": "글자의 표준 중국어 읽기를 병음으로 보여 줍니다."
+    "message": "단어와 글자의 표준 중국어 읽기를 병음으로 보여 줍니다."
   },
   "group_saving": {
     "message": "저장"
@@ -948,5 +948,13 @@
   },
   "example_roman": {
     "message": "‘국민’을 로마자로 쓴 것"
+  },
+  "example_page": {
+    "message": "웹 페이지에서는 단어를 드래그하거나 $KEY$+클릭하세요.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
   }
 }

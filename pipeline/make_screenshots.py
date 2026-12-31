@@ -203,7 +203,7 @@ MARKER_ZH = L("CN", "중")
 SAVED_ALL = L("All (13)", "전체 (13)")
 SAVED_DELETE = L("Delete", "삭제")
 GROUP_SEARCH = L("Search", "검색")
-GROUP_CHAR_CARDS = L("Character cards", "글자 카드")
+GROUP_READINGS = L("Readings", "읽기")
 GROUP_ANKI = L("Anki export", "Anki 내보내기")
 LANGUAGE_CHOICE = L("English", "한국어")
 
@@ -344,7 +344,7 @@ SHOTS = [
         "kind": "solo",
         "panel": {"view": "settings"},
         # Solo mount: the panel is the subject, so no article shares the frame.
-        # 1.2 made this view taller (the Search and Character cards groups, the
+        # 1.2 made this view taller (the Search and Readings groups, the
         # about footer), and the product's own room rule now retires the seal:
         # the room under the content falls far short of the 230 the rule wants.
         # The seal checks left with it. The Language group (a segmented
@@ -367,7 +367,7 @@ SHOTS = [
                     ".textContent", LANGUAGE_CHOICE),
             panel_has("search group present", ".settings-group", GROUP_SEARCH),
             panel_has("character cards group present", ".settings-group",
-                      GROUP_CHAR_CARDS),
+                      GROUP_READINGS),
             ("the Anki export group's last row is in frame",
              'document.querySelector(".settings-row[data-key=\\"anki.charBack\\"]")'
              ".getBoundingClientRect().bottom < 880"),

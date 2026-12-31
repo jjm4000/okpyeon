@@ -91,6 +91,10 @@ current review clears.
 - **Switches in Settings**, on the title's line, for the four on/off settings.
 - **Closer "Made of", "Part of" and "Used in" rows.** The popup for 學 is 21
   pixels shorter.
+- **Alt+click.** Opens a word's popup without selecting it, which also works on
+  the Naver blogs that block selecting.
+- **Readings.** The settings say that words get them too, and kana are set in a
+  Japanese font.
 - **Listing for 1.6**: both listings are drafted for Jesse's edit, with every
   WHAT IS INSIDE count taken from the built data. The Privacy tab needs a
   contextMenus justification.

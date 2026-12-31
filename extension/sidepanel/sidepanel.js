@@ -384,6 +384,10 @@
           row.addEventListener("click", function () { open(example[0]); });
           box.appendChild(row);
         });
+      var page = document.createElement("p");
+      page.className = "example-page";
+      page.textContent = t("example.page", { KEY: /Mac/.test(navigator.platform) ? "Option" : "Alt" });
+      box.appendChild(page);
       box.hidden = false;
     }
 

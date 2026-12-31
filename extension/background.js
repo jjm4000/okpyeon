@@ -15,6 +15,7 @@ import {
   isLevel,
   lookup,
   toErrorMessage,
+  wordAt,
 } from "./lookup.js";
 import {
   DEFAULT_FOLDER_ID,
@@ -718,7 +719,7 @@ export function attachPartLookups(result, bundle, attach) {
  * it and stay byte-identical.
  * @returns {Promise<{ok:true, matches:object[]}|{ok:false, error:string}>}
  */
-export async function handleLookup(text, interpret, native, sino, ko) {
+export async function handleLookup(text, interpret, native, sino, ko, at) {
   try {
     // A cold worker reads its tables side by side: the flagged ones start
     // loading here, with the main four, and are awaited below. A missing or
@@ -742,7 +743,7 @@ export async function handleLookup(text, interpret, native, sino, ko) {
       ko: await koLoad,
       getFoundInIndex: () => getFoundInIndex(data),
     };
-    return answerLookup(text, { interpret, native: flagged }, bundle, tables);
+    return answerLookup(text, { interpret, native: flagged, at }, bundle, tables);
   } catch (err) {
     return { ok: false, error: toErrorMessage(err) };
   }
@@ -756,19 +757,23 @@ export async function handleLookup(text, interpret, native, sino, ko) {
  * this code rather than a copy of it (test harness ADDENDUM 2026-10-24).
  *
  * @param {string} text
- * @param {{interpret?: boolean, native?: boolean}} opts
+ * @param {{interpret?: boolean, native?: boolean, at?: number}} opts `at`, from
+ *        an Alt+click, is the clicked character of a run of hanja; the word
+ *        found there is looked up and named in the answer's `word`
  * @param {object} bundle hanja, words, variants, decomp, and native when
  *        flagged, plus an optional getReadingIndex()
  * @param {{sino: object|null, ko: object|null, getFoundInIndex: Function}} tables
  */
 export function answerLookup(text, opts, bundle, tables) {
   const flagged = opts.native === true;
-  const result = lookup(text, bundle, {
+  const word = Number.isInteger(opts.at) ? wordAt(text, opts.at, bundle) : null;
+  const result = lookup(word ?? text, bundle, {
     interpret: opts.interpret === true,
     native: flagged,
   });
   const attach = (response) => attachAll(response, bundle, tables.getFoundInIndex, tables);
   const joined = attach(result);
+  if (word !== null) joined.word = word;
   return flagged ? attachPartLookups(joined, bundle, attach) : joined;
 }
 
@@ -1565,7 +1570,7 @@ export async function handleBackupLoad(text) {
 export const MESSAGE_HANDLERS = {
   lookup: (m) =>
     handleLookup(m.text, m.interpret === true, m.native === true, m.sino === true,
-      m.ko === true),
+      m.ko === true, m.at),
   compounds: (m) => handleCompounds(m.char, m.ko === true),
   usedIn: (m) => handleUsedIn(m.word, m.ko === true),
   foundIn: (m) => handleFoundIn(m.char, m.ko === true),

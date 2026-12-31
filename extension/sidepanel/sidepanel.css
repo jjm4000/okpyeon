@@ -1078,6 +1078,12 @@ body {
 
 .example-what { font-size: 13px; color: var(--page-muted); }
 
+.example-page {
+  margin: 12px 11px 0;
+  font-size: 13px;
+  color: var(--page-muted);
+}
+
 .example-row:hover .example-q { text-decoration: underline; }
 
 .example-row:focus-visible {

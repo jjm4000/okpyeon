@@ -88,6 +88,7 @@
   var HAN_RE = /\p{Script=Han}/u;
   // A single syllable is enough: it triggers the homophone-browse reading match.
   var HANGUL_RE = /[가-힣]/;
+  var RUN_RE = /\p{Script=Han}+|[가-힣]+/gu;
   var MAX_SELECTION_CHARS = 30;
   var MAX_COMPOUNDS = 5;
   var COMPOUND_PAGE = 5; // compounds revealed per press of "Show 5 more"
@@ -607,6 +608,11 @@
     // Word-level sibling readings ADDENDUM: the Sino reading after an
     // everyday Japanese one (あした (みょうにち)).
     ".sino-alt { color: var(--faint); margin-left: 4px; }",
+    // Korean fonts set kana wide and thin.
+    ".kana {",
+    "  font-family: 'Hiragino Sans', 'Noto Sans JP', 'Noto Sans CJK JP', Meiryo,",
+    "    'Yu Gothic UI', sans-serif;",
+    "}",
     // A step smaller inside a nested component card, the house pattern.
     ".card.component .sino-line { font-size: 11px; }",
     /* ---- decomposition: the collapsed "Made of" row and its part rows ---- */
@@ -1046,8 +1052,13 @@
     if (host.parentNode !== home) home.appendChild(host);
   }
 
-  // The element the page's selection starts in, or null.
+  // The element an Alt+click looked up a word in, until the next lookup.
+  var clickedNode = null;
+
+  // The element the looked-up text is in: that one, or where the page's
+  // selection starts, or null.
   function selectionNode() {
+    if (clickedNode) return clickedNode;
     var sel = typeof window.getSelection === "function" ? window.getSelection() : null;
     var node = sel && sel.rangeCount ? sel.anchorNode : null;
     return node && node.nodeType !== 1 ? node.parentElement : node;
@@ -3956,7 +3967,7 @@
       line.appendChild(el("span", "sino-marker", marker));
       pairs.forEach(function (pair, i) {
         if (i) line.appendChild(el("span", "sino-dot", "·"));
-        var span = el("span", "sino-reading", pair.reading);
+        var span = el("span", isJa ? "sino-reading kana" : "sino-reading", pair.reading);
         if (pair.eum) {
           var other = eumMatch(isJa ? zh : ja, pair.eum);
           var jaReading = isJa ? pair.reading : other;
@@ -3994,8 +4005,8 @@
     var line = el("div", "sino-line word-sino");
     if (showJa) {
       line.appendChild(el("span", "sino-marker", t("marker.ja")));
-      line.appendChild(el("span", "sino-reading", jn || ja));
-      if (jn && ja) line.appendChild(el("span", "sino-alt", "(" + ja + ")"));
+      line.appendChild(el("span", "sino-reading kana", jn || ja));
+      if (jn && ja) line.appendChild(el("span", "sino-alt kana", "(" + ja + ")"));
     }
     if (showJa && showZh) line.appendChild(el("span", "sino-sep", "·"));
     if (showZh) {
@@ -5655,9 +5666,11 @@
   // other caller here — navigateTo, fetchLookup, the spelling swap, the
   // compound and used-in fetches — leaves it off, which is the input-channel
   // rule: internal navigation is always a literal lookup.
-  function sendLookup(text, interpret) {
+  // `at` comes from an Alt+click on hanja: which character of `text` it hit.
+  function sendLookup(text, interpret, at) {
     var message = { type: "lookup", text: text };
     if (interpret === true) message.interpret = true;
+    if (typeof at === "number") message.at = at;
     // Toggle off, the field is ABSENT, not false: unflagged requests must be
     // byte-identical to today's, and only flagged ones may touch native.json.
     if (nativeRequestOn()) message.native = true;
@@ -5754,15 +5767,58 @@
     return !!a && !!b && a.every(function (part, i) { return part === b[i]; });
   }
 
-  function handleSelection() {
+  function popupAllowed() {
     // Popup off per site ADDENDUM: on a site the reader turned off, selecting
     // text does nothing at all, not even a lookup.
-    if (popupOffHere()) return;
+    if (popupOffHere()) return false;
     // Frames ADDENDUM: no room for a card in a button or a banner.
-    if (IN_FRAME) {
-      var room = viewportSize();
-      if (room.w < MIN_FRAME_W || room.h < MIN_FRAME_H) return;
+    if (!IN_FRAME) return true;
+    var room = viewportSize();
+    return room.w >= MIN_FRAME_W && room.h >= MIN_FRAME_H;
+  }
+
+  // Alt+click ADDENDUM: the run of hanja or of hangul at a point of the
+  // window, or null. It is read from the page's text rather than from a
+  // selection, so it works on pages that block selecting.
+  function runAtPoint(x, y) {
+    var el = document.elementFromPoint(x, y);
+    var range = document.createRange();
+    // The line box of node.data[from..to) under the point, if there is one.
+    function boxOf(node, from, to) {
+      range.setStart(node, from);
+      range.setEnd(node, to);
+      return Array.prototype.find.call(range.getClientRects(), function (r) {
+        return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+      });
     }
+    var node = el && el.firstChild;
+    while (node && !(node.nodeType === 3 && boxOf(node, 0, node.length))) node = node.nextSibling;
+    if (!node) return null;
+    // Halve the text until one character is left under the point.
+    var from = 0;
+    var to = node.length;
+    while (to - from > 1) {
+      var mid = (from + to) >> 1;
+      if (boxOf(node, from, mid)) to = mid;
+      else from = mid;
+    }
+    var start = Math.max(0, from - MAX_SELECTION_CHARS);
+    var runs = node.data.slice(start, from + MAX_SELECTION_CHARS).matchAll(RUN_RE);
+    for (var run of runs) {
+      var into = from - start - run.index;
+      if (into < 0 || into >= run[0].length) continue;
+      return {
+        text: run[0],
+        at: HAN_RE.test(run[0]) ? Array.from(run[0].slice(0, into + 1)).length - 1 : null,
+        rect: boxOf(node, start + run.index, start + run.index + run[0].length),
+        node: el
+      };
+    }
+    return null;
+  }
+
+  function handleSelection() {
+    if (!popupAllowed()) return;
     var sel = readSelection();
     if (!sel) {
       hide();
@@ -5771,9 +5827,16 @@
     var mark = selectionMark(sel);
     if (sameMark(mark, answeredSelection)) return;
     answeredSelection = mark;
+    lookUp(sel);
+  }
+
+  // Look a text of the page up and show the popup beside it. `found` is what
+  // readSelection or runAtPoint returned.
+  function lookUp(found) {
+    clickedNode = found.node || null;
     wantLanguage();
     var seq = ++requestSeq;
-    Promise.all([sendLookup(sel.text), measureInView()]).then(function (answers) {
+    Promise.all([sendLookup(found.text, false, found.at), measureInView()]).then(function (answers) {
       var response = answers[0];
       if (seq !== requestSeq) return; // superseded by a newer selection
       if (!response || response.ok !== true) {
@@ -5789,16 +5852,17 @@
         return;
       }
       // Re-read the rect: layout may have shifted while awaiting the response.
-      var fresh = readSelection();
+      var fresh = found.node ? null : readSelection();
+      var text = nonEmptyString(response.word) || found.text;
       // A selection is never interpreted (readSelection requires Han or
       // Hangul, and this path sets no interpret flag), so there is nothing to
       // describe here in practice. Passing it through costs one argument and
       // beats depending on that.
-      showAt(fresh && fresh.text === sel.text ? fresh.rect : sel.rect,
-        response.matches, searchContext(response, sel.text),
+      showAt(fresh && fresh.text === text ? fresh.rect : found.rect,
+        response.matches, searchContext(response, text),
         response.interpretations, response.nativeMatches);
       // Seed the cache so drilling back into the original text is free.
-      if (lookupCache) lookupCache[sel.text] = response;
+      if (lookupCache) lookupCache[text] = response;
     });
   }
 
@@ -5819,6 +5883,10 @@
     // A press that began inside the popup (copying a gloss, dragging the
     // resize corner) belongs to the popup wherever the button comes up.
     var pressedInside = false;
+    // Alt+click ADDENDUM: what the press is on, and whether the click that
+    // follows is ours. That click must not follow or download a link.
+    var altPress = null;
+    var altClicked = false;
 
     document.addEventListener("selectionchange", function () {
       answeredSelection = null;
@@ -5826,8 +5894,14 @@
 
     window.addEventListener("mousedown", function (e) {
       pressedInside = eventInsidePopup(e);
+      altPress = null;
+      altClicked = false;
       if (pressedInside) return; // clicks inside must not dismiss
       if (visible) hide();
+      if (e.altKey && e.button === 0 && popupAllowed()) {
+        altPress = runAtPoint(e.clientX, e.clientY);
+        lastPointer = { x: e.clientX, y: e.clientY };
+      }
     }, true);
 
     window.addEventListener("mouseup", function (e) {
@@ -5835,9 +5909,22 @@
       pressedInside = false;
       if (fromInside || eventInsidePopup(e)) return;
       if (e.button !== 0) return; // a right click opens the page's menu
+      // A press that moved is a drag, which selects.
+      if (altPress && Math.abs(e.clientX - lastPointer.x) + Math.abs(e.clientY - lastPointer.y) < 5) {
+        altClicked = true;
+        lookUp(altPress);
+        return;
+      }
       lastPointer = { x: e.clientX, y: e.clientY };
       // Let the browser finish updating the selection first.
       setTimeout(handleSelection, 0);
+    }, true);
+
+    window.addEventListener("click", function (e) {
+      if (!altClicked) return;
+      altClicked = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
     }, true);
 
     window.addEventListener("keyup", function (e) {
