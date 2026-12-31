@@ -894,10 +894,18 @@ let pendingQuery = null;
  */
 let pendingScope = null;
 
+/**
+ * Popup menu ADDENDUM: the sidebar view to open instead of a search, or null.
+ * Only "settings" is ever asked for.
+ * @type {"settings"|null}
+ */
+let pendingView = null;
+
 /** Store the query (and its scope) the next panel boot should search. Exported for the tests. */
 export function setPendingQuery(text, scope) {
   pendingQuery = typeof text === "string" && text !== "" ? text : null;
   pendingScope = pendingQuery !== null ? scope : null;
+  pendingView = null;
 }
 
 /**
@@ -906,16 +914,20 @@ export function setPendingQuery(text, scope) {
  * the panel page) does not re-run a stale search. `scope` ("all") rides along
  * only when the native-flagged omnibox set it, so the un-toggled response
  * shape is unchanged.
- * @returns {Promise<{ok:true, query:string|null, scope?:"all"}>}
+ * `view` rides along when the popup's menu asked for one.
+ * @returns {Promise<{ok:true, query:string|null, scope?:"all", view?:"settings"}>}
  */
 export async function handleGetPendingQuery() {
   const query = pendingQuery;
   const pending = pendingScope;
+  const view = pendingView;
+  pendingView = null;
   pendingQuery = null;
   pendingScope = null;
   const scope = await pending;
   const response = { ok: true, query };
   if (query !== null && scope === "all") response.scope = "all";
+  if (view !== null) response.view = view;
   return response;
 }
 
@@ -1557,6 +1569,7 @@ export const MESSAGE_HANDLERS = {
   usedIn: (m) => handleUsedIn(m.word, m.ko === true),
   foundIn: (m) => handleFoundIn(m.char, m.ko === true),
   openTab: (m) => handleOpenTab(m.url),
+  openSettings: (m, sender) => handleOpenSettings(sender?.tab?.windowId),
   getPendingQuery: () => handleGetPendingQuery(),
   savedGet: (m) => handleSavedGet(m.ko === true),
   savedToggle: (m) => handleSavedToggle(m.kind, m.key),
@@ -1743,6 +1756,32 @@ function searchInSidebar(text, scope, windowId, disposition) {
       openSearchTab(text, disposition, scope);
     }
   };
+  setPendingQuery(text, scope);
+  openSidebar(windowId, inTab);
+}
+
+/**
+ * Handle an {type:"openSettings"} message from the popup's menu: the sidebar
+ * opens on Settings. Chrome counts the click in the page as this gesture;
+ * Firefox does not, and gets the tab.
+ */
+export async function handleOpenSettings(windowId) {
+  setPendingQuery(null);
+  pendingView = "settings";
+  openSidebar(typeof windowId === "number" ? windowId : focusedWindowId, () => {
+    pendingView = null;
+    chrome.tabs.create({
+      url: `${chrome.runtime.getURL("sidepanel/sidepanel.html")}?view=settings`,
+    });
+  });
+  return { ok: true };
+}
+
+/**
+ * Open the sidebar and tell an open one to pull what is pending, or run
+ * `inTab`. Nothing may be awaited before this: the gesture would be lost.
+ */
+function openSidebar(windowId, inTab) {
   const sidebar = firefoxSidebar();
   const canOpen = sidebar !== null ||
     (chrome.sidePanel && chrome.sidePanel.open && windowId !== null);
@@ -1750,7 +1789,6 @@ function searchInSidebar(text, scope, windowId, disposition) {
     inTab();
     return;
   }
-  setPendingQuery(text, scope);
   try {
     // Two-argument then(), not .then().catch(), so the fallback stays tied
     // to open() failing.

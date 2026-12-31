@@ -155,13 +155,15 @@
   var fake = globalThis.__hanjaHoverTestRuntime;
   var inner = fake.sendMessage;
   var pending = BOOT_QUERY;
+  var pendingView = null;
   var calls = 0;
 
   fake.sendMessage = function (msg, cb) {
     if (msg && msg.type === "getPendingQuery") {
       calls++;
       var resp = { ok: true, query: pending };
-      pending = null;                    // read-once, like the real worker
+      if (pendingView) resp.view = pendingView;
+      pending = pendingView = null;      // read-once, like the real worker
       if (typeof cb === "function") { setTimeout(function () { cb(resp); }, 0); return undefined; }
       return Promise.resolve(resp);
     }
@@ -171,6 +173,7 @@
   globalThis.__pendingQuerySpy = {
     bootQuery: BOOT_QUERY,
     set: function (q) { pending = q; },
+    setView: function (view) { pending = null; pendingView = view; },
     peek: function () { return pending; },
     calls: function () { return calls; },
     reset: function () { calls = 0; pending = null; }
@@ -2139,6 +2142,13 @@
       document.getElementById("okp-brand").getAttribute("aria-label") ===
         "Okpyeon: look up 玉篇");
 
+    pendingSpy.setView("settings");
+    var askedPoke = await sidebar.handleWorkerMessage({ type: "pendingQueryChanged" });
+    check("the popup's Settings entry shows the Settings view in an open sidebar",
+      askedPoke.applied === true && sidebar.activeView() === "settings",
+      JSON.stringify(askedPoke) + " active=" + sidebar.activeView());
+    check("the sidebar has no popup menu, and keeps chips and whole character cards",
+      !api.menu() && !api.query(".char-rows"));
     sidebar.showView("settings");
     pendingSpy.set("학생");
     var viewPoke = await sidebar.handleWorkerMessage({ type: "pendingQueryChanged" });
@@ -3138,7 +3148,7 @@
       !!lastGroup.querySelector('.settings-row[data-key="offSites"]') &&
       lastGroup.querySelector(".settings-label").textContent === "Popup off on these sites" &&
       lastGroup.querySelector(".settings-site-empty").textContent ===
-        "None yet. The line at the bottom of the popup turns it off on a site." &&
+        "None yet. The popup's ... menu turns it off on a site." &&
       !!byId("okp-set-offSites"),
       lastGroup.textContent);
     byId("okp-set-offSites").value = "https://News.Example.co.kr/path";

@@ -247,39 +247,48 @@
     "@keyframes hh-view-in { from { opacity: 0; } to { opacity: 1; } }",
     ".view { animation: hh-view-in 120ms ease-out; }",
     "@media (prefers-reduced-motion: reduce) { .view { animation: none; } }",
-    /* ---- Popup off per site ADDENDUM: the footer line and its notice ----
-     * Chrome outside the view, so it survives navigation. Footer scroll
-     * ADDENDUM (2026-11-11): it sits after the cards and scrolls with them,
-     * no longer pinned to the panel's bottom edge, where it took a line from
-     * every view. The right inset clears the resize grip in the corner. */
-    ".sitebar {",
-    "  display: flex;",
-    "  align-items: center;",
-    "  justify-content: space-between;",
-    "  gap: 8px;",
-    "  padding: 6px 30px 7px 12px;",
-    "  border-top: 1px solid var(--rule);",
-    "  font-size: 12px;",
-    "  line-height: 1.3;",
-    "  color: var(--faint);",
+    /* ---- Popup menu ADDENDUM: the "..." button and its menu ----
+     * Outside the view, so it survives navigation. A float: whatever the
+     * view starts with (a card head, spellings, a form note) makes room for
+     * it by itself, and it costs no height. Beside a breadcrumb trail, which
+     * stays in place while the cards scroll, it stays with the trail. */
+    ".menu {",
+    "  position: relative; z-index: 3; float: right;",
+    "  margin: 9px 8px 0 2px;",
     "}",
-    ".sitebar-brand { flex: none; }",
-    ".sitebar-off {",
-    "  font: inherit;",
-    "  color: var(--muted);",
-    "  background: none;",
-    "  border: 0;",
-    "  margin: 0;",
-    "  padding: 2px 0;",
-    "  min-width: 0;",
-    "  overflow: hidden;",
-    "  text-overflow: ellipsis;",
-    "  white-space: nowrap;",
-    "  cursor: pointer;",
+    ".menu.trail { position: sticky; top: 0; float: none; height: 0; margin: 0; }",
+    ".menu.trail .menu-button { position: absolute; top: 6px; right: 8px; }",
+    ".menu.trail .menu-list { top: 26px; right: 8px; }",
+    ".menu.trail + .view > .crumbs { padding-right: 36px; }",
+    ".menu-button {",
+    "  display: block; width: 20px; height: 20px; margin: 0; padding: 0;",
+    "  border: 0; border-radius: 5px; background: transparent;",
+    "  color: var(--muted); cursor: pointer;",
     "}",
-    ".sitebar-off b { font-weight: 600; color: var(--fg-soft); }",
-    ".sitebar-off:hover, .sitebar-off:hover b { color: var(--accent); }",
-    ".sitebar-off:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }",
+    ".menu-button svg { display: block; margin: 0 auto; }",
+    ".menu-button:hover, .menu-button[aria-expanded='true'] {",
+    "  background: var(--hover); color: var(--accent);",
+    "}",
+    ".menu-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }",
+    ".menu-list {",
+    "  position: absolute; top: 100%; right: 0; z-index: 3;",
+    "  margin-top: 3px; padding: 4px 0; width: max-content;",
+    "  min-width: 120px; max-width: 290px;",
+    "  background: var(--bg); border: 1px solid var(--edge); border-radius: 8px;",
+    "  box-shadow: var(--shadow);",
+    "}",
+    ".menu-item {",
+    "  display: block; width: 100%; margin: 0; padding: 5px 13px; border: 0;",
+    "  background: transparent; font: inherit; font-size: 12.5px;",
+    "  color: var(--fg); text-align: left; cursor: pointer;",
+    "  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
+    "}",
+    ".menu-item:hover, .menu-item:focus-visible { background: var(--hover); outline: none; }",
+    ".menu-item b { font-weight: 600; }",
+    // A bubble or menu on a popup too short to hold it hangs out over the
+    // page instead of turning the popup into a scroller (see openFloat).
+    ".panel.spill { overflow: visible; }",
+    ".panel.spill .crumbs { border-radius: 9px 9px 0 0; }",
     ".siteoff { padding: 12px 14px 13px 12px; }",
     ".siteoff p { margin: 0 0 7px; }",
     ".siteoff-sub { color: var(--muted); font-size: 12.5px; }",
@@ -759,6 +768,18 @@
     ".r-text { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }",
     ".r-eumhun { font-weight: 600; color: var(--accent); }",
     ".r-gloss { color: var(--muted); }",
+    /* ---- a word's characters in the popup, one row each ---- */
+    ".char-rows {",
+    "  margin: 9px -12px 0; padding: 3px 0; border-top: 1px solid var(--rule);",
+    "}",
+    ".char-rows .r-text {",
+    "  display: -webkit-box; -webkit-box-orient: vertical;",
+    "  -webkit-line-clamp: 2; overflow: hidden;",
+    "}",
+    ".char-rows + .usedin-row { margin-top: 2px; }",
+    ".card.component .char-rows { margin: 6px 0 0; padding: 0; border-top: 0; }",
+    ".card.component .char-rows .reading-row { padding: 4px 6px 4px 0; border-radius: 6px; }",
+    ".card.component .r-glyph { font-size: 17px; }",
     // The preview's escape hatch. An .entry-row.nav, so the hover, the focus
     // ring and the chevron are the same ones every other navigable row has;
     // only the insets change, to line up with the reading rows above it.
@@ -1130,6 +1151,7 @@
     // stylesheet purely so Chrome paints the grip.
     panel.addEventListener("mousedown", function (ev) {
       if (ev.button !== 0 || !inResizeCorner(ev)) return;
+      if (saveBubble && saveBubble.node.contains(ev.target)) return;
       ev.preventDefault();   // no native resize, no drag-select
       ev.stopPropagation();  // no row underneath sees the press
       beginUserResize();
@@ -1489,7 +1511,7 @@
 
   /* ---- Popup off per site (SPEC ADDENDUM 2026-10-26) --------------------- *
    * The reader can turn the page popup off on a site from the popup's own
-   * footer line; Settings lists the sites to turn back on. On a covered
+   * menu; Settings lists the sites to turn back on. On a covered
    * site, selecting text does nothing. The sidebar is never gated.
    * -------------------------------------------------------------------- */
 
@@ -1546,20 +1568,78 @@
     if (record && typeof record === "object") settingsCache = record;
   }
 
-  // The footer line: the wordmark, and "Turn off on <host>".
-  function buildSiteBar() {
-    var host = IS_EMBED ? "" : pageHost();
-    if (!host) return null;
-    var bar = el("div", "sitebar");
-    var brand = el("span", "sitebar-brand", "玉篇");
-    brand.setAttribute("aria-hidden", "true");
-    bar.appendChild(brand);
-    var button = el("button", "sitebar-off");
+  // Popup menu ADDENDUM: the "..." button at the popup's top right, holding
+  // what a reader wants once and not on every card. A page with no host (a
+  // local file) has no site to turn off.
+  function buildMenu() {
+    if (IS_EMBED) return null;
+    var menu = el("div", "menu");
+    if (viewStack.length > 1) menu.classList.add("trail");
+    var button = el("button", "menu-button");
     button.type = "button";
-    tRender(button, "site.off", { HOST: host }, { HOST: bold });
-    button.addEventListener("click", function () { turnSiteOff(host); });
-    bar.appendChild(button);
-    return bar;
+    button.title = t("menu.more");
+    button.setAttribute("aria-label", t("menu.more"));
+    button.setAttribute("aria-expanded", "false");
+    button.appendChild(dotsIcon());
+    // Its own press would close the open menu, and the click reopen it.
+    button.addEventListener("mousedown", function (ev) { ev.stopPropagation(); });
+    button.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (saveBubble && saveBubble.star === button) {
+        closeSaveBubble();
+        return;
+      }
+      openMenu(menu, button);
+    });
+    menu.appendChild(button);
+    return menu;
+  }
+
+  function openMenu(menu, button) {
+    closeSaveBubble();
+    var list = el("div", "menu-list");
+    var host = pageHost();
+    function item(fill, act) {
+      var row = el("button", "menu-item");
+      row.type = "button";
+      fill(row);
+      row.addEventListener("click", function () {
+        closeSaveBubble();
+        act();
+      });
+      list.appendChild(row);
+    }
+    if (host) {
+      item(function (row) {
+        row.classList.add("menu-site");
+        tRender(row, "site.off", { HOST: host }, { HOST: bold });
+      }, function () { turnSiteOff(host); });
+    }
+    item(function (row) {
+      row.classList.add("menu-settings");
+      row.textContent = t("tab.settings");
+    }, function () { sendToWorker({ type: "openSettings" }); });
+    openFloat(list, menu, button);
+    button.setAttribute("aria-expanded", "true");
+  }
+
+  function dotsIcon() {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("width", "14");
+    svg.setAttribute("height", "4");
+    svg.setAttribute("viewBox", "0 0 14 4");
+    svg.setAttribute("aria-hidden", "true");
+    [2, 7, 12].forEach(function (x) {
+      var dot = document.createElementNS(ns, "circle");
+      dot.setAttribute("cx", x);
+      dot.setAttribute("cy", "2");
+      dot.setAttribute("r", "1.6");
+      dot.setAttribute("fill", "currentColor");
+      svg.appendChild(dot);
+    });
+    return svg;
   }
 
   function turnSiteOff(host) {
@@ -2371,6 +2451,8 @@
    * move it to another folder, or undo it. One at a time, by construction.
    * -------------------------------------------------------------------- */
 
+  // One at a time: the save bubble, or the popup's menu (whose `star` is its
+  // button). Everything that closes or guards the bubble covers both.
   var saveBubble = null;   // { node, star }
 
   // Sentinel value of the select's trailing option. Real folder ids are
@@ -2382,7 +2464,11 @@
   function closeSaveBubble() {
     if (!saveBubble) return;
     var node = saveBubble.node;
+    if (saveBubble.star.classList.contains("menu-button")) {
+      saveBubble.star.setAttribute("aria-expanded", "false");
+    }
     saveBubble = null;
+    panel.classList.remove("spill");
     window.removeEventListener("mousedown", onBubbleOutsideMouseDown, false);
     window.removeEventListener("keydown", onBubbleKeyDown, true);
     if (node && node.parentNode) node.parentNode.removeChild(node);
@@ -2555,13 +2641,27 @@
     });
     node.appendChild(remove);
 
+    openFloat(node, head, star);
+  }
+
+  // Puts a bubble or menu under its control. On a popup short enough not to
+  // scroll it may hang out over the page; near the window's bottom edge it
+  // moves up to stay in sight.
+  function openFloat(node, parent, control) {
     // Everything inside the bubble is its own business; every other mousedown
     // in the document dismisses it.
     node.addEventListener("mousedown", function (ev) { ev.stopPropagation(); });
     node.addEventListener("click", function (ev) { ev.stopPropagation(); });
 
-    head.appendChild(node);
-    saveBubble = { node: node, star: star };
+    var short = !IS_EMBED && panel.scrollHeight <= panel.clientHeight + 1;
+    parent.appendChild(node);
+    if (short) panel.classList.add("spill");
+    if (!IS_EMBED) {
+      var bottom = (inView ? inView.bottom : viewportSize().h) - 4;
+      var over = node.getBoundingClientRect().bottom - bottom;
+      if (short && over > 0) node.style.transform = "translateY(" + -Math.ceil(over) + "px)";
+    }
+    saveBubble = { node: node, star: control };
     window.addEventListener("mousedown", onBubbleOutsideMouseDown, false);
     window.addEventListener("keydown", onBubbleKeyDown, true);
   }
@@ -2711,6 +2811,36 @@
     return true;
   }
 
+  // Shorter word card ADDENDUM: in the page popup a word lists its characters
+  // one row each, and a row opens the character's card. The sidebar has the
+  // room for chips and whole nested cards, and keeps them.
+  var wordLayout = "";   // test only: "full" or "rows" on either surface
+  function charsAsRows() {
+    return wordLayout ? wordLayout === "rows" : !IS_EMBED;
+  }
+
+  function appendCharRows(body, m) {
+    var rows = el("div", "char-rows");
+    uniqStrings(asArray(m.chars)).forEach(function (ch) {
+      var info = charDataIndex[ch];
+      if (!info) return;
+      var row = el("div", "reading-row");
+      row.appendChild(el("span", "r-glyph", ch));
+      var text = el("span", "r-text");
+      var label = formatEumhun(info.eumhun) ||
+        asArray(info.readings).map(nonEmptyString).filter(Boolean).join(", ");
+      if (label) text.appendChild(el("span", "r-eumhun", label));
+      appendBadges(text, info);
+      var gloss = charRowGloss(info, hasHun(info),
+        asArray(info.glosses).map(nonEmptyString).filter(Boolean)[0] || "");
+      if (gloss) text.appendChild(el("span", "r-gloss", (label ? "  " : "") + gloss));
+      row.appendChild(text);
+      makeNavRow(row, ch);
+      rows.appendChild(row);
+    });
+    if (rows.firstChild) body.appendChild(rows);
+  }
+
   // Per-character eumhun chips — only for chars whose data we actually have.
   function appendCharChips(body, m) {
     if (!charChipsEnabled(sectionSettings())) return;
@@ -2748,7 +2878,8 @@
 
     appendDefinitions(body, m, m.glosses);
 
-    appendCharChips(body, m);
+    if (charsAsRows()) appendCharRows(body, m);
+    else appendCharChips(body, m);
 
     appendUsedInRow(body, m);
 
@@ -3335,6 +3466,7 @@
     };
     var cardEl = buildWordGroupCard(state);
     cardEl.classList.add("component", "hybrid-word");
+    if (charsAsRows()) return cardEl;
     uniqStrings(asArray(m.chars)).forEach(function (ch) {
       var info = charDataIndex[ch];
       if (!info) return;
@@ -4452,7 +4584,8 @@
     // eumhun chip always points at the card currently on screen.
     charCardIndex = Object.create(null);
 
-    wordStates.forEach(function (state) {
+    // As rows, a word's characters are in its body already.
+    if (!charsAsRows()) wordStates.forEach(function (state) {
       uniqStrings(asArray(state.items[state.index].chars)).forEach(function (ch) {
         if (claim[ch] !== state || rendered[ch]) return;
         var m = charDataIndex[ch];
@@ -4956,10 +5089,10 @@
     clearNode(panel);
     panel.scrollTop = 0;
     viewRoot = el("div", "view");
+    // Popup menu ADDENDUM: before the view, whose first row makes room for it.
+    var menu = buildMenu();
+    if (menu) panel.appendChild(menu);
     panel.appendChild(viewRoot);
-    // Popup off per site ADDENDUM: the footer line, page popup only.
-    var siteBar = buildSiteBar();
-    if (siteBar) panel.appendChild(siteBar);
 
     if (viewStack.length > 1) viewRoot.appendChild(buildCrumbs());
 
@@ -6007,19 +6140,22 @@
       formatEumhun: formatEumhun,
       isVisible: function () { return visible; },
       hostRect: function () { ensureHost(); return host.getBoundingClientRect(); },
-      // The cards' text: the footer line is chrome and is left out, so a
-      // check about card content reads the same on every page.
+      // The cards' text: the menu is chrome and is left out, so a check
+      // about card content reads the same on every page.
       panelText: function () {
         ensureHost();
         var text = "";
         for (var i = 0; i < panel.childNodes.length; i++) {
           var node = panel.childNodes[i];
-          if (node.nodeType === 1 && node.classList.contains("sitebar")) continue;
+          if (node.nodeType === 1 && node.classList.contains("menu")) continue;
           text += node.textContent;
         }
         return text;
       },
-      siteBar: function () { ensureHost(); return panel.querySelector(".sitebar"); },
+      menu: function () { ensureHost(); return panel.querySelector(".menu"); },
+      // "full" shows a word's characters as the sidebar does, "rows" as the
+      // popup does; "" is each surface's own.
+      setWordLayout: function (layout) { wordLayout = layout; },
       recentEntryFor: recentEntryFor,
       currentRootView: function () { return viewStack[0] || null; },
       panelStyle: function (prop) {

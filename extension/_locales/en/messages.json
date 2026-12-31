@@ -971,6 +971,9 @@
   "settings_unavailable": {
     "message": "Settings are not available in this browser session."
   },
+  "menu_more": {
+    "message": "More"
+  },
   "site_off": {
     "message": "Turn off on $HOST$",
     "placeholders": {
@@ -1003,7 +1006,7 @@
     "message": "Selecting text on these sites does nothing. The sidebar still works everywhere."
   },
   "sites_empty": {
-    "message": "None yet. The line at the bottom of the popup turns it off on a site."
+    "message": "None yet. The popup's ... menu turns it off on a site."
   },
   "sites_add_placeholder": {
     "message": "Add a site, like example.com"

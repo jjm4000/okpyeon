@@ -60,9 +60,12 @@ current review clears.
   parts of a page scrolling; going back in the sidebar returns to the same
   place; deleting a folder can only delete the folder the question names;
   the CSV opens correctly in Excel; private windows leave no recent lookups.
-- **The popup's "Turn off on <site>" line scrolls with the cards.** It
-  was pinned to the popup's bottom edge and took a line from every view;
-  now it sits after the cards.
+- **"Turn off on <site>" moved into a menu.** The line under every popup is
+  gone. A small ... button at the top right holds it, with Settings beside
+  it. Option A of the mockups.
+- **Shorter word cards in the popup.** Each character of a word is one line
+  with its name, level and meaning, and opens its card. 국민 went from 761
+  pixels to 215. The sidebar keeps the full cards.
 - **Naver blogs and cafes.** Their posts are frames of the page, where
   selecting text did nothing. The popup now works in every frame.
 - **Everyday words that found nothing.** Short forms and other spellings
@@ -666,13 +669,11 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
 ## Later / unscheduled
 
 - **Planned for 1.7** (Jesse picked these on 2026-12-30; mockups first):
-  - Search in English: "school" finds 학교. Every meaning is in the data
+  - Search in English: "school" finds 학교, as a list with the best match
+    first and "Show all" (option A of the mockups). Every meaning is in the data
     already. Ranked by sense order and subtitle counts, 학교, 물, 먹다 and 눈
     all lead; "mom" finds nothing useful, since 엄마 says "mum". An English
     word can also be a typed sound ("son" is 손), so both have to show.
-  - The pronunciation beside a word when it differs from the spelling (생략
-    [생냑]). 우리말샘 has one for 31,159 of our 40,171 words, and 9,466 of
-    those differ from the spelling.
   - Finding a character by its parts: 氵靑 offers 淸. Common characters have to
     come first, since 人 and 木 together match over a thousand.
 
@@ -721,6 +722,10 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
   copyright, so likely clean). Deliberately deferred; an optional badge
   long-term, not part of the level taxonomy that shipped.
 - List views auto-growing taller than card views.
+
+- **Declined: the pronunciation beside a word** (생략 [생냑]), mocked and
+  turned down by Jesse on 2026-12-31. 우리말샘 has one for 31,159 of our
+  40,171 words.
 
 ## Design records
 

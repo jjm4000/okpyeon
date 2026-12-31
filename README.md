@@ -16,7 +16,8 @@ typing `hj` in the address bar searches from anywhere.
   and Japanese shinjitai forms resolve to the same entries, so those pages
   work too.
 - **Korean words into hanja.** Highlight a Sino-Korean word in hangul (국민)
-  to see its hanja (國民), meaning, and component characters.
+  to see its hanja (國民), meaning, and characters, one line each. A line opens
+  that character's card.
 - **Word breakdown.** Compounds split into component words (자본주의 → 資本 +
   主義). Everything is clickable, and a breadcrumb trail returns to any
   earlier step.
@@ -39,7 +40,7 @@ typing `hj` in the address bar searches from anywhere.
 - **Recent lookups.** The empty sidebar lists the last few entries you
   looked up, on a page or in the search box. They stay on your computer, and
   Settings turns the list off or clears it.
-- **Off on a site.** The line at the bottom of the popup turns it off on that
+- **Off on a site.** The ... menu at the popup's top right turns it off on that
   site. Settings lists those sites and turns them back on.
 - **Export.** Saved words export as an Anki text file or as CSV. Settings
   picks the Anki card fields and the default folder, and folder names become

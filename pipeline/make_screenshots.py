@@ -444,11 +444,10 @@ SHOTS = [
 ]
 
 
-# Popup off per site ADDENDUM (2026-10-26): every page popup ends in "Turn
-# off on <host>", so the staged pages are served under made-up names on the
-# reserved .example domain, mapped to the local server, one per masthead
-# (scene 5 is the Japanese paper). The sidebar shots carry no footer and keep
-# the plain address.
+# The popup's menu names the site ("Turn off on <host>"), so the staged
+# pages are served under made-up names on the reserved .example domain,
+# mapped to the local server, one per masthead (scene 5 is the Japanese
+# paper). The sidebar shots carry no menu and keep the plain address.
 PAGE_HOST = "saebyeok.example"
 SCENE_HOSTS = {"5": "choyo.example"}
 HOST_RULES = "--host-resolver-rules=" + ", ".join(

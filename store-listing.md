@@ -86,7 +86,7 @@ Two settings add the on'yomi and pinyin beside the Korean reading, on character 
 The empty sidebar lists what you looked up last, on a page or in the search box. The list stays on your computer, and one setting turns it off.
 
 --  TURN IT OFF ON A SITE  --
-The line at the bottom of the popup turns it off on that site with one click. The settings list those sites, to turn back on.
+The ... menu at the top right of the popup turns it off on that site. The settings list those sites, to turn back on.
 
 --  WHAT IS INSIDE  --
 - 9,423 hanja characters with readings, eumhun, definitions, levels and compounds
@@ -156,7 +156,7 @@ Detailed description:
 검색창이 비어 있으면 사이드바에 최근에 찾아본 항목이 나옵니다. 페이지에서 찾은 것도 검색한 것도 이 컴퓨터에만 저장되며, 설정에서 끌 수 있습니다.
 
 --  사이트별로 끄기  --
-팝업 맨 아래 줄을 누르면 그 사이트에서는 팝업이 뜨지 않습니다. 끈 사이트는 설정에서 다시 켤 수 있습니다.
+팝업 오른쪽 위 ... 메뉴에서 끄면 그 사이트에서는 팝업이 뜨지 않습니다. 끈 사이트는 설정에서 다시 켤 수 있습니다.
 
 --  한국어 화면과 뜻풀이  --
 설정 하나로 메뉴, 항목 이름, 뜻풀이가 모두 한국어로 바뀝니다. 뜻풀이는 국립국어원의 개방형 사전 우리말샘에서 가져오며, 카드마다 우리말샘 항목으로 가는 링크가 있습니다. 크롬이 한국어로 설정되어 있으면 처음부터 한국어로 시작합니다.

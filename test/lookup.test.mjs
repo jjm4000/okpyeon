@@ -2684,6 +2684,7 @@ await testAsync("the router carries every SPEC message type", async () => {
     "usedIn",
     "foundIn",
     "openTab",
+    "openSettings",
     "getPendingQuery",
     "savedGet",
     "savedToggle",

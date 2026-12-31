@@ -3979,7 +3979,9 @@ covers the same complaint. It is in ROADMAP.md.
   punycode form, the form `location.hostname` has. Ports, paths and a
   trailing dot go. Accepted: dotted names, single labels (`localhost`),
   IPv4, bracketed IPv6.
-- THE POPUP FOOTER (page popup only, never the sidebar, never on a page
+- THE POPUP FOOTER (superseded 2026-12-31 by "The popup's menu"; the
+  notice, Undo and the gate below are unchanged)
+  (page popup only, never the sidebar, never on a page
   without a host name such as a local file): one line at the bottom of
   every popup view, sticky at the panel's bottom edge (revised 2026-11-11:
   it scrolls with the cards, see "The popup footer scrolls with the
@@ -4310,7 +4312,7 @@ What the helper-verb round left. Jesse: fix those.
   하다's); build verify (드리다 present with its giving sense, 내게 and 제게
   absent, the stub scan exempting a defined honorific form).
 
-## The popup footer scrolls with the cards (ADDENDUM 2026-11-11, user-directed)
+## The popup footer scrolls with the cards (ADDENDUM 2026-11-11, user-directed; superseded 2026-12-31)
 
 Jesse: the "Turn off on <host>" line should not stay pinned at the bottom
 however the popup scrolls; it takes up too much room.
@@ -4607,6 +4609,47 @@ text box. The browser's own menu does.
   in a tab, as it does for the omnibox.
 - Not tested by a script: the real menu in a PDF. A headless browser draws no
   menu.
+
+## The popup's menu (ADDENDUM 2026-12-31, user-directed)
+
+Jesse: the "Turn off on this site" line takes too much room. It was 34 of the
+113 pixels of 읽다. Option A of the mockups.
+
+- The line and its wordmark are gone. A "..." button (More / 더 보기) sits at
+  the popup's top right, once per popup, never in the sidebar. The first row
+  of the view makes room for it, so it adds no height. Beside a breadcrumb
+  trail it stays in place with the trail.
+- ITEMS: "Turn off on <host>", which does what the line did and is left out on
+  a page without a host, and "Settings".
+- SETTINGS opens the sidebar on its Settings view: message
+  {type: "openSettings"} → {ok: true}. It uses the handover of the pending
+  query, whose answer carries `view: "settings"` once. Where the browser
+  refuses to open the sidebar (Firefox does not count a click in a page), the
+  sidebar page opens in a tab with `?view=settings`.
+- The menu closes on a second click, a press anywhere else, Escape (the popup
+  stays), navigation and dismissal. It and the save bubble are never open
+  together.
+- On a popup too short to hold it, the menu or the save bubble hangs out over
+  the page and the popup keeps its size. Near the window's bottom edge it moves
+  up to stay in sight.
+- Settings, with no site listed: "None yet. The popup's ... menu turns it off
+  on a site."
+- Test: harness (menu), firefox.test (handover and the tab), embed (the view).
+
+## A shorter word card in the popup (ADDENDUM 2026-12-31, user-directed)
+
+- In the page popup a word lists its characters one row each: the glyph, its
+  eumhun, its level and its first meaning, two lines at most. They replace the
+  chips and the nested character cards. A row opens the character's card, which
+  has everything the nested card had.
+- The rows follow the chosen spelling. A character that occurs twice has one
+  row. A hybrid's hanja word (加工 in 가공되다) lists its characters the same way.
+- Unchanged: the sidebar, component words, and characters selected on their
+  own.
+- MEASURED, content height in pixels before and after (a popup shows 360):
+  국민 761 to 213, 결정 823 to 248, 자본주의 1,649 to 420.
+- Test: harness. Its older sections on nested cards run in the sidebar's layout
+  through a test hook.
 
 ## Verification expectations
 

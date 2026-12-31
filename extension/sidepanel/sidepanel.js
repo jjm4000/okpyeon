@@ -651,15 +651,25 @@
       if (res && res.ok === true && typeof res.query === "string") {
         return { query: res.query, scope: res.scope === "all" ? "all" : null };
       }
-      return { query: "", scope: null };
+      return { query: "", scope: null, view: knownView(res && res.view) };
     }, function () {
       return { query: "", scope: null };
     });
   }
 
+  // Popup menu ADDENDUM: the one view a caller may ask for by name.
+  function knownView(view) {
+    return view === "settings" ? view : null;
+  }
+
   function resolveInitialQuery() {
     var deep = deepLinkQuery();
     if (deep) return Promise.resolve({ query: deep, scope: deepLinkScope() });
+    var view = null;
+    try {
+      view = knownView(new URLSearchParams(location.search).get("view"));
+    } catch (e) { /* no view asked for */ }
+    if (view) return Promise.resolve({ query: "", scope: null, view: view });
     return pendingQuery();
   }
 
@@ -733,6 +743,7 @@
         renderActions();
         renderChrome();
         showView(SIDEBAR_VIEWS[0].key); // mounts the search view and wires the shell
+        if (resolved[0].view) showView(resolved[0].view);
         return bootQuery;
       });
     });
@@ -839,6 +850,10 @@
         return { applied: false, reason: "other-window" };
       }
       return pendingQuery().then(function (pending) {
+        if (pending.view) {
+          showView(pending.view);
+          return { applied: true, view: pending.view };
+        }
         // Empty means another panel won the read-once race, or the poke was
         // stale. Either way there is nothing to show and nothing to clear.
         if (!pending.query) return { applied: false, reason: "nothing-pending" };

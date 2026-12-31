@@ -132,6 +132,28 @@ await test("a throwing open() falls back the same way, honouring currentTab", as
   assert.match(tabCalls[0][1].url, /q=%ED%95%98%EB%8A%98$/);
 });
 
+await test("the popup's Settings entry opens the sidebar on Settings, once", async () => {
+  await bg.handleGetPendingQuery();
+  tabCalls.length = 0;
+  const before = openCalls;
+  openImpl = () => Promise.resolve();
+  const answered = bg.MESSAGE_HANDLERS.openSettings({ type: "openSettings" }, { tab: { windowId: 3 } });
+  assert.equal(openCalls, before + 1, "open() ran before any await");
+  assert.deepEqual(await answered, { ok: true });
+  assert.deepEqual(await bg.handleGetPendingQuery(), { ok: true, query: null, view: "settings" });
+  assert.deepEqual(await bg.handleGetPendingQuery(), { ok: true, query: null });
+  assert.equal(tabCalls.length, 0);
+});
+
+await test("where the sidebar will not open, Settings opens in a tab", async () => {
+  tabCalls.length = 0;
+  openImpl = () => { throw new Error("no gesture"); };
+  await bg.MESSAGE_HANDLERS.openSettings({ type: "openSettings" }, undefined);
+  assert.deepEqual(tabCalls, [["create",
+    { url: "moz-extension://okpyeon/sidepanel/sidepanel.html?view=settings" }]]);
+  assert.deepEqual(await bg.handleGetPendingQuery(), { ok: true, query: null });
+});
+
 const click = (selectionText, tab) =>
   listeners.menu({ menuItemId: menuItems[0].id, selectionText }, tab);
 

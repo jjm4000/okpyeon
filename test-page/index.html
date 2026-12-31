@@ -172,6 +172,9 @@
     // so a second run of the suite would inherit it. Start from the default.
     api.hide();
     if (api.resetPanelSize) api.resetPanelSize();
+    // The checks on nested character cards, which the sidebar shows, run on
+    // this page too. The popup's own layout has a section of its own.
+    api.setWordLayout("full");
 
     try {
     // --- lookup shape -------------------------------------------------
@@ -1093,10 +1096,11 @@
     (function () {
       var cardBox = api.queryAll(".card")[0].getBoundingClientRect();
       var linkBox = charLink.getBoundingClientRect();
-      check("link renders in the card's TOP-RIGHT corner",
-        cardBox.right - linkBox.right <= 14 && linkBox.top - cardBox.top <= 20 &&
+      var edge = api.query(".menu-button").getBoundingClientRect().left;
+      check("link renders in the card's TOP-RIGHT corner, beside the menu button",
+        edge >= linkBox.right && edge - linkBox.right <= 14 && linkBox.top - cardBox.top <= 20 &&
         linkBox.width > 0,
-        "dx=" + Math.round(cardBox.right - linkBox.right) +
+        "dx=" + Math.round(edge - linkBox.right) +
         " dy=" + Math.round(linkBox.top - cardBox.top));
     })();
     check("link is muted at rest, not underlined",
@@ -5676,20 +5680,114 @@
     api.hide();
     api.showAt(anchor, fake.__lookup("국민").matches, "국민");
     await wait(60);
-    var siteBar = api.siteBar();
-    check("site: every popup view ends in the footer line, the wordmark and Turn off on this host",
-      !!siteBar && siteBar.querySelector(".sitebar-brand").textContent === "玉篇" &&
-      siteBar.querySelector(".sitebar-off").textContent === "Turn off on " + pageHostName &&
-      siteBar.querySelector(".sitebar-off b").textContent === pageHostName,
-      siteBar ? siteBar.textContent : "no footer");
-    check("site: the footer follows the cards and scrolls with them, pinned to nothing",
-      !!siteBar && getComputedStyle(siteBar).position === "static" &&
-      siteBar.previousElementSibling === api.query(".view") && siteBar.nextElementSibling === null,
-      siteBar ? getComputedStyle(siteBar).position : "no footer");
-    check("site: the card text leaves the footer line out",
+    function boxOf(sel) { return api.query(sel).getBoundingClientRect(); }
+    function pressKey(name) {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+    }
+    check("menu: the popup has one ... button at its top right, on the card's first row",
+      api.queryAll(".menu-button").length === 1 && !api.query(".menu-list") &&
+      boxOf(".menu-button").top - api.hostRect().top < 14 &&
+      api.hostRect().right - boxOf(".menu-button").right < 24 &&
+      boxOf(".menu-button").bottom > boxOf(".wiki").top,
+      JSON.stringify(boxOf(".menu-button")) + " " + JSON.stringify(api.hostRect()));
+    check("menu: the card's head makes room for it and keeps its height",
+      boxOf(".wiki").right <= boxOf(".menu-button").left &&
+      boxOf(".view").top - api.hostRect().top < 2,
+      boxOf(".wiki").right + " vs " + boxOf(".menu-button").left);
+    api.query(".menu-button").click();
+    check("menu: a click opens Turn off on this host, and Settings",
+      api.queryAll(".menu-item").map(function (n) { return n.textContent; }).join("|") ===
+        "Turn off on " + pageHostName + "|Settings" &&
+      api.query(".menu-site b").textContent === pageHostName &&
+      api.query(".menu-button").getAttribute("aria-expanded") === "true",
+      api.menu().textContent);
+    check("menu: the card text leaves it out",
       api.panelText().indexOf("Turn off on") < 0 && api.panelText().indexOf("國民") >= 0,
       api.panelText());
-    siteBar.querySelector(".sitebar-off").click();
+    pressKey("Escape");
+    check("menu: Escape closes the menu and keeps the popup",
+      !api.query(".menu-list") && api.isVisible() &&
+      api.query(".menu-button").getAttribute("aria-expanded") === "false");
+    api.query(".menu-button").click();
+    api.query(".menu-button").dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, composed: true }));
+    api.query(".menu-button").click();
+    check("menu: a second click closes it", !api.query(".menu-list") && api.isVisible());
+    api.query(".menu-button").click();
+    api.query(".gloss").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, composed: true }));
+    check("menu: a press elsewhere in the popup closes it", !api.query(".menu-list") && api.isVisible());
+
+    // A card shorter than the menu lets it hang out instead of scrolling.
+    api.showAt(anchor, [{ kind: "char", surface: "X", canonical: "X",
+      eumhun: [{ hun: "", eum: "x" }], readings: ["x"], glosses: ["short"], compounds: [] }]);
+    var shortBox = api.hostRect();
+    api.query(".menu-button").click();
+    check("menu: on a short card it hangs out over the page, and the card keeps its size",
+      api.panelStyle("overflow-y") === "visible" && api.hostRect().height === shortBox.height &&
+      boxOf(".menu-list").bottom > shortBox.bottom,
+      "card to " + shortBox.bottom + ", menu to " + boxOf(".menu-list").bottom);
+    pressKey("Escape");
+    check("menu: and the card scrolls as before once it closes", api.panelStyle("overflow-y") === "auto");
+    api.showAt(rect(40, vh - 130, 60, 20), [{ kind: "char", surface: "X", canonical: "X",
+      eumhun: [{ hun: "", eum: "x" }], readings: ["x"], glosses: ["short"], compounds: [] }]);
+    api.query(".menu-button").click();
+    check("menu: near the bottom of the window it stays in the window",
+      boxOf(".menu-list").bottom <= vh, boxOf(".menu-list").bottom + " of " + vh);
+    pressKey("Escape");
+
+    // The popup's own word layout: a row for each character.
+    api.setWordLayout("");
+    api.showAt(anchor, fake.__lookup("국민").matches, "국민");
+    var charRows = api.queryAll(".char-rows > .reading-row");
+    check("word card: each character is one row with its name, level and meaning",
+      charRows.map(function (n) { return n.querySelector(".r-glyph").textContent; }).join("") === "國民" &&
+      charRows[0].querySelector(".r-eumhun").textContent === "나라 국" &&
+      !!charRows[0].querySelector(".edu-badge") &&
+      /country/.test(charRows[0].querySelector(".r-gloss").textContent),
+      charRows.map(function (n) { return n.textContent; }).join(" | "));
+    check("word card: no chips and no nested character cards, and it fits without scrolling",
+      !api.query(".chips") && !api.query(".card.component") && api.cardCount() === 1 &&
+      api.query(".view").parentNode.scrollHeight <= api.query(".view").parentNode.clientHeight + 1);
+    charRows[0].click();
+    await wait(60);
+    check("word card: a row opens that character's card",
+      api.viewDepth() === 2 && api.query(".surface").textContent === "國" && !!api.query(".compounds"),
+      api.panelText().slice(0, 60));
+    check("menu: beside a breadcrumb trail it stays with the trail, clear of the crumbs",
+      api.menu().classList.contains("trail") && getComputedStyle(api.menu()).position === "sticky" &&
+      boxOf(".crumb.current").right <= boxOf(".menu-button").left &&
+      boxOf(".menu-button").bottom <= boxOf(".crumbs").bottom);
+    api.query(".crumb").click();
+    await wait(60);
+    check("word card: the trail leads back to the rows",
+      api.viewDepth() === 1 && api.queryAll(".char-rows > .reading-row").length === 2);
+    var saki = fake.__lookup("사기").matches;
+    api.showAt(anchor, saki, "사기");
+    var rowGlyphs = function () {
+      return api.queryAll(".char-rows .r-glyph").map(function (n) { return n.textContent; }).join("");
+    };
+    var firstGlyphs = rowGlyphs();
+    api.queryAll(".spell-chip")[1].click();
+    await wait(60);
+    check("word card: the rows follow the chosen spelling",
+      firstGlyphs !== rowGlyphs() && rowGlyphs() === api.queryAll(".spell-chip")[1].textContent.slice(0, 2),
+      firstGlyphs + " then " + rowGlyphs());
+    api.setSettings({ nativeWords: true });
+    var procRows = await sendNative("가공되다");
+    api.showAt(anchor, procRows.matches, "가공되다", null, procRows.nativeMatches);
+    check("word card: a hybrid's hanja word lists its characters the same way",
+      api.queryAll(".hybrid-word .char-rows .r-glyph").map(function (n) { return n.textContent; }).join("") === "加工" &&
+      !api.query(".hybrid-word .card.component"),
+      api.panelText().slice(0, 120));
+    api.setWordLayout("full");
+    api.setSettings(null);
+    api.hide();
+    await wait(60);
+    siteStore.reset();   // the lookups above are not the ones counted below
+    api.showAt(anchor, fake.__lookup("국민").matches, "국민");
+    await wait(60);
+    api.query(".menu-button").click();
+    api.query(".menu-site").click();
     await wait(60);
     var siteCalls = siteStore.siteSetCalls();
     check("site: the button turns the site off through the worker and says so, with Undo",
@@ -5701,10 +5799,10 @@
       JSON.stringify(siteCalls) + " " + api.panelText());
     api.query(".siteoff-undo").click();
     await wait(60);
-    check("site: Undo turns it back on and brings the cards back, footer and all",
+    check("site: Undo turns it back on and brings the cards back, menu and all",
       siteStore.siteSetCalls().length === 2 && siteStore.siteSetCalls()[1].off === false &&
       siteStore.state().settings.offSites.length === 0 &&
-      api.cardCount() > 0 && !!api.siteBar(),
+      api.cardCount() > 0 && !!api.menu() && !api.query(".menu-list"),
       api.panelText());
     api.hide();
     function selectReadingSyllable() {
@@ -5769,9 +5867,10 @@
     var tallApi = await selectIn(tall);
     var tallHost = tall.contentDocument.querySelector("[data-hanja-hover]");
     var tallBox = tallHost ? tallHost.getBoundingClientRect() : null;
-    check("frames: a frame answers a selection of its own, with the address bar's site in the footer",
+    tallApi.query(".menu-button").click();
+    check("frames: a frame answers a selection of its own, with the address bar's site in the menu",
       tallApi.isVisible() && tallApi.panelText().indexOf("國民") >= 0 &&
-      tallApi.siteBar().querySelector(".sitebar-off b").textContent === pageHostName &&
+      tallApi.query(".menu-site b").textContent === pageHostName &&
       !api.isVisible(),
       tallApi.panelText());
     check("frames: in a frame taller than the window the popup stays in the window",
