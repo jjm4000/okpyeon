@@ -4971,8 +4971,20 @@ overrides where the series link is with the meaning part (受 采 是).
 11. Forced colors: the chosen chip is Highlight with HighlightText. A focused menu item has an outline in every mode. The popup is hidden in print.
 12. Text carries lang (ko, en, ja, zh-Latn). Escape gives the focus back to where it was.
 13. Line ends: word-break: keep-all with overflow-wrap: anywhere. Of 312 line ends in Korean cards at 280 px, 179 fell inside a word; now 5 of 242, all in words wider than the line or in lines cut to one.
-14. A character beside a word (rows and chips) leads with the name whose reading the word uses, counting the initial sound law. If that name has another meaning than the character's first name, the definition is left out until the data says which name it belongs to. Of 67,229 rows in 27,902 words, 494 rows (479 words, 85 characters) led with another reading. All 494 now lead with the right one, and 355 of them show no definition. The full character card keeps its order.
-15. Data wanted for 14: a list parallel to the definitions that gives the index into eumhun, for example "of": [0, 2], beside d in ko.json and beside glosses in hanja.json, null where the source does not say. It is needed for the 246 characters with two or more readings and names. lookup.js passes it through and charInWord() in content.js uses it.
+14. A character beside a word (rows and chips) leads with the name whose reading the word uses, counting the initial sound law. Of 67,229 rows in 27,902 words, 494 rows (479 words, 85 characters) led with another reading. All 494 now lead with the right one. The definition beside it is that reading's: see "Definitions by reading". The full character card keeps its order.
+
+## Definitions by reading (ADDENDUM 2026-12-31, fixes after the first adversarial round)
+
+1. A character that occurs in words and has two or more names and two or more readings carries `by`, {reading: definition}, beside `glosses` in hanja.json and beside `d` in ko.json. 174 characters have it in hanja.json, 173 in ko.json. A reading and its form at the start of a word (락, 낙) are one reading. 량 and 냥 are two. A character with one name for all its readings (不 아닐 불, 아닐 부) has no `by`.
+2. A reading that no source gives a meaning is not in `by`. The word row then shows the name and no definition.
+3. English (pipeline/by_reading.py): a Wiktionary entry with one reading gives its meanings to that reading, and "hanja form of 균 (“crack”)" names the reading itself. The first gloss on the card with that reading is taken, else one the card has no room for. A first gloss that no source files under a reading goes with the first name.
+4. Korean: each name is defined through the word it stands for (ko_huns.define), so the definition of a name is the definition of its reading.
+5. pipeline/by_reading.json holds what was settled by reading the words: 21 characters in English, 4 in Korean. null takes a definition away. The build stops at an entry that changes nothing.
+6. Two names with one reading (與 더불 여, 줄 여, 참여할 여) cannot be told apart by sound. The row lists all names of the reading and shows the definition of the first one that has any, as it does for characters with one reading.
+7. charInWord() in content.js: the names with the word's sound come first, and the row shows the definition of the first of them that has one. If no name has the word's sound (菩提 보리), the first name of the card counts. The full card keeps its own order and definitions. lookup.js passes `by` on; `ko` was already passed whole.
+8. Measured over 66,909 rows (each character once per word). In 352 rows a name other than the first leads. 346 of them had no definition. Now 2 have none in English and 44 in Korean.
+9. Names: 覆 뒤집힐 복, 다시 복, 덮을 부. 畫 and 畵 그림 화, 그을 획. 倭 is defined as Japan in Korean and 串 땅 이름 곶 as a headland.
+10. Build checks: `by` is on exactly the characters of point 1, its keys are readings of the character, at most 3 (English) and 30 (Korean) readings used by words have no definition, and 16 readings are checked by content.
 
 ## Verification expectations
 
