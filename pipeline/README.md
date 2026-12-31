@@ -869,9 +869,9 @@ python make_screenshots.py
 Regenerates all nine numbered shots twice from one scene list: the English UI
 in `screenshots/` and the Korean UI (the 한국어 language setting, with Korean
 definitions and 우리말샘 source links) in `screenshots/ko/` under the same
-names. Both sets are committed. The promotional tiles are `make_promo.py`,
-which is unrelated. Every shot is 1280x800 24-bit RGB with no alpha, which is
-what the store accepts.
+names. Both sets are committed. Every shot is 1280x800 24-bit RGB with no
+alpha, which is what the store accepts. The promotional tiles have their own
+script, see "Store tiles".
 
 `--lang en|ko|both` picks the set (default both); the Korean run appends
 `lang=ko` to every staging URL and nothing else. `--only 3,8` limits the run to
@@ -952,6 +952,25 @@ how much page to leave visible under the popup, which is what decides how much
 of a long list the popup shows. A solo scene whose view is taller than the
 frame can hold sets `solo_h` (CSS pixels); Chrome rasterizes that viewport
 down to fit the mount, which is how the settings shot keeps its about footer.
+
+## Store tiles
+
+```sh
+python make_promo.py
+```
+
+Renders `screenshots/promo-440x280.png` and `screenshots/promo-1400x560.png`:
+a hanja dictionary open at its title page, with 玉篇, 옥편 and Okpyeon on it.
+Chrome shows the same two tiles for every language, and Firefox has none.
+
+It takes about a minute with a graphics card and needs Blender 5.2, Chrome and
+the variable font Noto Serif KR. `make_promo.py` says what each file in
+`promo/` does. Size, camera, leaves and light are in `promo/shots.py`. `tile`
+or `wide` makes only that one, and `--draft` makes a quick, grainy one in
+`promo/build/` for trying a change.
+
+The thumb tabs are numbered 一 to 五 because a 옥편 lists radicals by stroke
+count. `lang="ko"` in `promo/page.html` gives 篇 its Korean form.
 
 ## Browser self-checks, headless
 

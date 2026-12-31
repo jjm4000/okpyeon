@@ -10,3 +10,6 @@ test-page/_*.local.html
 
 # Firefox package staging (rebuilt by pipeline/make_firefox.py)
 dist/
+
+# Working files of the promo tiles (rebuilt by pipeline/make_promo.py)
+pipeline/promo/build/

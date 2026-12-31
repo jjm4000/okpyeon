@@ -104,6 +104,9 @@ current review clears.
   one-syllable word and not the character. A character now shows the definition
   of the word its name says (民 is 백성 민, so 백성), and every school character has
   one; 270 had none. See SPEC "Characters defined by their hun".
+- **New promo tiles.** A hanja dictionary open at its title page replaces the
+  國 card. Jesse chose it from about forty designs, and six reviewers
+  preferred it to a station sign. `python pipeline/make_promo.py` renders it.
 - **Listing for 1.6**: both listings are drafted for Jesse's edit, with every
   WHAT IS INSIDE count taken from the built data. The Privacy tab needs a
   contextMenus justification.

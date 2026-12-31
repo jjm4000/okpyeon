@@ -1,0 +1,10 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>numerals for the thumb tabs</title><style>
+html,body{margin:0;background:#000}svg{display:block}
+</style><body><script>
+// Each numeral is centered by its ink in a 600 px cell. A cell is 0.385 units wide on the tab.
+const c=document.createElement('canvas').getContext('2d'),F='Noto Serif KR',Z=345,K=15;
+document.fonts.load('700 100px "'+F+'"','一二三四五').then(()=>{let h='';[...'一二三四五'].forEach((t,i)=>{c.font='700 '+Z+'px "'+F+'"';const q=c.measureText(t);
+ const x=300-(q.actualBoundingBoxRight-q.actualBoundingBoxLeft)/2,y=i*600+300+(q.actualBoundingBoxAscent-q.actualBoundingBoxDescent)/2;
+ h+=`<text x="${x}" y="${y}" font-family="${F}" font-size="${Z}" font-weight="700" fill="#fff" stroke="#fff" stroke-width="${K}" stroke-linejoin="round">${t}</text>`});
+ document.body.insertAdjacentHTML('beforeend',`<svg width="600" height="3000">${h}</svg>`)});
+</script></html>

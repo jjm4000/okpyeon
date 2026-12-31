@@ -1,0 +1,19 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>title page, one ink per color channel</title><style>
+html,body{margin:0;background:#000}body{width:3360px;height:4200px;position:relative}
+#b{position:absolute;width:var(--w);height:var(--h);top:var(--y);left:calc(1830px - var(--w)/2)}
+.r{position:absolute;left:0;width:100%;background:#0f0}svg{position:absolute;left:0;top:0;overflow:visible}
+</style><body>
+<!-- 1000 px here are 100 px on the small tile. Red channel: red ink. Green: green ink. Blue: black ink. -->
+<div id="b"><div class="r" style="top:0;height:24px"></div><div class="r" style="top:46px;height:11px"></div><svg></svg><div class="r" style="bottom:46px;height:11px"></div><div class="r" style="bottom:0;height:24px"></div></div>
+<script>
+const SET={/*SET*/w:2580,h:1770,y:1010,pad:175};
+const F='Noto Serif KR',box=document.getElementById('b'),c=document.createElement('canvas').getContext('2d');
+box.style.setProperty('--w',SET.w+'px');box.style.setProperty('--h',SET.h+'px');box.style.setProperty('--y',SET.y+'px');
+document.fonts.load('600 100px "'+F+'"','玉篇옥편Okpyeon').then(()=>{
+ // Both lines are measured by their ink and scaled to end exactly on the rules.
+ // All three names are the same weight with an even extra stroke, which thickens the thin horizontals most.
+ const m=(t,k)=>{c.font='600 1000px "'+F+'"';const q=c.measureText(t),h=k/200;return{l:-q.actualBoundingBoxLeft/1000-h,r:q.actualBoundingBoxRight/1000+h,a:q.actualBoundingBoxAscent/1000+h,d:q.actualBoundingBoxDescent/1000+h}};
+ const kh=2.7,ko=2.2,ke=2.2,W=SET.w,H=m('玉篇',kh),O=m('옥편',ko),E=m('Okpyeon',ke),s=W/(H.r-H.l+O.r-O.l+.36),e=W/(E.r-E.l),y1=SET.pad+s*Math.max(H.a,O.a),y2=SET.h-SET.pad-e*E.d;
+ const T=(t,x,y,z,k,col)=>`<text x="${x}" y="${y}" font-family="${F}" font-size="${z}" font-weight="600" fill="${col}" stroke="${col}" stroke-width="${k*z/100}" stroke-linejoin="round">${t}</text>`;
+ document.querySelector('svg').innerHTML=T('玉篇',-H.l*s,y1,s,kh,'#00f')+T('옥편',W-O.r*s,y1,s,ko,'#f00')+T('Okpyeon',-E.l*e,y2,e,ke,'#00f')});
+</script></html>
