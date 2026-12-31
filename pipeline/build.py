@@ -1056,6 +1056,29 @@ def _note_ref(d):
                 rel_pairs[(alt, w)] = gloss
 
 
+# Wiktionary writes some words with another word's hanja (무채색 with 有彩色,
+# 국화 with 蘭草). pipeline/pairs.json says what each should be, or that an odd
+# sound is right (SPEC "Words whose hanja is another word's").
+with open(os.path.join(HERE, "pairs.json"), encoding="utf-8") as _fh:
+    PAIRS = json.load(_fh)
+PAIRS_DROP = {p for pairs in PAIRS["drop"].values() for p in pairs}
+PAIRS_KEEP = {p for pairs in PAIRS["keep"].values() for p in pairs}
+pairs_used = set()
+
+
+def settle_pair(form, hangul):
+    """(form, hangul) as pairs.json corrects it, or None to drop it. A
+    corrected form may hold hangul (椰子나무), or be hangul alone (대충)."""
+    pair = "%s %s" % (form, hangul)
+    if pair in PAIRS_DROP:
+        pairs_used.add(pair)
+        return None
+    if pair in PAIRS["correct"]:
+        pairs_used.add(pair)
+        return tuple(PAIRS["correct"][pair].split(" "))
+    return form, hangul
+
+
 def get_char(c):
     e = chars.get(c)
     if e is None:
@@ -1227,20 +1250,16 @@ def handle_character_entry(o):
             hangul = (d.get("word") or "").strip()
             hanja = (d.get("alt") or "").strip()
             gloss = clean_gloss(d.get("english") or d.get("translation") or "")
-            if hanja and len(hanja) >= 2 and all_han(hanja) and c in hanja:
+            m = RE_PARENED.match(hangul)              # e.g. "견공(犬公)"
+            if not hanja and m:
+                hangul, hanja = m.groups()
+            hanja, hangul = settle_pair(hanja, hangul) or ("", "")
+            if len(hanja) >= 2 and all_han(hanja) and c in hanja:
                 e["derived"].append({
                     "hangul": hangul if is_hangul(hangul) else "",
                     "hanja": hanja,
                     "gloss": gloss,
                 })
-            elif not hanja and "(" in hangul and hangul.endswith(")"):
-                m = RE_PARENED.match(hangul)          # e.g. "견공(犬公)"
-                if m and len(m.group(2)) >= 2 and all_han(m.group(2)) and c in m.group(2):
-                    e["derived"].append({
-                        "hangul": m.group(1) if is_hangul(m.group(1)) else "",
-                        "hanja": m.group(2),
-                        "gloss": gloss,
-                    })
 
 
 def word_score(o) -> float:
@@ -1297,7 +1316,12 @@ def handle_word_entry(o):
                     form = part.strip()
                     if len(form) >= 2 and all_han(form):
                         spellings.add(form)
-    if not spellings:
+    settled = [settle_pair(form, hangul) for form in sorted(spellings)]
+    pairs = [p for p in settled if p and all_han(p[0])]
+    mixed = [p[0] for p in settled if p and not all_han(p[0])]
+    if spellings and not pairs and not mixed:
+        return
+    if not pairs:
         # no hanja at all: a native word competing for this hangul reading
         if any(s.get("glosses") for s in (o.get("senses") or [])):
             native_hangul.add(hangul)
@@ -1306,7 +1330,7 @@ def handle_word_entry(o):
             collect_place(o, hangul)
             collect_name(o, hangul)
         else:
-            collect_native(o, hangul)
+            collect_native(o, hangul, mixed)
         return
 
     glosses = []
@@ -1328,11 +1352,11 @@ def handle_word_entry(o):
     # the hangul reading and the per-character breakdown.
 
     score = word_score(o)
-    for sp in spellings:
-        add_word(sp, hangul, glosses, score)
+    for sp, sound in pairs:
+        add_word(sp, sound, glosses, score)
 
 
-def collect_native(o, hangul):
+def collect_native(o, hangul, corrected=()):
     """native.json candidates, gathered on the same kaikki stream. The bar
     is quality, NOT frequency (SPEC: a cutoff was measured and rejected).
     An all-han hanja spelling means sino-Korean, words.json territory;
@@ -1341,7 +1365,8 @@ def collect_native(o, hangul):
     思郞, tagged "sometimes") that must not disqualify it. A hanja tag
     whose form mixes han and hangul (工夫하다) marks a hybrid instead
     (SPEC "MIXED-FORM ADMISSION"): the lemma is admitted and the form
-    kept for its parts."""
+    kept for its parts. `corrected` forms (pairs.json) replace the
+    entry's own."""
     pos = o.get("pos") or ""
     if pos not in NATIVE_POS:
         return
@@ -1355,7 +1380,7 @@ def collect_native(o, hangul):
         if v:
             tagged.append(str(v))
     mixed = []
-    for raw in tagged:
+    for raw in corrected or tagged:
         for part in re.split(r"[,/]", raw):
             form = part.strip()
             has_han = any(is_han(c) for c in form)
@@ -1552,7 +1577,9 @@ def handle_hanja_headword_entry(o):
     # the point of linking there (user decision, 2026-08-16). Words only ever
     # seen via hangul headwords keep hangul links: their hanja page may not
     # exist at all.
-    add_word(sp, hangul, glosses, word_score(o), hanja_page=True)
+    pair = settle_pair(sp, hangul)
+    if pair and all_han(pair[0]):
+        add_word(*pair, glosses, word_score(o), hanja_page=True)
 
 
 def parse_kaikki(path):
@@ -2119,6 +2146,47 @@ NOT_LEADING = {
     ("悲號", "비호"), ("不敬", "불경"), ("身柄", "신병"), ("査察", "사찰"),
     ("斷片", "단편"),
 }
+# "Gyeongsang form of 과자", "obsolete spelling of 감기": the sound is meant.
+RE_OTHER_FORM = re.compile(r"\b(?:form|spelling) of\b")
+
+
+def check_pairs(canon_words, uni_hangul, corpus_sounds):
+    """Every word's hangul must be a reading of its hanja, syllable by
+    syllable, or stand beside that hanja in 우리말샘, or be a dialect form that
+    says so, or be in pairs.json. A pair that is none of these stops the
+    build, and so does an entry of the list that nothing needs."""
+    def reads(ch):
+        e = chars.get(ch, {"readings": (), "eumhun": {}})
+        sounds = {*e["readings"], *uni_hangul.get(ch, ()),
+                  *(x["eum"] for x in e["eumhun"].values())}
+        return sounds.union(*map(initial_sound_forms, sounds))
+
+    unlisted = []
+    for sp, bucket in canon_words.items():
+        for hangul, v in bucket.items():
+            # A character no source gives a sound for cannot disagree.
+            if (len(sp) == len(hangul) and all(
+                    syl in sounds or not sounds
+                    for syl, sounds in zip(hangul, map(reads, sp)))):
+                continue
+            if (hangul in corpus_sounds.get(sp, ())
+                    or any(RE_OTHER_FORM.search(g) for g in v["glosses"])):
+                continue
+            pair = "%s %s" % (sp, hangul)
+            if pair in PAIRS_KEEP:
+                pairs_used.add(pair)
+            else:
+                unlisted.append(pair)
+    unused = ({*PAIRS["correct"]} | PAIRS_DROP | PAIRS_KEEP) - pairs_used
+    if unlisted or unused:
+        raise SystemExit("pairs.json: not a reading of the hanja, not listed: %s"
+                         "; listed for nothing: %s"
+                         % (", ".join(sorted(unlisted)) or "none",
+                            ", ".join(sorted(unused)) or "none"))
+    log("  hangul against hanja: %s corrected, %s dropped, %s odd sounds kept"
+        % (len(PAIRS["correct"]), len(PAIRS_DROP), len(PAIRS_KEEP)))
+
+
 # A rank this good may take the lead, from a word at least this much rarer.
 LEAD_RANK = 24
 LEAD_MARGIN = 12
@@ -3624,8 +3692,9 @@ def main(argv):
     # list (no standalone Wiktionary entry) still carry hangul + an English
     # translation, so they are worth keeping as low-ranked word entries.
     harvested = 0
-    for (sp, hangul), gloss in rel_pairs.items():
-        if sp in words:
+    for pair, gloss in rel_pairs.items():
+        sp, hangul = settle_pair(*pair) or ("", "")
+        if not all_han(sp) or sp in words:
             continue
         words[sp] = {hangul: {"glosses": [gloss] if gloss else [], "score": 0.4}}
         harvested += 1
@@ -3930,6 +3999,10 @@ def main(argv):
         "into an existing record)"
         % (format(len(words), ","), format(len(canon_words), ","),
            format(n_rekeyed, ","), format(n_absorbed, ",")))
+    corpus_sounds = {}
+    for key, rows in ko_inter["words"].items():
+        corpus_sounds.setdefault(canon_sp(key), set()).update(r[2] for r in rows)
+    check_pairs(canon_words, uni_hangul, corpus_sounds)
 
     words_out = {}
     best_score = {}
