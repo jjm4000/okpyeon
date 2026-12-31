@@ -2180,7 +2180,7 @@
   }
 
   // Group a view's entries by headword, first-appearance order, deduped by
-  // (word, pos) as the worker promises for interpreted unions. `claimed`
+  // (word, pos, hanja) as the worker promises for interpreted unions. `claimed`
   // starts false; renderers flip it, so leftovers are exactly the unclaimed.
   function nativeGroupsFor(view) {
     if (!nativeRenderOn()) return [];
@@ -2191,7 +2191,10 @@
       if (!entry || typeof entry !== "object") return;
       var word = nonEmptyString(entry.word);
       if (!word) return;
-      var dupKey = word + "\u0000" + nonEmptyString(entry.pos);
+      // The hanja too: 심심하다 is a native adjective and also 甚深하다.
+      var first = asArray(entry.parts)[0];
+      var dupKey = word + "\u0000" + nonEmptyString(entry.pos) +
+        "\u0000" + nonEmptyString(first && first.hanja);
       if (seen[dupKey]) return;
       seen[dupKey] = true;
       var group = byWord[word];

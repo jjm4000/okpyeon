@@ -23,6 +23,7 @@ Outputs (UTF-8, no BOM, compact / no indentation)
     extension/data/sino.json
     extension/data/ko.json
     extension/data/ko-natives.json
+    extension/data/ko-words.json
 
 Usage
     python pipeline/build.py            # download if missing, parse, emit, verify
@@ -56,6 +57,7 @@ import zipfile
 # imported: the romanized-search v2 addendum retired the rr emits, and the
 # RR anchors now live in the node suite, which uses rr.py as its reference.)
 import by_reading
+import corpus_words
 import decomp
 import phonetic
 import sino
@@ -716,6 +718,8 @@ def is_inflected_stub(gloss) -> bool:
 # turns it into lemma -> summed count and drops the forms.
 lemma_forms = {}
 lemma_form_counts = {}
+# The forms alone: a hanja word spelled like one is met as the verb (하고, 何故).
+verb_forms = set()
 # The subtitle counts the stream filters against: main() parses them
 # before the stream and points this at the result.
 subtitle_counts = {}
@@ -853,6 +857,8 @@ def hybrid_parts(hangul, segments):
 # (工夫하다, 全혀, 先生님), in extract order. Such a lemma is a hybrid; a
 # form that is all han means Sino-Korean and keeps the lemma out.
 mixed_forms = {}
+# (hangul, POS) -> the gloss lists of the entries with such a form.
+mixed_glosses = {}
 RE_HAN_RUN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
                         r"\U00020000-\U0003134f]+|[가-힣]+")
 
@@ -1494,6 +1500,8 @@ def collect_native(o, hangul, corrected=()):
     # the emit step drops those rather than shipping glossless rows.
     glosses = []
     native_entries.setdefault(hangul, {}).setdefault(pos, []).append(glosses)
+    if mixed:
+        mixed_glosses.setdefault((hangul, pos), []).append(glosses)
     # The inflected-stub rule runs before the other sense filters, so the
     # stub counts logged at emit time are not muddied by senses the
     # quality bar would have skipped anyway.
@@ -1601,6 +1609,7 @@ def sum_lemma_forms():
     for lemma, forms in lemma_forms.items():
         total = sum(subtitle_counts[f] for f in forms)
         n_forms += len(forms)
+        verb_forms.update(forms)
         if total:
             lemma_form_counts[lemma] = total
     lemma_forms.clear()
@@ -2337,6 +2346,10 @@ with open(os.path.join(HERE, "homographs.json"), encoding="utf-8") as _fh:
     HOMOGRAPHS = json.load(_fh)
 LEADS = {h: row.split() for h, row in HOMOGRAPHS["leads"].items()}
 LAST = {h: row.split() for h, row in HOMOGRAPHS["last"].items()}
+# The same reading for the words of corpus_words.py: hangul -> spellings.
+ADDED = {part: {h: row.split() for h, row in HOMOGRAPHS["added"][part].items()}
+         for part in ("lead", "after")}
+ADDED_OUT = HOMOGRAPHS["added"]["out"].split()
 
 
 def native_leads(hangul, native_words):
@@ -2380,6 +2393,105 @@ def order_homographs(ranked, native_words, count):
     return by_hangul
 
 
+# Particles by the end of the word they follow.
+PARTICLES_ANY = "의 에 도 만 요 부터 까지 에서 에게 께 한테 들 보다 처럼 마다".split()
+PARTICLES_VOWEL = "는 가 를 로 와 나 야 라".split()
+PARTICLES_CONSONANT = "은 이 을 과 으로 이나 이야 이요 이라".split()
+
+
+def is_other_form(hangul, by_hangul, native_words):
+    """True when a page that has this hangul may mean a verb form (하고) or a
+    shorter word with its particle (말+은). One syllable is always a word."""
+    if (hangul in verb_forms or hangul in inflected_hangul
+            or hangul + "다" in native_words):
+        return True
+    for i in range(1, len(hangul)):
+        stem, tail = hangul[:i], hangul[i:]
+        open_end = (ord(stem[-1]) - 0xAC00) % 28 in ((0, 8) if tail == "로" else (0,))
+        if (tail in PARTICLES_ANY
+                or tail in (PARTICLES_VOWEL if open_end else PARTICLES_CONSONANT)):
+            if i == 1 or stem in by_hangul or any(
+                    row["pos"] in ("noun", "pron", "num", "name", "proper")
+                    for row in native_words.get(stem, ())):
+                return True
+    return False
+
+
+def one_word(a, b):
+    """True when two readings of a spelling differ only where South and North
+    write ㄴ, ㄹ or no consonant in front (노고 and 로고, 율법 and 률법)."""
+    return len(a) == len(b) and all(
+        x == y or (ord(x) - ord(y)) % 588 == 0
+        and {(ord(c) - 0xAC00) // 588 for c in (x, y)} <= {2, 5, 11}
+        for x, y in zip(a, b))
+
+
+def add_corpus_words(chosen, words_out, by_hangul, native_words, ranks):
+    """Put words of corpus_words.select into words.json's tables, after the
+    words that are there -> the ones that are in.
+
+    Where the hangul is also a form of another word, a word is in only if
+    homographs.json has it: `lead` comes first, `after` comes after the form.
+    `out` names hangul that is a form this function does not know (이건). A
+    word is flagged where a word that is not hanja leads its hangul."""
+    def flag_of(sp, hangul):
+        s = next(s for s in words_out[sp] if s["hangul"] == hangul)
+        return "rare" if s.get("rare") else "lessCommon" if s.get("lessCommon") else ""
+
+    dictionary = set(by_hangul)
+    unused = {(h, sp) for part in ADDED.values() for h, row in part.items() for sp in row}
+    unused |= {(h, "") for h in ADDED_OUT}
+    # a list may name a word the dictionary has, to give the order
+    unused -= {(h, sp) for h in dictionary for sp in by_hangul[h]}
+    ranked = {}
+    for sp, hangul, _, _, only_read in chosen:
+        ranked.setdefault(hangul, []).append((sp, only_read))
+    added = []
+    for sp, hangul, rows, inside, _ in chosen:
+        leads = ADDED["lead"].get(hangul, [])
+        lead = sp in leads
+        after = sp in ADDED["after"].get(hangul, ())
+        if hangul in ADDED_OUT:
+            unused.discard((hangul, ""))
+            continue
+        if (not lead and not after and hangul not in dictionary
+                and is_other_form(hangul, dictionary, native_words)):
+            continue
+        if not (lead and ranked[hangul][:len(leads)] == [(s, False) for s in leads]
+                and hangul not in dictionary
+                and not is_other_form(hangul, dictionary, native_words)):
+            unused.discard((hangul, sp))
+        added.append((sp, hangul, rows))
+        # No `glosses` key: the page then does not show the word as a part of
+        # a longer one.
+        sense = {"hangul": hangul}
+        same = next((s for s in words_out.get(sp, ()) if "glosses" in s
+                     and one_word(hangul, s["hangul"])), None)
+        if same:
+            sense["glosses"] = same["glosses"]
+        if hangul in ranks:
+            sense["f"] = freq_bucket(ranks[hangul])
+        words_out.setdefault(sp, []).append(sense)
+        others = by_hangul.setdefault(hangul, [])
+        flags = [flag_of(o, hangul) for o in others]
+        if lead:
+            others[:] = ([s for s in leads if s in (sp, *others)]
+                         + [o for o in others if o not in leads])
+            continue
+        if after or (flags[0] if flags else hangul in native_words):
+            # Only `rare` lets the runtime look for a verb form, so a word
+            # beside a rare one is rare too.
+            common = (inside >= RARE_INBOUND_K and hangul in native_words
+                      and "rare" not in flags)
+            sense["lessCommon" if common else "rare"] = True
+        others.append(sp)
+        others.sort(key=lambda o: ("", "lessCommon", "rare").index(flag_of(o, hangul)))
+    if unused:
+        raise SystemExit("homographs.json, added: entries for nothing: %s"
+                         % ", ".join("%s %s" % u for u in sorted(unused)))
+    return added
+
+
 def write_json(name, obj):
     path = os.path.join(OUT, name)
     # sort_keys makes the build byte-deterministic: every object here is a
@@ -2412,6 +2524,14 @@ def flag_rank(senses):
     return 0
 
 
+def flag_row(row, senses):
+    """The flag flag_rank gives a word, on its row in a character's list."""
+    for i, name in enumerate(("lessCommon", "rare"), 1):
+        row.pop(name, None)
+        if flag_rank(senses) == i:
+            row[name] = True
+
+
 def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
            native_obj=None, sino_obj=None, sino_report=None,
            ko_obj=None, ko_report=None):
@@ -2436,7 +2556,7 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
 
     # Repeated meanings ADDENDUM.
     repeats = [sp for sp, lst in words_out.items() for s in lst
-               if drop_repeats(s["glosses"]) != s["glosses"]]
+               if "glosses" in s and drop_repeats(s["glosses"]) != s["glosses"]]
     add("words: no word lists a meaning twice", not repeats, str(repeats[:10]))
     for given, want in (
             (["trip, tour", "tour", "voyage"], ["trip, tour", "voyage"]),
@@ -2494,7 +2614,7 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
                 yield "hanja[%s].compound[%s]" % (c, x["hanja"]), x["gloss"]
         for sp, lst in words_out.items():
             for s in lst:
-                for g in s["glosses"]:
+                for g in s.get("glosses", ()):
                     yield "words[%s]" % sp, g
 
     # The marker this build ever emitted was U+2026 '…'. A trailing '...' is
@@ -2685,7 +2805,7 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
         120 <= len(also) <= 260 and not bad_also, " ".join(bad_also[:10]))
     for form, a in (("医", "醫"), ("机", "機"), ("种", "種"), ("园", "園"),
                     ("术", "術"), ("坏", "壞"), ("担", "擔"), ("芸", "藝"),
-                    ("予", "豫"), ("証", "證"), ("获", "獲"), ("发", "髮")):
+                    ("予", "豫"), ("証", "證"), ("获", "穫"), ("发", "髮")):
         add("  %s also writes %s" % (form, a), a in also.get(form, ""), repr(also.get(form)))
 
     # Regression: a variant that has its own Korean entry must never be
@@ -2815,16 +2935,35 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
     bad = ["%s %s" % (h, row[0]) for h, row in LEADS.items()
            if (not all(flag_of(sp, h) for sp in by_hangul.get(h, ["?"]))
                if not all_han(row[0]) else
-               by_hangul.get(h, [""])[0] != row[0] or flag_of(row[0], h))]
+               by_hangul.get(h, [""])[0] != ADDED["lead"].get(h, row)[0]
+               or flag_of(row[0], h))]
     add("the word that was read as the everyday one leads its hangul",
         not bad, ", ".join(bad[:10]) or "%s hangul; 사고 %s, 인력 %s, 시위 %s"
         % (format(len(LEADS), ","), *(by_hangul[h][0] for h in ("사고", "인력", "시위"))))
     bad = ["%s %s" % (sp, h) for h, l in by_hangul.items() for sp in l
            if flag_of(sp, h) and len(l) == 1 and h not in native_out
-           and not native_leads(h, native_out)]
+           and not native_leads(h, native_out) and h not in ADDED["after"]]
     add("a flag only where another word has the same hangul", not bad,
         ", ".join(bad[:10]) or "고사성어, 경험치 and all other words without a "
         "homonym carry none")
+    # Words only the Korean dictionaries have (corpus_words.py).
+    want = [("요기", "療飢"), ("대열", "隊列"), ("소극적", "消極的"), ("무운", "武運"),
+            ("결재", "決裁"), ("위법", "違法"), ("촉구", "促求"), ("당분간", "當分間"),
+            ("온고지신", "溫故知新"), ("심심", "甚深"), ("차기", "次期")]
+    bad = ["%s %s" % (h, sp) for h, sp in want if sp not in by_hangul.get(h, ())]
+    bad += ["%s %s" % (h, sp) for h, row in ADDED["lead"].items()
+            for sp in row[:1] if by_hangul.get(h, [""])[0] != sp or flag_of(sp, h)]
+    bad += ["%s %s" % (h, sp) for h, row in ADDED["after"].items()
+            for sp in row if flag_of(sp, h) != 2]
+    bad += [h for h in ("하고", "말은", "이건", "수술실", "의학적") if h in by_hangul]
+    bad += ["%s with an English field" % h for h, sp in want
+            if "glosses" in (sense_of(sp, h) or {})]
+    if sense_of("勞苦", "노고").get("glosses") != sense_of("勞苦", "로고")["glosses"]:
+        bad.append("노고 勞苦 without the meaning 로고 has")
+    add("added words: everyday ones are in, and none hides a verb form or a "
+        "part with a meaning", not bad,
+        ", ".join(bad[:10]) or "in: %s; out: 하고 말은 이건 수술실 의학적"
+        % " ".join(h for h, _ in want))
     bad = [h for h, row in LAST.items() if by_hangul.get(h, [])[-len(row):] != row
            or not all(flag_of(sp, h) for sp in row)]
     add("words with a sexual or violent meaning come last", not bad,
@@ -3850,13 +3989,14 @@ def verify_only():
     def rd(n):
         with open(os.path.join(OUT, n), "r", encoding="utf-8") as fh:
             return json.load(fh)
-    # All eight files ship, so a missing or unreadable one is a failure, not
+    # All nine files ship, so a missing or unreadable one is a failure, not
     # a set of checks to skip.
     try:
         h, w, v = rd("hanja.json"), rd("words.json"), rd("variants.json")
         d, n, s, k = (rd("decomp.json"), rd("native.json"), rd("sino.json"),
                       rd("ko.json"))
         k["natives"] = rd("ko-natives.json")["natives"]
+        k["words"].update(rd("ko-words.json")["words"])
     except (OSError, ValueError, KeyError) as err:
         raise SystemExit("verify: a data file is missing or unreadable: %s" % err)
     log("chars %s | words %s | byHangul %s | variants %s | decomp %s | "
@@ -4070,15 +4210,17 @@ def main(argv):
         log("  characters filed as words, built as characters: %s"
             % " ".join(stats["chars_filed_as_words"]))
 
+    headwords = collections.Counter(
+        c for key, rows in ko_inter["words"].items() for c in set(key) for _ in rows)
+
     def canon_rank(c):
         """Tie-break within one source: Unihan fields are multi-valued
-        (药 kTraditionalVariant = 葯 藥) and the first token is not always the
-        form Korean actually uses. Rank by how many sino-Korean words actually
-        contain the character - an uncapped, direct usage count. Counted over
-        the PRE-canonical spellings, since canonicalization needs this map;
-        that is a tie-break heuristic, not a correctness input."""
+        (饥 kTraditionalVariant = 飢 饑) and the first token is not always the
+        form Korean actually uses. Rank by how many 우리말샘 headwords contain
+        the character. Wiktionary's words are too few to count: 饑 was in
+        three of them and 飢 in two."""
         e = chars.get(c)
-        return (char_word_count[c],
+        return (headwords[c],
                 len(e["eumhun"]) if e else 0,
                 len(e["glosses"]) if e else 0)
 
@@ -4623,11 +4765,7 @@ def main(argv):
             # rare), so the inline five and the show-all/used-in views are
             # incapable of disagreeing. A curated spelling with no
             # words.json record gets no flag - no join view renders it.
-            senses = words_out.get(k)
-            if senses and all(s.get("rare") for s in senses):
-                row["rare"] = True
-            elif senses and all(s.get("lessCommon") for s in senses):
-                row["lessCommon"] = True
+            flag_row(row, words_out.get(k))
             compounds.append(row)
             if len(compounds) == 8:
                 break
@@ -4640,7 +4778,7 @@ def main(argv):
             "glosses": leading(c, e["glosses"][:6]),
             "compounds": compounds,
         }
-        if c in char_to_words and by_reading.apart(eumhun):
+        if by_reading.apart(eumhun):
             chars_out[c]["by"] = by_reading.english(chars_out[c], e["sounds_of"])
         # lvl ADDENDUM: exactly one level per character, always present.
         sp_here = char_to_words.get(c, ())
@@ -4745,10 +4883,8 @@ def main(argv):
     with io.open(JA_EXTFREQ_FILE, encoding="utf-8", errors="replace") as fh:
         ja_freq_text = fh.read()
     t_zh = time.time()
-    zh_words, zh_lines = sino.parse_zh_words(
-        KAIKKI_ZH_FILE,
-        lambda w: "".join(variant_map.get(ch, ch)
-                          for ch in unicodedata.normalize("NFC", w)))
+    idioms = set()
+    zh_words, zh_lines = sino.parse_zh_words(KAIKKI_ZH_FILE, canon_sp, idioms)
     log("  chinese: %s lines, %s words with a Mandarin reading (%.1fs)"
         % (format(zh_lines, ","), format(len(zh_words), ","), time.time() - t_zh))
     t_ja = time.time()
@@ -4760,7 +4896,14 @@ def main(argv):
     jmdict = sino.parse_jmdict(JMDICT_FILE)
     log("  jmdict: %s entries with a kanji spelling (%.1fs)"
         % (format(len(jmdict), ","), time.time() - t_jm))
-    sino_obj, sino_report = sino.build(
+    idioms.update(canon_sp(keb) for ent in jmdict if ent["idiom"]
+                  for keb in ent["kebs"] if len(keb) == 4)
+    ja_rank = {}
+    for ent in jmdict:
+        for keb, rank in zip(ent["kebs"], ent["ranks"]):
+            keb = canon_sp(keb)
+            ja_rank[keb] = min(rank, ja_rank.get(keb, rank))
+    sino_obj, sino_report, word_readings = sino.build(
         chars_out, variant_map, words_out, joyo_text, unihan_readings_text,
         unihan_text, ja_freq_text, ja_words, zh_words, ja_en_words, jmdict)
     sr = sino_report
@@ -4879,6 +5022,15 @@ def main(argv):
         % (format(len(alts), ","), format(len(alternatives), ","),
            " ".join("%s=%s" % (h, native_words[h][0]["alt"]) for h in
                     sorted(alts, key=lambda h: (-ext_freq.get(h, 0), h))[:20])))
+    # ---- words only the Korean dictionaries have (corpus_words.py) ----
+    # Chosen here, where every other word of the dictionary is known, and
+    # added after everything that is computed from Wiktionary's words.
+    chosen = corpus_words.select(
+        ko_inter, canon_sp, words_out, by_hangul, native_words,
+        lambda h: is_other_form(h, by_hangul, native_words), ext_freq, KO_PARTICLES,
+        urimalsaem.parse_equivalence(unihan_text),
+        corpus_words.kowikt_pairs(KOWIKT_FILE, canon_sp), ja_rank, idioms,
+        {(sp, h) for part in ADDED.values() for h, row in part.items() for sp in row})
     by_source = collections.Counter(
         "우리말샘" if (h + "|" + urimalsaem.PLACE_POS in ko_natives_keys
                     or h + "|명사" in ko_natives_keys)
@@ -4963,8 +5115,9 @@ def main(argv):
     parts_counts = collections.Counter()
     parts_why = collections.Counter()
     mixed_admitted = []
+    split = []
     for hangul, rows in native_words.items():
-        for r in rows:
+        for r in list(rows):
             origin = None
             ukey = None
             uposes = [u for u, n in urimalsaem.POS_MAP.items() if n == r["pos"]]
@@ -4998,6 +5151,18 @@ def main(argv):
                 origin_counts["via " + src] += 1
             else:
                 origin_counts["unmarked"] += 1
+            # 심심하다 is a native word (bored) and also 甚深하다 (sincere): the
+            # meanings of the entry with hanja get a row of their own.
+            if origin == "native" and forms:
+                theirs = [g for g in r["glosses"]
+                          if any(g in own for own in mixed_glosses[hangul, r["pos"]])]
+                mine = [g for g in r["glosses"] if g not in theirs]
+                parts = mixed_form_parts(hangul, forms, words_out)[0]
+                if theirs and mine and parts:
+                    rows.append({**r, "glosses": theirs, "origin": "hybrid",
+                                 "parts": parts})
+                    r["glosses"] = mine
+                    split.append("%s %s" % (hangul, forms[0]))
             if origin != "hybrid":
                 continue
             parts = why = None
@@ -5024,6 +5189,8 @@ def main(argv):
             else:
                 parts_counts["without"] += 1
                 parts_why[why] += 1
+    log("  native rows split from a hanja word of the same form: %s"
+        % ", ".join(split))
     # An alternative the sources give no origin takes its full word's.
     for hangul in alts:
         for r in native_words[hangul]:
@@ -5145,6 +5312,29 @@ def main(argv):
            format(kr["no_text"], ","), format(kr["no_hun_no_ko"], ","),
            format(kr["english_only_no_ko"], ",")))
 
+    n_before = len(by_hangul)
+    added = add_corpus_words(chosen, words_out, by_hangul, native_words, ranks)
+    words_obj["maxWordLen"] = max(map(len, words_out))
+    words_obj["maxHangulLen"] = max(map(len, by_hangul))
+    # 勞苦 was only 로고, the North's spelling and rare; 노고 is not rare.
+    second = {sp for sp, _, _ in added if len(words_out[sp]) > 1}
+    for e in chars_out.values():
+        for row in e["compounds"]:
+            if row.get("hanja") in second:
+                flag_row(row, words_out[row["hanja"]])
+    added_rows = collections.defaultdict(list)
+    for sp, _, rows in added:
+        if sp not in ko_obj["words"]:
+            added_rows[sp] += rows
+    ko_added = {sp: {"d": urimalsaem._defs(rows), "s": rows[0][0]}
+                for sp, rows in added_rows.items()}
+    sino_obj["words"].update(word_readings(added_rows))
+    log("  corpus words: %s chosen, %s added, %s of them open a hangul nothing "
+        "opened; last ones in: %s"
+        % (format(len(chosen), ","), format(len(added), ","),
+           format(len(by_hangul) - n_before, ","),
+           " ".join("%s(%s)" % (sp, h) for sp, h, _ in added[-10:])))
+
     s_h = write_json("hanja.json", hanja_obj)
     s_w = write_json("words.json", words_obj)
     s_v = write_json("variants.json", variants_obj)
@@ -5154,10 +5344,14 @@ def main(argv):
     # Firefox ADDENDUM: Mozilla's linter refuses text files over 5 MB, and
     # ko.json had grown to 6.5 MB. Its natives table (2.4 MB) is written to
     # its own file; the worker fetches both and merges them, so every reader
-    # downstream sees the one object it always did.
+    # downstream sees the one object it always did. The words of
+    # corpus_words.py have a third file for the same reason.
     s_k = (write_json("ko.json", {k: v for k, v in ko_obj.items() if k != "natives"})
            + write_json("ko-natives.json", {"version": ko_obj["version"],
-                                            "natives": ko_obj["natives"]}))
+                                            "natives": ko_obj["natives"]})
+           + write_json("ko-words.json", {"version": ko_obj["version"],
+                                          "words": ko_added}))
+    ko_obj["words"].update(ko_added)
 
     # ---- report -------------------------------------------------------
     log("\n================= COUNTS ===================")

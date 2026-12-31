@@ -134,9 +134,9 @@ RE_PINYIN_WORD = re.compile(r"^[a-zāáǎàēéěèīíǐìōóǒòūúǔùǖǘ�
 RE_HAN_WORD = re.compile(r"^[㐀-鿿豈-﫿\U00020000-\U0002FFFF]{2,8}$")
 
 
-def parse_zh_words(path, canon_word):
+def parse_zh_words(path, canon_word, idioms):
     """canonical word -> its first Mandarin Pinyin (no spaces), from the
-    kaikki Chinese dump. canon_word maps a spelling to its words.json key
+    kaikki Chinese dump; the four-character idioms join `idioms`. canon_word maps a spelling to its words.json key
     form (NFC, then variants.json per character), so 大学 and 大學 meet.
     Only lines naming a Pinyin pronunciation are parsed, which keeps the
     1.2 GB pass to a couple of minutes."""
@@ -152,6 +152,8 @@ def parse_zh_words(path, canon_word):
             w = o.get("word") or ""
             if not RE_HAN_WORD.match(w):
                 continue
+            if len(w) == 4 and "chengyu" in line:
+                idioms.add(canon_word(w))
             for s in o.get("sounds") or []:
                 tags = s.get("tags") or []
                 p = s.get("zh_pron") or ""
@@ -198,9 +200,10 @@ def jmdict_score(pris):
 
 
 def parse_jmdict(path):
-    """[{"kebs": [...], "ranks": [...], "reads": [(reb, score, restr or None)]}]
-    in file order, from JMdict_e.gz; ranks run beside kebs (jmdict_rank). Readings flagged re_nokanji never attach to a
-    kanji spelling and are dropped."""
+    """[{"kebs": [...], "ranks": [...], "reads": [(reb, score, restr or None)],
+    "idiom": bool}] in file order, from JMdict_e.gz; ranks run beside kebs
+    (jmdict_rank); idiom marks the four-character ones. Readings flagged
+    re_nokanji never attach to a kanji spelling and are dropped."""
     import gzip
     import xml.etree.ElementTree as ET
     with gzip.open(path, "rb") as fh:
@@ -220,7 +223,9 @@ def parse_jmdict(path):
             restr = {x.text for x in r.findall("re_restr")} or None
             reads.append((reb, jmdict_score([x.text for x in r.findall("re_pri")]), restr))
         if reads:
-            out.append({"kebs": kebs, "ranks": ranks, "reads": reads})
+            out.append({"kebs": kebs, "ranks": ranks, "reads": reads,
+                        "idiom": any("yojijukugo" in (m.text or "")
+                                     for m in ent.iter("misc"))})
     return out
 
 
@@ -746,7 +751,8 @@ SINO_ZH_OVERRIDES = {
 def build(chars, variants, words_ko, joyo_text, readings_text,
           variants_text, ja_freq_text, ja_words, zh_words=None,
           ja_en_words=None, jmdict=None):
-    """-> (sino_obj, report).
+    """-> (sino_obj, report, word_readings). word_readings(keys) gives more
+    words the readings the words of sino_obj have.
 
     chars: the finished hanja.json chars dict (readings order is the card's
     eum order, the master the SPEC aligns everything to). variants: the
@@ -1339,7 +1345,7 @@ def build(chars, variants, words_ko, joyo_text, readings_text,
     for idx, ent in enumerate(jmdict or []):
         for keb in ent["kebs"]:
             key = canon_word(keb)
-            if key in words_ko and idx not in jm_by_key[key]:
+            if idx not in jm_by_key[key]:
                 reads = [(r, sc) for r, sc, restr in ent["reads"]
                          if restr is None or keb in restr]
                 if reads:
@@ -1366,28 +1372,32 @@ def build(chars, variants, words_ko, joyo_text, readings_text,
                 return None, common[0]
         return None, None
 
-    sino_words = {}
-    wr = collections.Counter()
-    for k in words_ko:
-        e = {}
-        ja_r, jn_r = jm_readings(k)
-        if ja_r is None and jn_r is None:
-            # fallback: Wiktionary's first Sino reading, never a jn
-            ja_r = next((r[0] for r in (ja_rows.get(k) or []) if r[1]), None)
-        if ja_r:
-            e["ja"] = ja_r
-        if jn_r:
-            e["jn"] = jn_r
-        z = (zh_words or {}).get(k)
-        if z:
-            e["zh"] = z
-        if e:
-            sino_words[k] = e
-            wr.update(e.keys())
+    def word_readings(keys):
+        out = {}
+        for k in keys:
+            e = {}
+            ja_r, jn_r = jm_readings(k)
+            if ja_r is None and jn_r is None:
+                # fallback: Wiktionary's first Sino reading, never a jn
+                ja_r = next((r[0] for r in (ja_rows.get(k) or []) if r[1]), None)
+            if ja_r:
+                e["ja"] = ja_r
+            if jn_r:
+                e["jn"] = jn_r
+            z = (zh_words or {}).get(k)
+            if z:
+                e["zh"] = z
+            if e:
+                out[k] = e
+        return out
+
+    sino_words = word_readings(words_ko)
+    wr = collections.Counter(f for e in sino_words.values() for f in e)
     report["word_ja"] = wr["ja"]
     report["word_jn"] = wr["jn"]
     report["word_zh"] = wr["zh"]
     report["word_entries"] = len(sino_words)
     report["word_total"] = len(words_ko)
 
-    return {"version": 1, "chars": sino_chars, "words": sino_words}, report
+    return ({"version": 1, "chars": sino_chars, "words": sino_words}, report,
+            word_readings)

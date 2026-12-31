@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Hanja words the English Wiktionary lacks, from 우리말샘 (SPEC "Words only
+the Korean dictionaries have").
+
+Wiktionary gives about 27,600 hanja words, and 결재, 위법 and 촉구 are not
+among them. 우리말샘 has some 430,000 more, most of them never met. A word
+joins when the evidence that people use it passes MIN_SCORE:
+
+  - Korean Wiktionary has an entry that writes the hangul with this hanja;
+  - other 우리말샘 headwords contain it (결재: 결재하다, 결재권, 결재란);
+  - its hangul occurs in 우리말샘's definitions and in the subtitles. That
+    evidence belongs to one word only, so it counts for the likeliest
+    spelling, and not at all when the dictionary has that one. The subtitles
+    are full of names (조지, 早知) and endings (있구요, 久要), so their count
+    can at most double the other evidence.
+
+Of several spellings of one hangul the likeliest is the one with the most
+other evidence, and being a common word in Japanese counts there too: 용건 is
+用件, not 勇健. It leads the other new words and follows the ones the
+dictionary has. homographs.json has the ones this gets wrong.
+
+The idioms of four characters (溫故知新) are too rare in those places. They
+join when Wiktionary's Chinese entries or JMdict call them idioms too.
+
+These words have no meaning in English: an English reader sees the hanja
+and what each character means. So a word stays out when the page shows a
+part of it that has one (手術 "surgery" in 手術室).
+"""
+import collections
+import gzip
+import json
+import math
+import re
+import unicodedata
+
+import urimalsaem
+
+MIN_SCORE = 3
+RE_HANGUL_RUN = re.compile("[가-힣]+")
+RE_HANJA_RUN = re.compile("[㐀-鿿豈-﫿\U00020000-\U0003134f]{2,}")
+
+
+def kowikt_pairs(path, canon):
+    """{(spelling, hangul)} every Korean entry of the ko-wiktionary dump
+    writes: a run of hanja as long as the headword, anywhere in the entry."""
+    pairs = set()
+    with gzip.open(path, "rt", encoding="utf-8") as fh:
+        for line in fh:
+            if '"ko"' not in line:
+                continue
+            o = json.loads(line)
+            word = o.get("word") or ""
+            if o.get("lang_code") != "ko" or not RE_HANGUL_RUN.fullmatch(word):
+                continue
+            for run in RE_HANJA_RUN.findall(line):
+                if len(run) == len(word):
+                    pairs.add((canon(run), word))
+    return pairs
+
+
+def candidates(inter, canon, words, by_hangul, twins):
+    """{(spelling, hangul): rows} for the ordinary 우리말샘 words the
+    dictionary lacks. Names of places and people are not words here, and
+    another glyph form of a word it has (狀態, 状態) is that word."""
+    places = set(inter["rescued"]["words"])
+    out = {}
+    for key, rows in inter["words"].items():
+        spelling = canon(key)
+        if key in places or len(spelling) < 2:
+            continue
+        for row in rows:
+            hangul = row[2]
+            if (len(hangul) == len(spelling)
+                    and not (spelling in words and hangul in by_hangul)
+                    and not urimalsaem.RE_SURNAME.search(row[1])
+                    and not any(same_word(spelling, sp, twins)
+                                for sp in by_hangul.get(hangul, ()))):
+                out.setdefault((spelling, hangul), []).append(row)
+    return out
+
+
+def same_word(a, b, twins):
+    return len(a) == len(b) and all(
+        x == y or y in twins.get(x, ()) for x, y in zip(a, b))
+
+
+def shows_part(spelling, hangul, words, by_hangul, native):
+    """True when the first word a page finds in this hangul is a part of the
+    word and has a meaning in English."""
+    for i in range(len(hangul) - 1):
+        for end in range(len(hangul), i + 1, -1):
+            part = hangul[i:end]
+            if part == hangul:
+                continue
+            if part in by_hangul:
+                lead = by_hangul[part][0]
+                sense = next(s for s in words[lead] if s["hangul"] == part)
+                return bool(lead == spelling[i:end] and sense["glosses"]
+                            and not (sense.get("rare") or sense.get("lessCommon")))
+            if part in native:
+                return False
+    return False
+
+
+def inside(inter, spellings, canon):
+    """spelling -> how many other headwords contain it, 한자 parts of mixed
+    words included (결재하다)."""
+    heads = {(row[2], canon(key)) for key, rows in inter["words"].items()
+             for row in rows}
+    for key, found in inter["native_heads"].items():
+        for _, segs, _ in found:
+            if any(t == "한자" for _, t in segs):
+                heads.add((key.rpartition("|")[0], "".join(
+                    canon(urimalsaem.RE_WS.sub("", o)) if t == "한자" else " "
+                    for o, t in segs)))
+    lens = sorted({len(sp) for sp in spellings})
+    counts = collections.Counter()
+    for _, whole in heads:
+        counts.update({whole[i:i + n] for n in lens
+                       for i in range(len(whole) - n + 1)
+                       if n < len(whole) and whole[i:i + n] in spellings})
+    return counts
+
+
+def definition_counts(inter, particles):
+    """hangul -> occurrences in the definitions, a closing particle dropped."""
+    texts = {row[0]: row[1] for lane in ("words", "natives", "chars")
+             for rows in inter[lane].values() for row in rows}
+    tokens = collections.Counter()
+    for text in texts.values():
+        tokens.update(RE_HANGUL_RUN.findall(text))
+    counts = collections.Counter()
+    for word, n in tokens.items():
+        counts[word] += n
+        for i in range(2, len(word)):
+            if word[i:] in particles:
+                counts[word[:i]] += n
+    return counts
+
+
+def in_japanese(rank):
+    """0 for a word JMdict lacks, 1 to 3 for one it has, by sino.jmdict_rank."""
+    return 0 if rank is None else 1 + max(0, 50 - rank) / 25
+
+
+def select(inter, canon, words, by_hangul, native, is_form, subtitles,
+           particles, twins, wikt, japanese, idioms, read):
+    """The words to add -> [(spelling, hangul, rows, headwords that contain
+    it, whether it is in only because it was read)], likeliest first.
+    `words`, `by_hangul`, `native`: the dictionary as it is; `is_form`:
+    whether a hangul is also a form of one of its words; `twins`:
+    urimalsaem.parse_equivalence; `wikt`: kowikt_pairs; `japanese`: spelling
+    -> its sino.jmdict_rank; `idioms`: the four-character idioms of Chinese
+    and Japanese; `read`: words that were read and go in whatever their
+    score."""
+    found = candidates(inter, canon, words, by_hangul, twins)
+    had = {(sp, hangul) for _, hangul in found for sp in by_hangul.get(hangul, ())}
+    counts = inside(inter, {sp for sp, _ in [*found, *had]}, canon)
+    texts = definition_counts(inter, particles)
+    own = {pair: 2 * (pair in wikt) + math.log1p(counts[pair[0]])
+           for pair in [*found, *had]}
+    likely = {pair: score + in_japanese(japanese.get(pair[0]))
+              for pair, score in own.items()}
+    best = {}
+    for (_, hangul), score in likely.items():
+        best[hangul] = max(best.get(hangul, 0), score)
+    ranked = []
+    for spelling, hangul in found:
+        score, order = own[spelling, hangul], likely[spelling, hangul]
+        if (order == best[hangul]
+                and all(likely[sp, hangul] < order for sp in by_hangul.get(hangul, ()))
+                and hangul not in native and not is_form(hangul)):
+            score += (min(score, math.log1p(subtitles.get(hangul, 0)))
+                      + math.log1p(texts[hangul]))
+        earned = spelling in idioms or score >= MIN_SCORE and not shows_part(
+            spelling, hangul, words, by_hangul, native)
+        if earned or (spelling, hangul) in read:
+            ranked.append((order, spelling, hangul, not earned))
+    out, seen = [], {}
+    for _, spelling, hangul, only_read in sorted(
+            ranked, key=lambda t: (-t[0], t[1], t[2])):
+        same = seen.setdefault(hangul, [])
+        if not any(same_word(spelling, sp, twins) for sp in same):
+            same.append(spelling)
+            out.append((spelling, hangul, found[spelling, hangul],
+                        counts[spelling], only_read))
+    return out
