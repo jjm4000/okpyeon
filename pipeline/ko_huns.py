@@ -300,9 +300,9 @@ def define(chars_out, native_words, ko_words, canonical, own, wiktionary):
                     unused.pop((char, hun))
                     count["corrected"] += 1
                 pick = new
-            if pick and pick[1] not in [r[2] for r in rows]:
-                rows.append((hun, pick[0], pick[1],
-                             RE_FORMATION.sub("", pick[2])))
+            said = pick and RE_FORMATION.sub("", pick[2])
+            if pick and said not in [r[3] for r in rows]:
+                rows.append((hun, pick[0], pick[1], said))
         rows = rows[:U.CAP]
         if rows:
             defs = [r[3] for r in rows]

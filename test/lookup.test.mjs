@@ -5814,8 +5814,9 @@ await testAsync("smoke: real extension/data corpus resolves 國民 / 国 / 국�
       zones.m + zones.h + zones.a + zones.r,
       Object.keys(real.hanja.chars).length
     );
-    assert.ok(zones.m > 700 && zones.m <= 900, `${kind} data: m=${zones.m}`);
-    assert.ok(zones.h > 700 && zones.h <= 900, `${kind} data: h=${zones.h}`);
+    // 900 + 900, and one each for 晩 (beside 晚) and 玆 (beside 茲).
+    assert.equal(zones.m, 901, `${kind} data: m=${zones.m}`);
+    assert.equal(zones.h, 901, `${kind} data: h=${zones.h}`);
     assert.ok(zones.a >= 1000 && zones.a <= 3500, `${kind} data: a=${zones.a}`);
     assert.ok(zones.r > zones.a, `${kind} data: r=${zones.r} should be the largest zone`);
     eduNote = `lvl ${zones.m}m/${zones.h}h/${zones.a}a/${zones.r}r`;
@@ -6426,6 +6427,54 @@ await testAsync("variants: jōyō new forms, kyūjitai forms and 腦 reach their
   assert.equal(head("垣"), "char:垣");
   assert.equal(head("羔"), "char:羔");
   assert.ok(["m", "h"].includes(bundle.hanja.chars["衰"].lvl), bundle.hanja.chars["衰"].lvl);
+});
+
+await testAsync("characters: names, meanings, levels, other forms and sound parts (real data)", async () => {
+  let bundle, decomp;
+  try {
+    const rd = async (n) => JSON.parse(await readFile(join(dataDir, n), "utf8"));
+    bundle = { hanja: await rd("hanja.json"), words: await rd("words.json"),
+               variants: await rd("variants.json") };
+    decomp = await rd("decomp.json");
+  } catch (err) {
+    console.log(`      (skipped: data unreadable: ${err.code || err.name})`);
+    return;
+  }
+  const { chars } = bundle.hanja;
+  const { map, also } = bundle.variants;
+  const name = (c) => `${chars[c].eumhun[0].hun} ${chars[c].eumhun[0].eum}`;
+  for (const [c, want] of Object.entries({ 損: "덜 손", 三: "석 삼", 苦: "쓸 고", 幾: "몇 기",
+    諾: "허락할 낙", 累: "여러 루", 敦: "도타울 돈", 玆: "이 자" })) {
+    assert.equal(name(c), want);
+  }
+  for (const [c, want] of Object.entries({ 丹: "red", 片: "piece", 還: "return", 革: "reform",
+    部: "part", 裁: "judge", 紹: "introduce", 晩: "late" })) {
+    assert.ok(chars[c].glosses.slice(0, 2).join(" | ").includes(want), `${c} ${chars[c].glosses}`);
+  }
+  // The school list prints these three as 絕 毁 隷.
+  assert.deepEqual(["絶", "毀", "隸"].map((c) => chars[c].lvl), ["m", "h", "h"]);
+  // Two steps to the card, and a form no source links.
+  for (const [form, card] of Object.entries({ 饮: "飮", 乡: "鄕", 饼: "餠", 颠: "顚", 韧: "靭", 舗: "鋪",
+    恋: "戀", 税: "稅", 决: "決" })) {
+    assert.equal(lookup(form, bundle, {}).matches[0].canonical, card, form);
+  }
+  for (const w of ["恋人", "税金", "决定", "店舗", "労働"]) {
+    assert.equal(lookup(w, bundle, {}).matches[0].kind, "word", w);
+  }
+  // A form with a card of its own names the character it is written for. Every
+  // one of these words is reached by swapping those in.
+  for (const w of ["医院", "技术", "准备", "种类", "証明", "担当", "芸術", "予定", "机会", "公园"]) {
+    const forms = [...w].map((c) => [map[c] || c, ...(also[c] || "")]);
+    const spelled = forms[0].flatMap((a) => forms[1].map((b) => a + b));
+    assert.ok(spelled.some((s) => bundle.words.words[s]), `${w}: ${spelled}`);
+  }
+  const sound = (c) => {
+    const row = (decomp.parts[c] || [])[decomp.phon[c]] || [];
+    return row[1] || row[0];
+  };
+  for (const c of "常堂當賞") assert.equal(sound(c), "尙", c);
+  assert.equal(sound("營"), "熒");
+  assert.equal(sound("慈"), "茲");
 });
 
 await testAsync("lone syllables, fused particles and one-syllable hanja nouns (real data)", async () => {
