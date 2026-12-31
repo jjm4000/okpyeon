@@ -266,6 +266,22 @@
       api.query(".surface").textContent === "國", api.query(".surface").textContent);
     check("a card without other uses has no such note", !api.query(".canonical"));
 
+    // A word without an English definition shows its Korean one, and links to
+    // the dictionary that has it. One with English shows no Korean.
+    var koOnly = Object.assign({}, fake.__lookup("國民").matches[0],
+      { glosses: [], ko: { d: ["나라를 이루는 사람들."], s: 77 } });
+    api.showAt(anchor, [koOnly]);
+    check("a word without English shows its Korean definition",
+      api.query(".gloss-text").textContent === "나라를 이루는 사람들." &&
+      api.query(".glosses").lang === "ko" && !api.query(".ko-marker"),
+      api.panelText().slice(0, 60));
+    check("and links to its Korean entry",
+      /opendict\.korean\.go\.kr.*77/.test(api.query(".wiki").href), api.query(".wiki").href);
+    api.showAt(anchor, [Object.assign({}, koOnly, { glosses: ["the people"] })]);
+    check("a word with English keeps it, and its link",
+      api.query(".gloss-text").textContent === "The people" && /wiktionary/.test(api.query(".wiki").href),
+      api.query(".gloss-text").textContent + " " + api.query(".wiki").href);
+
     // Same rule inside a word group: 学生 → 學生 with component cards 學 / 生.
     api.showAt(anchor, fake.__lookup("学生").matches);
     check("nested component cards head with canonical glyphs 學生",
@@ -5998,6 +6014,26 @@
     check("word card: the rows follow the chosen spelling",
       firstGlyphs !== rowGlyphs() && rowGlyphs() === api.queryAll(".spell-chip")[1].textContent.slice(0, 2),
       firstGlyphs + " then " + rowGlyphs());
+    // Component words come before the characters of a long word, and only there.
+    var order = function () {
+      return api.queryAll(".parts .label, .part-row .p-hanja, .rows-label, .char-rows .r-glyph")
+        .map(function (n) { return n.textContent; }).join(" ");
+    };
+    var withParts = function (word, parts) {
+      var found = JSON.parse(JSON.stringify(fake.__lookup(word).matches));
+      found[0].parts = parts;
+      api.showAt(anchor, found, word);
+    };
+    withParts("민주주의", [{ type: "word", hanja: "民主", hangul: "민주", glosses: ["democracy"] },
+      { type: "word", hanja: "主義", hangul: "주의", glosses: ["doctrine"] }]);
+    check("word card: a long word shows its component words above its characters",
+      /^Component words 民主 主義 Component hanja /.test(order()), order());
+    withParts("민주주의", []);
+    check("word card: a long word without component words has no label over its characters",
+      !api.query(".rows-label") && !!api.query(".char-rows"), order());
+    withParts("국민", [{ type: "word", hanja: "國民", hangul: "국민", glosses: ["people"] }]);
+    check("word card: a short word keeps its characters first",
+      /^國 民 Component words/.test(order()) && !api.query(".rows-label"), order());
     api.setSettings({ nativeWords: true });
     var procRows = await sendNative("가공되다");
     api.showAt(anchor, procRows.matches, "가공되다", null, procRows.nativeMatches);

@@ -710,6 +710,14 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
     already. Ranked by sense order and subtitle counts, 학교, 물, 먹다 and 눈
     all lead; "mom" finds nothing useful, since 엄마 says "mum". An English
     word can also be a typed sound ("son" is 손), so both have to show.
+  - English definitions for the 26,000 hanja words that have none (결재, 고엽),
+    translated from their 우리말샘 definitions, not from memory. The commonest first.
+    A second reader checks each one without seeing the first one's reasons, and where
+    the two disagree the card keeps the Korean definition. Measure the errors on a
+    random sample before anything ships. The listing and the data license have to say
+    that these are machine translations. They need a file of their own (5 MB limit),
+    and search in English needs them. About 8,700 words left out because a part of
+    them has a meaning (손해배상, 공소시효) could then join.
   - Finding a character by its parts: 氵靑 offers 淸. Common characters have to
     come first, since 人 and 木 together match over a thousand.
   - English meanings that are missing or broken for about 60 characters: 革 has no

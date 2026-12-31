@@ -5375,6 +5375,31 @@ const workerNative = {
   },
 };
 
+await testAsync("words without English: only they get a Korean definition, and only then is it loaded", async () => {
+  const { wantsKoForWords, attachKoToWords } = await import("../extension/background.js");
+  const word = (canonical, glosses) => ({ kind: "word", canonical, glosses });
+  const native = (glosses, parts) => ({ kind: "native", word: "심심하다", pos: "adj", glosses, ...(parts && { parts }) });
+  const table = {
+    words: { 決裁: { d: ["승인함."], s: 1 }, 國民: { d: ["국민의 뜻."], s: 2 }, 甚深: { d: ["깊다."], s: 3 } },
+    chars: { 決: { d: ["정하다."] } }, natives: { "심심하다|adj": { d: ["지루하다."], s: 4 }, "심심하다|adj|甚深": { d: ["간절하다."], s: 5 } },
+  };
+  const plain = { ok: true, matches: [word("國民", ["people"])], nativeMatches: [native(["bored"])] };
+  assert.equal(wantsKoForWords(plain), false);
+  assert.equal(wantsKoForWords({ ok: false, error: "x" }), false);
+  const char = { kind: "char", canonical: "決", glosses: [] };
+  assert.equal(wantsKoForWords({ ok: true, matches: [char] }), false, "a character has its hun");
+  const nested = { ok: true, matches: [word("甚深", [])] };
+  const res = {
+    ok: true, matches: [word("決裁", []), word("國民", ["people"]), char],
+    nativeMatches: [native(["bored"]), native([], [{ hanja: "甚深", hangul: "심심", lookup: nested }])],
+  };
+  assert.equal(wantsKoForWords(res), true);
+  attachKoToWords(res, table);
+  assert.deepEqual(res.matches.map((m) => m.ko?.s), [1, undefined, undefined]);
+  assert.deepEqual(res.nativeMatches.map((m) => m.ko?.s), [undefined, 5], "the second row takes its own");
+  assert.equal(nested.matches[0].ko.s, 3, "a nested word too");
+});
+
 await testAsync("hybrid card depth: the worker path builds the sub-lookups from its own tables", async () => {
   const { handleLookup } = await import("../extension/background.js");
   const realFetch = globalThis.fetch;

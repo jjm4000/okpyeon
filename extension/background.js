@@ -372,13 +372,7 @@ export function attachKo(result, ko) {
       attachKoRows(match.candidates, guarded, "char");
     }
   }
-  const natives = (Array.isArray(result.nativeMatches) ? result.nativeMatches : []).filter(
-    (match) => match && typeof match === "object" && match.kind === "native" &&
-      typeof match.word === "string" && typeof match.pos === "string");
-  for (const match of natives) {
-    const rows = natives.filter((other) => other.word === match.word);
-    const key = nativeKoKeys(match.word, rows)[rows.indexOf(match)];
-    const entry = koEntry(guarded.natives, key);
+  for (const [match, entry] of nativeKoEntries(result, guarded)) {
     if (entry !== null) match.ko = entry;
     attachKoRows(match.parts, guarded, "word");
     for (const part of Array.isArray(match.parts) ? match.parts : []) {
@@ -386,6 +380,56 @@ export function attachKo(result, ko) {
       if (typeof part.pos !== "string") continue;
       const partEntry = koEntry(guarded.natives, `${part.hangul}|${part.pos}`);
       if (partEntry !== null) part.ko = partEntry;
+    }
+  }
+  return result;
+}
+
+/** Every native match of a response with its Korean entry, or null. */
+function nativeKoEntries(result, ko) {
+  const natives = (Array.isArray(result.nativeMatches) ? result.nativeMatches : []).filter(
+    (match) => match && typeof match === "object" && match.kind === "native" &&
+      typeof match.word === "string" && typeof match.pos === "string");
+  return natives.map((match) => {
+    const rows = natives.filter((other) => other.word === match.word);
+    const key = nativeKoKeys(match.word, rows)[rows.indexOf(match)];
+    return [match, koEntry(ko.natives, key)];
+  });
+}
+
+/** True for a word or native match, or a saved row of one, without an English definition. */
+function lacksEnglish(row) {
+  return row !== null && typeof row === "object" && row.kind !== "char" &&
+    Array.isArray(row.glosses) && row.glosses.length === 0;
+}
+
+/** The response itself and the sub-response of every hybrid part in it. */
+function responsesIn(result) {
+  const parts = (Array.isArray(result?.nativeMatches) ? result.nativeMatches : [])
+    .flatMap((match) => (Array.isArray(match?.parts) ? match.parts : []));
+  return [result, ...parts.map((part) => part?.lookup)].filter(Boolean);
+}
+
+/** Whether an answer holds a word that only a Korean definition can explain. */
+export function wantsKoForWords(result) {
+  return responsesIn(result).some((r) =>
+    [...(r.matches ?? []), ...(r.nativeMatches ?? [])].some(lacksEnglish));
+}
+
+/**
+ * Words without English ADDENDUM: the Korean entry for the words of an
+ * unflagged response that have no English definition, and for no other.
+ */
+export function attachKoToWords(result, ko) {
+  const guarded = guardKo(ko);
+  for (const response of responsesIn(result)) {
+    for (const match of response.matches ?? []) {
+      if (match?.kind !== "word" || !lacksEnglish(match)) continue;
+      const entry = koEntry(guarded.words, match.canonical);
+      if (entry !== null) match.ko = entry;
+    }
+    for (const [match, entry] of nativeKoEntries(response, guarded)) {
+      if (entry !== null && lacksEnglish(match)) match.ko = entry;
     }
   }
   return result;
@@ -755,7 +799,10 @@ export async function handleLookup(text, interpret, native, sino, ko, at) {
       ko: await koLoad,
       getFoundInIndex: () => getFoundInIndex(data),
     };
-    return answerLookup(text, { interpret, native: flagged, at }, bundle, tables);
+    const answer = answerLookup(text, { interpret, native: flagged, at }, bundle, tables);
+    return ko !== true && wantsKoForWords(answer)
+      ? attachKoToWords(answer, await koForRequest())
+      : answer;
   } catch (err) {
     return { ok: false, error: toErrorMessage(err) };
   }
@@ -1133,6 +1180,18 @@ async function savedJoinData(items) {
 }
 
 /**
+ * Saved items joined against `data`. With `ko` every row carries its Korean
+ * entry; without it, only the words that have no English definition do.
+ */
+async function joinSaved(items, data, ko) {
+  if (ko === true) return joinItems(items, { ...data, ko: await koForRequest() });
+  const rows = joinItems(items, data);
+  if (!rows.some(lacksEnglish)) return rows;
+  const korean = joinItems(items, { ...data, ko: await koForRequest() });
+  return rows.map((row, i) => (lacksEnglish(row) ? korean[i] : row));
+}
+
+/**
  * {type:"savedGet"} → the folder list plus every saved item PRE-JOINED against
  * the live data cache (identity-only storage, joined at read time).
  * @returns {Promise<{ok:true, folders:object[], items:object[]}|{ok:false, error:string}>}
@@ -1143,9 +1202,8 @@ export async function handleSavedGet(ko) {
     const data = await savedJoinData(state.items);
     // Korean language mode ADDENDUM: the same client-set flag as lookups.
     // A flagged request's rows carry their Korean entry, so the saved view
-    // can show the first sense; unflagged rows are unchanged.
-    const joinData = ko === true ? { ...data, ko: await koForRequest() } : data;
-    return { ok: true, folders: state.folders, items: joinItems(state.items, joinData) };
+    // can show the first sense.
+    return { ok: true, folders: state.folders, items: await joinSaved(state.items, data, ko) };
   });
 }
 
@@ -1552,17 +1610,15 @@ export async function handleSavedExport(selection, format) {
     // fetches it, whatever the format; a missing or malformed file degrades
     // to an empty table and empty fields, like the lookup path.
     const csv = format === "csv";
-    let joinData = exportWantsSino(settings)
+    const joinData = exportWantsSino(settings)
       ? { ...data, sino: await getSino().catch(() => guardSino(null)) }
       : data;
     // Korean fetch gate (Korean language mode ADDENDUM): ko.json rides into
     // the join only under 한국어 with a definitions field in play, so the
     // definition fields emit what the cards show. Rows the table lacks keep
     // their English definitions, like the cards' fallback.
-    if (exportWantsKo(settings, csv ? "csv" : "anki")) {
-      joinData = { ...joinData, ko: await koForRequest() };
-    }
-    const rows = joinItems(resolveExportSelection(state, selection), joinData);
+    const rows = await joinSaved(resolveExportSelection(state, selection), joinData,
+      exportWantsKo(settings, csv ? "csv" : "anki"));
     const skipped = rows.filter((row) => row.missing === true).length;
     const text = await exportText(settings.language);
     const body = csv

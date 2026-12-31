@@ -569,6 +569,9 @@
   "link_github": {
     "message": "GitHub ↗"
   },
+  "link_review": {
+    "message": "Write a review ↗"
+  },
   "page_title": {
     "message": "Okpyeon: Hanja search"
   },
