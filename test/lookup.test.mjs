@@ -6525,6 +6525,41 @@ await testAsync("start word: a native word at the start keeps its syllables from
   assert.ok(say("다음주에", false).hanja.includes("飮酒"));
 });
 
+await testAsync("homographs: the everyday word leads its hangul, and only a word with a rival is flagged (real data)", async () => {
+  let bundle;
+  try {
+    const rd = async (n) => JSON.parse(await readFile(join(dataDir, n), "utf8"));
+    bundle = { hanja: await rd("hanja.json"), words: await rd("words.json"),
+               variants: await rd("variants.json"), native: await rd("native.json") };
+  } catch (err) {
+    console.log(`      (skipped: data unreadable: ${err.code || err.name})`);
+    return;
+  }
+  const words = (t) => (lookup(t, bundle, { native: true }).matches || []).filter((m) => m.kind === "word");
+  const flagged = (m) => m.rare === true || m.lessCommon === true;
+  // SPEC "Which word leads for a hangul": the hanja word a reader means.
+  for (const [hangul, lead] of Object.entries({
+    사고: "事故", 감정: "感情", 주장: "主張", 발전: "發展", 전기: "電氣", 정상: "正常", 수요: "需要",
+    주의: "注意", 정당: "政黨", 의원: "議員", 천국: "天國", 용기: "勇氣", 부자: "富者", 인상: "印象",
+    인력: "人力", 전직: "前職", 시청: "市廳", 고시: "考試", 식전: "食前", 뇌사: "腦死",
+    결정: "決定", 보고: "報告", 광주: "光州", 대구: "大邱", 증인: "證人",
+    // Behind an obscure native homonym: 시위 (bowstring), 정지 (kitchen).
+    시위: "示威", 부산: "釜山", 정지: "停止", 미소: "微笑", 전국: "全國", 연장: "延長", 성공적: "成功的",
+  })) {
+    const first = words(hangul)[0];
+    assert.equal(first && first.canonical, lead, hangul);
+    assert.ok(!flagged(first), `${lead} leads ${hangul} and carries no flag`);
+  }
+  // An everyday native word keeps its lead: every hanja word is flagged.
+  for (const hangul of ["사랑", "조각", "여우", "금세"]) assert.ok(words(hangul).every(flagged), hangul);
+  // The flags speak of another word, so a word without one has none.
+  for (const hangul of ["고사성어", "개정판", "경험치", "가시화"]) assert.ok(words(hangul).every((m) => !flagged(m)), hangul);
+  // 屍姦 was the second card for 시간.
+  const last = words("시간").at(-1);
+  assert.equal(last.canonical, "屍姦");
+  assert.ok(flagged(last));
+});
+
 await testAsync("variants: jōyō new forms, kyūjitai forms and 腦 reach their Korean cards (real data)", async () => {
   let bundle;
   try {

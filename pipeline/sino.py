@@ -985,10 +985,12 @@ def build(chars, variants, words_ko, joyo_text, readings_text,
             if not ons:
                 return None       # kun-only joyo char: no Sino sound to show
             restricted = joyo_restricted.get(jf, set())
-            # source order: table order, restricted trailing unless the
-            # corpus promotes them (the weight term below)
+            # The table's order is the standard one, its restricted readings
+            # last. The word list is too small to correct it: 納得 alone put
+            # ナッ before ノウ, 女房 ニョウ before ジョ.
             base = ([r for r in ons if r not in restricted]
                     + [r for r in ons if r in restricted])
+            wgt = {}
             tier_of[cc] = 1
         else:
             wl = words2.get(cc)
@@ -998,6 +1000,7 @@ def build(chars, variants, words_ko, joyo_text, readings_text,
                     if len(wl.get(r, ())) >= TIER2_MIN_WORDS]
             if not base:
                 return None
+            wgt = votes2.get(cc, {})
             tier_of[cc] = 2
         eums = norm_eums(cc)
         if len(eums) == 1:
@@ -1009,7 +1012,6 @@ def build(chars, variants, words_ko, joyo_text, readings_text,
             assign = {on: eum for eum, on, _ in got}
         pos = {e: i for i, e in enumerate(eums)}
         src = {r: i for i, r in enumerate(base)}
-        wgt = votes2.get(cc, {})
 
         def key(r):
             e = assign.get(r)
