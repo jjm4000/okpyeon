@@ -388,6 +388,14 @@
       page.className = "example-page";
       page.textContent = t("example.page", { KEY: /Mac/.test(navigator.platform) ? "Option" : "Alt" });
       box.appendChild(page);
+      // Chrome puts the popup only into pages loaded after the install;
+      // Firefox (no chrome.sidePanel) also reaches the tabs already open.
+      if (typeof chrome === "undefined" || !chrome.runtime || chrome.sidePanel) {
+        var reload = document.createElement("p");
+        reload.className = "example-page";
+        reload.textContent = t("example.reload");
+        box.appendChild(reload);
+      }
       box.hidden = false;
     }
 

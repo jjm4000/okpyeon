@@ -3,10 +3,11 @@
     python pipeline/make_screenshots.py
 
 Writes two sets from the same scene definitions: the English UI to
-screenshots/1-character-lookup.png through 9-decomposition.png, and the Korean
-UI (the 한국어 language setting: Korean menus, Korean definitions, 우리말샘
-source links) to screenshots/ko/ under the same nine names. Every file is
-1280x800 24-bit RGB with no alpha channel, which is what the store accepts.
+screenshots/, and the Korean UI (the 한국어 language setting: Korean menus,
+Korean definitions, 우리말샘 source links) to screenshots/ko/. The files are
+numbered in the order of the store page (ORDER), which takes the first five;
+the README uses some of the rest. Every file is 1280x800 24-bit RGB with no
+alpha channel, which is what the store accepts.
 The promotional tiles are a separate script (make_promo.py); this one only
 touches the numbered shots.
 
@@ -31,14 +32,10 @@ This script then:
   3. captures each scene in its own tab, with the viewport size set BEFORE
      navigation (content.js hides the popup on resize, so a late resize would
      empty the shot),
-  4. mounts the side-panel shots alone, centered on a quiet neutral backdrop
-     (the panel is those shots' whole subject; a page beside it only shrank
-     it), keeping the page-beside-panel composite path for any future shot
-     that needs it,
+  4. docks the sidebar beside a page, or mounts it alone on a quiet backdrop
+     when it is the whole subject,
   5. asserts, per shot, both what the DOM says (the popup is up, the variant
-     note rendered, the settings view mounted) and what the pixels say (exact
-     size, RGB, no alpha, the corner seal actually visible where it is the
-     point of the shot),
+     note rendered) and what the picture is (exact size, RGB, no alpha),
   6. and only then moves the files into screenshots/ (or screenshots/ko/).
      Any failed assertion leaves the committed sets untouched.
 
@@ -53,7 +50,7 @@ vacuously under English.
 Flags
 -----
     --lang en|ko|both   which set(s) to regenerate (default both)
-    --only 3,8          regenerate just these shots (still writes atomically)
+    --only parts,character  regenerate just these shots (still writes atomically)
     --keep-temp         leave the working directory in place for inspection
 """
 
@@ -77,39 +74,25 @@ OUT_DIRS = {"en": OUT_DIR, "ko": OUT_DIR / "ko"}
 STAGE_DIR = "pipeline/screenshots"
 
 SHOT_W, SHOT_H = 1280, 800
-# A side panel defaults to 360 wide; Chrome draws a 1px separator, leaving 919
-# for the page. 919 + 1 + 360 = 1280. The panel is user-resizable, so a shot
-# may override the split with "panel_w". A shot may also set "dark": True to
-# capture under prefers-color-scheme: dark (both staging pages and all the
-# product surfaces restyle themselves).
+# The store shows a shot at half its size, where 13px text is a smudge. So a
+# shot is an 800x500 window at 1.6, which keeps every size whole. A shot may
+# set "dark": True to capture under prefers-color-scheme: dark (both staging
+# pages and all the product surfaces restyle themselves).
+ZOOM = 1.6
+# Chrome opens its side panel 360 wide.
 PANEL_W = 360
 SEPARATOR = (218, 220, 224)
 SEPARATOR_DARK = (60, 64, 67)
 
-# A "solo" shot mounts the panel alone: captured 640 wide and canvas-height
-# minus the margins tall, centered on a flat neutral backdrop. The backdrop
-# (#e9ebef) must sit far enough under the panel's white that the panel reads
-# as a card; the border is rgba(0,0,0,0.12) flattened onto the backdrop, and
-# the halo is a 3px band of fainter grey standing in for a shadow.
-SOLO_PANEL_W = 640
-SOLO_MARGIN = 24
-SOLO_PANEL_H = SHOT_H - 2 * SOLO_MARGIN
+# A "solo" shot is the sidebar alone, 400x470, centered on a flat backdrop.
+# The backdrop must sit far enough under the panel's white that the panel
+# reads as a card; the border is rgba(0,0,0,0.12) flattened onto it, and the
+# halo a band of fainter grey standing in for a shadow.
+SOLO_W, SOLO_H = 400, 470
 SOLO_BACKDROP = (233, 235, 239)
 SOLO_BORDER = (205, 207, 210)
 SOLO_HALO = (224, 226, 230)
-# The halo ring is 4px deep, so the tallest mount the canvas can hold is the
-# canvas minus one ring top and bottom. A solo shot whose view is taller than
-# that sets "solo_h" (CSS pixels): the tab is that tall and Chrome rasterizes
-# it at SOLO_TALL_H / solo_h, so the whole view lands in the frame at one
-# scale and the mount stays plain PIL.
 SOLO_RING = 4
-SOLO_TALL_H = SHOT_H - 2 * SOLO_RING
-
-# The store shows a shot at half its size, where 13px text is a smudge. Page
-# shots are an 800x500 window at 1.6, and so are the sidebar's search shots
-# (400x470, close to its real width); 1.6 keeps every size whole.
-ZOOM = 1.6
-SOLO_ZOOM_H = round(SOLO_PANEL_H / ZOOM)
 
 
 # --------------------------------------------------------------------------
@@ -204,187 +187,82 @@ MADE_OF = L("Made of", "짜임")
 COMPOUNDS = L("Compounds", "단어")
 LEVEL_MIDDLE = L("Middle school", "중학")
 MARKER_JA = L("JP", "일")
-MARKER_ZH = L("CN", "중")
-SAVED_ALL = L("All (13)", "전체 (13)")
-SAVED_DELETE = L("Delete", "삭제")
-GROUP_SEARCH = L("Search", "검색")
-GROUP_READINGS = L("Readings", "읽기")
-GROUP_ANKI = L("Anki export", "Anki 내보내기")
-LANGUAGE_CHOICE = L("English", "한국어")
+EXPORT = L("Export", "내보내기")
 
 
-def sino_line(ja, zh):
-    """The reading sub-line's text: marker, readings, marker, readings, with
-    the markers from the language's table."""
-    return {lang: f"{word(MARKER_JA, lang)}{ja}·{word(MARKER_ZH, lang)}{zh}"
-            for lang in ("en", "ko")}
+# The Japanese and Chinese readings are off by default, so most shots go without.
+NO_READINGS = ("no Japanese or Chinese readings",
+               '!globalThis.__hanjaHover.query(".sino-line")')
 
 
 SHOTS = [
     {
-        "n": 1,
-        "name": "1-character-lookup.png",
+        "slug": "korean-word",
         "kind": "page",
-        # 天 highlighted in the opening paragraph: one character, its eumhun,
-        # its glosses and the compounds it builds. 天 replaced 學 for variety
-        # (學生 already fronts the Japanese shot) and won on glyph simplicity
-        # and compound appeal (천사, 천재).
-        # 1.2: both readings toggles seeded, so the card carries its muted
-        # JP テン · CN tiān sub-line inside the same composition.
-        "page": {"scene": "1", "scroll": 304, "set": "jaReadings,zhReadings"},
-        "checks": [POPUP_UP, head_is("天"),
-                   has_text("compounds listed", ".compounds .cpd-hangul", "천사"),
-                   has_text("compounds label", ".label", COMPOUNDS),
-                   text_is("reading sub-line carries both languages",
-                           'globalThis.__hanjaHover.query(".sino-line").textContent',
-                           sino_line("テン", "tiān")),
-                   KO_DEFINITION, KO_SOURCE_LINK],
-    },
-    {
-        "n": 2,
-        "name": "2-hangul-reverse-lookup.png",
-        # 국민 (hangul) highlighted: the hangul-to-hanja direction. Captured
-        # dark: one shot of the five-store set answers "does it do dark mode",
-        # and this one reads best inverted.
-        # 1.2: readings seeded. 1.6: the popup lists 國 and 民 one row each.
-        "kind": "page",
-        "dark": True,
-        "page": {"scene": "2", "scroll": 294, "set": "jaReadings,zhReadings"},
+        # 국민 highlighted: a Korean word and the hanja behind it. First in both
+        # sets: two of the three users who reviewed the listing would have
+        # installed at this one, and one took 天 alone for a children's tool.
+        "page": {"scene": "2", "scroll": 294},
         "checks": [POPUP_UP, head_is("國民"),
                    has_text("hangul headline", ".card .hangul", "국민"),
                    has_text("a row for 國", ".char-rows .reading-row", "나라 국"),
                    has_text("a row for 民", ".char-rows .reading-row", "백성 민"),
-                   has_text("reading line", ".card .sino-line", "こくみん"),
-                   KO_DEFINITION, KO_SOURCE_LINK],
+                   NO_READINGS, KO_DEFINITION, KO_SOURCE_LINK],
     },
     {
-        "n": 3,
-        "name": "3-recursive-breakdown.png",
-        # 자본 highlighted, then "used in larger words" opened and 資本主義
-        # followed: the popup's own navigation, two levels deep.
+        "slug": "character",
         "kind": "page",
-        "page": {"scene": "3", "scroll": 512},
+        # 天: one character, its eumhun, its meanings and the words it builds.
+        "page": {"scene": "1", "scroll": 304},
+        "checks": [POPUP_UP, head_is("天"),
+                   has_text("compounds listed", ".compounds .cpd-hangul", "천사"),
+                   has_text("compounds label", ".label", COMPOUNDS),
+                   NO_READINGS, KO_DEFINITION, KO_SOURCE_LINK],
+    },
+    {
+        "slug": "long-word",
+        "kind": "page",
+        # 자본주의: a long word split into the words and characters in it.
+        "page": {"scene": "3", "scroll": 470},
         "checks": [POPUP_UP, head_is("資本主義"),
-                   ("breadcrumb trail present",
-                    '!!globalThis.__hanjaHover.query(".crumbs .crumb")'),
-                   KO_DEFINITION, KO_SOURCE_LINK],
+                   has_text("the words it is made of", ".part-row", "資本"),
+                   NO_READINGS, KO_DEFINITION, KO_SOURCE_LINK],
     },
     {
-        "n": 4,
-        "name": "4-homophone-browse.png",
-        # A single hangul syllable, 국: every hanja read that way.
-        "kind": "page",
-        "page": {"scene": "4", "scroll": 727, "bottom": 34},
-        "checks": [POPUP_UP,
-                   ("several hanja share the reading",
-                    'globalThis.__hanjaHover.queryAll(".reading-row").length >= 3'),
-                   has_text("國 among them", ".reading-row", "國"),
-                   has_text("a level chip reads in the UI language",
-                            ".reading-row .edu-badge", LEVEL_MIDDLE),
-                   # No card here, so the Korean proof is the row gloss: under
-                   # 한국어 a row with a Korean entry shows its first sense.
-                   ko_only(("a Korean row gloss is on screen",
-                            '[...globalThis.__hanjaHover.queryAll(".reading-row .r-gloss")]'
-                            ".some((n) => /[가-힣]/.test(n.textContent))"))],
+        "slug": "sidebar-search",
+        "kind": "composite",
+        # The sidebar beside a page, the way it is used. 사기 is a word an
+        # adult hesitates over: fraud, morale and porcelain sound the same.
+        "page": {"scene": "0", "scroll": 0},
+        "panel": {"view": "search", "q": "사기"},
+        "checks": [
+            has_text("詐欺 listed", ".spell-chip", "詐欺"),
+            has_text("士氣 listed", ".spell-chip", "士氣"),
+            text_is("All words is the active pill",
+                    'document.querySelector(".scope-pill--active").textContent',
+                    ALL_WORDS),
+            KO_DEFINITION],
     },
     {
-        "n": 5,
-        "name": "5-sidebar-search.png",
+        "slug": "saved-words",
         "kind": "solo",
-        "solo_h": SOLO_ZOOM_H,
-        "panel": {"view": "search", "q": "국민", "set": "nativeWords"},
-        # Solo mount: the panel is the subject, so no article shares the frame.
-        # The search view renders through content.js, so its nodes live in the
-        # embedded panel's shadow root and only its own query hook sees them.
-        # 1.2: nativeWords seeded, so the scope pills sit above the results, in
-        # the panel page's own light DOM (hence document.* checks), All words
-        # active as the fresh-open default. 국민 is Sino-Korean, so the result
-        # list itself is unchanged.
-        # 國's Made of row pins 或 as the phonetic component (dotted
-        # underline); the shot must carry the pin.
-        "checks": [head_is("國民"),
-                   has_text("component cards", ".card .surface", "民"),
-                   ("component section present",
-                    '!!globalThis.__hanjaHover.query(".components")'),
-                   has_text("made-of row label", ".madeof-text", MADE_OF),
-                   ("國's made-of row pins its phonetic component",
-                    '!!globalThis.__hanjaHover.query(".card.component .madeof-glyph.phon")'),
-                   ("both scope pills render",
-                    'document.querySelectorAll(".scopebar .scope-pill")'
-                    ".length === 2"),
-                   text_is("All words is the active pill",
-                           'document.querySelector(".scope-pill--active").textContent',
-                           ALL_WORDS),
-                   KO_DEFINITION, KO_SOURCE_LINK],
-    },
-    {
-        "n": 6,
-        "name": "6-saved-words.png",
-        "kind": "solo",
-        # Solo mount: the panel is the subject, so no article shares the frame.
-        # Five rendered rows is the most the seal's room rule tolerates in the
-        # 752px solo viewport (254px of room; a sixth row leaves 202 where the
-        # rule wants 230), so the expanded folder is the five-row exam one and
-        # the other two are collapsed, which is also the honest picture of a
-        # library with three folders in it. 1.5: native words are on by
-        # default, so the scope pills sit under the search box in every view
-        # and take 24px of that room; the mount is the tallest the canvas
-        # holds at 1:1 (SOLO_TALL_H), which gives it back.
-        "solo_h": SOLO_TALL_H,
-        "panel": {"view": "saved", "collapse": "Saved,교과서"},
+        # One folder open and two closed, with the row that has Export in frame.
+        "panel": {"view": "saved", "collapse": "f0,f1"},
         "checks": [
             panel_has("saved view mounted", ".view--saved"),
-            ("seal has room", 'document.querySelector(".view--saved")'
-                              '.classList.contains("view--roomy")'),
-            panel_has("filter reads All (13)", ".saved-bar", SAVED_ALL),
-            panel_has("delete action present", ".saved-actions", SAVED_DELETE),
             panel_has("expanded folder rows", ".saved-row", "經濟"),
-        ],
-        "pixels": "seal",
-    },
-    {
-        "n": 7,
-        "name": "7-settings.png",
-        "kind": "solo",
-        "panel": {"view": "settings"},
-        # Solo mount: the panel is the subject, so no article shares the frame.
-        # 1.2 made this view taller (the Search and Readings groups, the
-        # about footer), and the product's own room rule now retires the seal:
-        # the room under the content falls far short of the 230 the rule wants.
-        # The seal checks left with it. The Language group (a segmented
-        # control) then pushed the about footer to 839px under English and
-        # 823px under 한국어, past any 1:1 mount the 800px frame can hold, so
-        # this shot alone captures an 880px CSS viewport rasterized to fit
-        # (see SOLO_TALL_H). 1.5 added the recent lookups row, the Sites group
-        # and (native words on by default) the scope pills, so the footer now
-        # sits near 1,060px; fitting it would rasterize the text at 73%. The
-        # frame stays at 900 and the view runs past it, Sites below the fold,
-        # the way the sidebar scrolls; the bound now proves Anki export is in.
-        "solo_h": 900,
-        "checks": [
-            panel_has("settings view mounted", ".view--settings"),
-            panel_has("anki export section", ".view--settings", GROUP_ANKI),
-            panel_has("language group present", ".settings-group",
-                      "Language / 언어"),
-            text_is("the UI language is the checked segment",
-                    'document.querySelector(".settings-segment[aria-checked=\\"true\\"]")'
-                    ".textContent", LANGUAGE_CHOICE),
-            panel_has("search group present", ".settings-group", GROUP_SEARCH),
-            panel_has("character cards group present", ".settings-group",
-                      GROUP_READINGS),
-            ("the Anki export group's last row is in frame",
-             'document.querySelector(".settings-row[data-key=\\"anki.charBack\\"]")'
+            panel_has("export button", ".saved-export", EXPORT),
+            ("the export row is in frame",
+             'document.querySelector(".saved-export")'
              ".getBoundingClientRect().bottom < innerHeight"),
         ],
     },
     {
-        "n": 8,
-        "name": "8-japanese-lookup.png",
+        "slug": "japanese-page",
         "kind": "page",
-        # A Japanese page: 学生 highlighted resolves to the canonical 學生, and
-        # the variant note that says so is the whole point of the shot.
-        # 1.2: readings seeded, the natural fit: the JP line sits beside
-        # Japanese body text.
+        # 学生 on a Japanese page opens 學生, and the note under it says so. The
+        # one shot with the Japanese and Chinese readings, which are off by
+        # default.
         "page": {"scene": "5", "scroll": 284, "set": "jaReadings,zhReadings"},
         "checks": [
             POPUP_UP,
@@ -402,24 +280,14 @@ SHOTS = [
         ],
     },
     {
-        "n": 9,
-        "name": "9-decomposition.png",
+        "slug": "parts",
         "kind": "solo",
-        # Solo mount: the panel is the subject, so no article shares the frame.
-        # 樂 searched in the panel, its "Made of" row opened: four parts with
-        # their readings (幺's arrives via the readings[0] fallback), and the
-        # "Part of" row underneath — 樂 is inside 9 characters, 藥 among them.
-        # Replaced 學 here for variety: 學生 already fronts the Japanese shot.
-        # 1.2: readings seeded; 樂 is the set's richest entry, two readings in
-        # each language, aligned pairwise (악 ↔ ガク ↔ yuè).
-        "solo_h": SOLO_ZOOM_H,
-        "panel": {"view": "search", "q": "樂", "expand": "madeof",
-                  "set": "jaReadings,zhReadings"},
+        # 樂 with its "Made of" row open: four parts with their names, and the
+        # row underneath that leads to the 9 characters 樂 is inside.
+        "panel": {"view": "search", "q": "樂", "expand": "madeof"},
         "checks": [
             head_is("樂"),
-            text_is("reading line reads both languages in display order",
-                    'globalThis.__hanjaHover.query(".sino-line").textContent',
-                    sino_line("ガク·ラク", "yuè·lè")),
+            NO_READINGS,
             has_text("made-of row label", ".madeof-text", MADE_OF),
             ("made-of row is open",
              'globalThis.__hanjaHover.query(".madeof-row")'
@@ -428,24 +296,48 @@ SHOTS = [
              '!globalThis.__hanjaHover.query(".madeof-list").hidden'),
             ("four part rows",
              'globalThis.__hanjaHover.queryAll(".madeof-part").length === 4'),
-            # Every row must carry a reading: a bare glyph in the shot would
-            # advertise the feature failing to join.
-            ("every part row reads as a character",
-             '[...globalThis.__hanjaHover.queryAll(".madeof-part")]'
-             '.every((n) => n.classList.contains("nav") &&'
-             ' (n.querySelector(".r-eumhun") || {}).textContent)'),
+            # Every row must carry a name: a bare sound would look like an error.
+            has_text("작을 요 among the parts", ".madeof-part", "작을 요"),
             has_text("나무 목 among the parts", ".madeof-part", "나무 목"),
-            ("part-of row present",
-             '!!globalThis.__hanjaHover.query(".foundin-row")'),
-            ("part-of names a plausible count",
-             '(globalThis.__hanjaHover.query(".foundin-row b").textContent | 0) >= 1'),
             ("the whole section is in frame",
              'globalThis.__hanjaHover.query(".foundin-row")'
              ".getBoundingClientRect().bottom < innerHeight"),
             KO_DEFINITION, KO_SOURCE_LINK,
         ],
     },
+    {
+        "slug": "same-sound",
+        "kind": "page",
+        # A single syllable, 국: every hanja read that way.
+        "page": {"scene": "4", "scroll": 640, "bottom": 34},
+        "checks": [POPUP_UP,
+                   ("several hanja share the reading",
+                    'globalThis.__hanjaHover.queryAll(".reading-row").length >= 3'),
+                   has_text("國 among them", ".reading-row", "國"),
+                   has_text("a level chip reads in the UI language",
+                            ".reading-row .edu-badge", LEVEL_MIDDLE)],
+    },
+    {
+        "slug": "dark-mode",
+        "kind": "page",
+        "dark": True,
+        "page": {"scene": "2", "scroll": 294},
+        "checks": [POPUP_UP, head_is("國民"), KO_DEFINITION, KO_SOURCE_LINK],
+    },
 ]
+
+# The order of each set; the store takes the first five. English readers get
+# the Anki export, Korean readers the Japanese page.
+ORDER = {
+    "en": ("korean-word", "character", "long-word", "sidebar-search", "saved-words",
+           "japanese-page", "parts", "same-sound", "dark-mode"),
+    "ko": ("korean-word", "character", "long-word", "sidebar-search", "japanese-page",
+           "saved-words", "parts", "same-sound", "dark-mode"),
+}
+
+
+def file_name(shot, lang):
+    return f"{ORDER[lang].index(shot['slug']) + 1}-{shot['slug']}.png"
 
 
 # The popup's menu names the site ("Disable on <host>"), so the staged
@@ -497,12 +389,13 @@ def capture(chrome, port, page, params, width, checks=(), dark=False,
 
 
 def compose(page_image, panel_image, dark=False):
-    """Dock the panel to the right edge of the page, with the 1px separator
-    Chrome draws between them."""
-    out = Image.new("RGB", (SHOT_W, SHOT_H),
-                    SEPARATOR_DARK if dark else SEPARATOR)
+    """Dock the panel to the right edge of the page, with the line Chrome
+    draws between them over the page's last pixels."""
+    out = Image.new("RGB", (SHOT_W, SHOT_H))
     out.paste(page_image, (0, 0))
-    out.paste(panel_image, (page_image.width + 1, 0))
+    out.paste(panel_image, (page_image.width, 0))
+    out.paste(SEPARATOR_DARK if dark else SEPARATOR,
+              (page_image.width - 2, 0, page_image.width, SHOT_H))
     return out
 
 
@@ -530,66 +423,29 @@ def assert_image(image, name):
         raise AssertionError(f"{name}: carries a transparency key")
 
 
-def assert_seal(image, name, corner=(SHOT_W, SHOT_H)):
-    """The jade 玉篇 seal sits in the panel's lower-right corner when the view
-    leaves room for it. Its ink is the only non-grey thing down there, so a
-    green cast in that box is proof it rendered. `corner` is the panel's
-    lower-right corner on the canvas; the default is the composite dock,
-    where the panel ends at the canvas edge."""
-    right, bottom = corner
-    box = image.crop((right - 130, bottom - 230, right - 10, bottom - 10))
-    pixels = box.tobytes()
-    jade = 0
-    for i in range(0, len(pixels), 3):
-        r, g, b = pixels[i], pixels[i + 1], pixels[i + 2]
-        if g > r + 8 and g > b + 4 and g < 245:
-            jade += 1
-    if jade < 200:
-        raise AssertionError(f"{name}: seal not visible ({jade} jade pixels)")
-
-
-def solo_viewport(shot):
-    """CSS width, CSS height and device scale for a solo capture. The
-    default is the 640x752 mount at 1:1; a shorter "solo_h" is enlarged to
-    fill it, and one taller than the canvas can hold is rasterized down to
-    SOLO_TALL_H, width scaled to match."""
-    solo_h = shot.get("solo_h", SOLO_PANEL_H)
-    if solo_h == SOLO_PANEL_H:
-        return SOLO_PANEL_W, solo_h, 1
-    scale = (SOLO_PANEL_H if solo_h < SOLO_PANEL_H else SOLO_TALL_H) / solo_h
-    return round(SOLO_PANEL_W / scale), solo_h, scale
-
-
 def build(shot, chrome, port, work_dir, lang):
     dark = shot.get("dark", False)
-    seal_corner = (SHOT_W, SHOT_H)
+    name = file_name(shot, lang)
+    height = round(SHOT_H / ZOOM)
     if shot["kind"] == "solo":
-        width, height, scale = solo_viewport(shot)
-        panel_image = capture(chrome, port, "shots-panel.html", shot["panel"],
-                              width, shot["checks"], dark, height=height,
-                              lang=lang, scale=scale)
-        image = compose_solo(panel_image)
-        seal_corner = ((SHOT_W + panel_image.width) // 2,
-                       (SHOT_H - panel_image.height) // 2 + panel_image.height)
+        image = compose_solo(capture(
+            chrome, port, "shots-panel.html", shot["panel"], SOLO_W,
+            shot["checks"], dark, height=SOLO_H, lang=lang, scale=ZOOM))
+    elif shot["kind"] == "page":
+        image = capture(chrome, port, "shots-page.html", shot["page"],
+                        round(SHOT_W / ZOOM), shot["checks"], dark,
+                        height=height, lang=lang, scale=ZOOM)
     else:
-        panel_w = shot.get("panel_w", PANEL_W)
-        page_width = SHOT_W if shot["kind"] == "page" else SHOT_W - panel_w - 1
-        page_checks = shot["checks"] if shot["kind"] == "page" else ()
-        page_image = capture(chrome, port, "shots-page.html", shot["page"],
-                             round(page_width / ZOOM), page_checks, dark,
-                             height=round(SHOT_H / ZOOM), lang=lang, scale=ZOOM)
-        if shot["kind"] == "page":
-            image = page_image
-        else:
-            panel_image = capture(chrome, port, "shots-panel.html", shot["panel"],
-                                  panel_w, shot["checks"], dark, lang=lang)
-            image = compose(page_image, panel_image, dark)
+        image = compose(
+            capture(chrome, port, "shots-page.html", shot["page"],
+                    round(SHOT_W / ZOOM) - PANEL_W, (), dark,
+                    height=height, lang=lang, scale=ZOOM),
+            capture(chrome, port, "shots-panel.html", shot["panel"], PANEL_W,
+                    shot["checks"], dark, height=height, lang=lang, scale=ZOOM),
+            dark)
 
-    assert_image(image, shot["name"])
-    if shot.get("pixels") == "seal":
-        assert_seal(image, shot["name"], seal_corner)
-
-    out = work_dir / lang / shot["name"]
+    assert_image(image, name)
+    out = work_dir / lang / name
     out.parent.mkdir(exist_ok=True)
     image.save(out, "PNG", optimize=True)
     return out
@@ -599,14 +455,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--lang", choices=("en", "ko", "both"), default="both",
                         help="which UI language set(s) to regenerate")
-    parser.add_argument("--only", help="comma-separated shot numbers, e.g. 3,8")
+    parser.add_argument("--only", help="comma-separated names, e.g. parts,dark-mode")
     parser.add_argument("--keep-temp", action="store_true")
     args = parser.parse_args()
 
     wanted = SHOTS
     if args.only:
-        keep = {int(n) for n in args.only.split(",")}
-        wanted = [s for s in SHOTS if s["n"] in keep]
+        keep = set(args.only.split(","))
+        wanted = [s for s in SHOTS if s["slug"] in keep]
         if not wanted:
             raise SystemExit(f"--only {args.only} matched no shots")
     langs = ("en", "ko") if args.lang == "both" else (args.lang,)
@@ -621,7 +477,7 @@ def main():
                 started = time.time()
                 path = build(shot, chrome, port, work_dir, lang)
                 written.append((shot, lang, path))
-                print(f"  ok  {lang}/{shot['name']}  ({time.time() - started:.1f}s)")
+                print(f"  ok  {path.relative_to(work_dir).as_posix()}  ({time.time() - started:.1f}s)")
     except BaseException:
         # A failed run must leave the committed sets exactly as they were.
         if not args.keep_temp:
@@ -634,7 +490,7 @@ def main():
     # Nothing lands until every shot passed every check.
     for shot, lang, path in written:
         OUT_DIRS[lang].mkdir(parents=True, exist_ok=True)
-        shutil.move(str(path), str(OUT_DIRS[lang] / shot["name"]))
+        shutil.move(str(path), str(OUT_DIRS[lang] / path.name))
     if not args.keep_temp:
         shutil.rmtree(work_dir, ignore_errors=True)
     print(f"wrote {len(written)} screenshot(s) to {OUT_DIR}")

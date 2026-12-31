@@ -779,7 +779,7 @@
     ".char-rows {",
     "  margin: 9px -12px 0; padding: 3px 0; border-top: 1px solid var(--rule);",
     "}",
-    ".char-rows .r-text {",
+    ".reading-list .r-text, .char-rows .r-text {",
     "  display: -webkit-box; -webkit-box-orient: vertical;",
     "  -webkit-line-clamp: 2; overflow: hidden;",
     "}",

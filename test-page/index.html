@@ -5080,13 +5080,13 @@
       check("switching to 한국어 loads the table through the worker's messagesGet",
         switched === true && i18n.language() === "ko" && fake.__messagesCalls >= 1 &&
         i18n.t("section.compounds") === "단어" &&
-        i18n.t("row.partOf", { COUNT: 1 }) === "한자 1자에 쓰임",
+        i18n.t("row.partOf", { COUNT: 1 }) === "이 글자가 들어간 한자 1자",
         "switched=" + switched + " lang=" + i18n.language() + " calls=" + fake.__messagesCalls);
 
       api.showAt(anchor, fake.__lookup("학생").matches, "학생");
       await wait(60);
       check("KO: the 學生 card's rows, labels, chips and tooltips read Korean",
-        api.query(".usedin-row").textContent === "더 긴 단어 6개에 쓰임" &&
+        api.query(".usedin-row").textContent === "이 단어가 들어간 단어 6개" &&
         api.query(".components .label").textContent === "구성 한자" &&
         api.query(".edu-badge").textContent === "중학" &&
         api.query(".edu-badge").title === "교육부 지정 중학교용 기초 한자" &&
@@ -5097,7 +5097,7 @@
         api.query(".wiki").textContent === "Wiktionary ↗" &&
         api.query(".save").getAttribute("aria-label") === "學生 저장" &&
         api.query(".word-body .rnav").title === "학생 찾기" &&
-        api.query(".card.component .rnav").title === "학(으)로 읽는 한자",
+        api.query(".card.component .rnav").title === "음이 ‘학’인 한자",
         [api.query(".usedin-row").textContent, api.query(".edu-badge").textContent,
           api.query(".cpd-more").textContent, api.query(".wiki").getAttribute("aria-label"),
           api.query(".save").getAttribute("aria-label")].join(" | "));
@@ -5105,8 +5105,8 @@
       api.query(".usedin-row").click();
       await wait(90);
       check("KO: the used-in list and its crumb",
-        api.viewDepth() === 2 && api.crumbLabels().join("›") === "學生›더 긴 단어" &&
-        api.query(".card.usedin .reading-title").textContent === "學生이(가) 들어간 단어 6개",
+        api.viewDepth() === 2 && api.crumbLabels().join("›") === "學生›들어간 단어" &&
+        api.query(".card.usedin .reading-title").textContent === "學生 포함 단어 6개",
         api.crumbLabels().join("›") + " | " +
           (api.query(".card.usedin .reading-title") || {}).textContent);
       sweepView("學生 used-in");
@@ -5118,21 +5118,21 @@
       check("KO: Made of, the phonetic marker and its tooltip",
         /^짜임 /.test(madeOfRow().textContent) &&
         api.query(".phon-marker").textContent === "소리" &&
-        api.query(".phon-marker").title === "革이(가) 이 글자의 소리를 나타냅니다" &&
-        api.query(".madeof-glyph.phon").title === "革이(가) 이 글자의 소리를 나타냅니다",
+        api.query(".phon-marker").title === "이 글자의 소리를 나타내는 부분: 革" &&
+        api.query(".madeof-glyph.phon").title === "이 글자의 소리를 나타내는 부분: 革",
         madeOfRow().textContent + " | " + (api.query(".phon-marker") || {}).textContent);
       sweepView("鞠");
 
       api.showAt(anchor, fake.__lookup("革").matches);
       await wait(60);
-      check("KO: the Part of row", api.query(".foundin-row").textContent === "한자 2자에 쓰임",
+      check("KO: the Part of row", api.query(".foundin-row").textContent === "이 글자가 들어간 한자 2자",
         (api.query(".foundin-row") || {}).textContent);
       sweepView("革");
       api.query(".foundin-row").click();
       await wait(90);
       check("KO: the Part of list and its crumb",
-        api.crumbLabels().join("›") === "革›쓰인 한자" &&
-        api.query(".card.foundin .reading-title").textContent === "革이(가) 들어간 한자 2자",
+        api.crumbLabels().join("›") === "革›들어간 한자" &&
+        api.query(".card.foundin .reading-title").textContent === "革 자가 들어간 한자 2자",
         api.crumbLabels().join("›") + " | " +
           (api.query(".card.foundin .reading-title") || {}).textContent);
       sweepView("革 part-of");
@@ -5140,8 +5140,10 @@
       api.showAt(anchor, fake.__lookup("국").matches);
       await wait(60);
       check("KO: the reading list heading",
-        api.query(".reading-title").textContent === "국(으)로 읽는 한자 5자",
+        api.query(".reading-title").textContent === "음이 국인 한자 5자",
         api.query(".reading-title").textContent);
+      check("the reading list's rows stop after two lines",
+        getComputedStyle(api.query(".reading-list .r-text")).webkitLineClamp === "2");
       sweepView("국");
 
       var dual = await Promise.resolve(fake.__lookup("su", { interpret: true }));
@@ -5556,7 +5558,7 @@
         api.query(".hybrid-parts .card.native .gloss-text").textContent === "새로운 신분이나 지위를 가지다." &&
         api.query(".hybrid-parts .card.native .pos-chip").textContent === "동사" &&
         api.query(".hybrid-parts .card.native .native-tag").textContent === "고유어" &&
-        api.query(".hybrid-word .usedin-text").textContent === "더 긴 단어 1개에 쓰임" &&
+        api.query(".hybrid-word .usedin-text").textContent === "이 단어가 들어간 단어 1개" &&
         api.query(".hybrid-spelling .hybrid-hanja").title === "加工 찾기",
         textsOf(".hybrid-parts .gloss-text").join("|") + " / " +
           (api.query(".hybrid-spelling .hybrid-hanja") || {}).title);

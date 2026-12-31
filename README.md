@@ -1,13 +1,13 @@
 # Okpyeon: Korean Hanja Popup Dictionary
 
-A study tool for Korean learners. Highlight hanja, hanzi, or kanji on any page
-to read them in Korean, or highlight a hangul word to see its hanja. The
-toolbar button opens a sidebar with typed search, saved words, and settings;
-typing `hj` in the address bar searches from anywhere.
+A popup hanja dictionary. Highlight a Korean word on any page to see its hanja,
+or highlight hanja, hanzi, or kanji to see the Korean reading and English meaning.
+The toolbar icon opens a sidebar with a search box, saved words, and settings.
+To search from the address bar, type `hj`, a space, and the word.
 
 옥편 (玉篇) is the traditional Korean word for a hanja dictionary.
 
-![Character lookup](screenshots/1-character-lookup.png)
+![Korean word lookup](screenshots/1-korean-word.png)
 
 ## What it does
 
@@ -53,14 +53,12 @@ typing `hj` in the address bar searches from anywhere.
   selected text in the sidebar. It works in PDFs and text boxes, where the
   popup cannot open.
 - **Wiktionary links.** Every card links to its Wiktionary entry.
-- **Native words.** Native Korean words show nothing rather than a forced
-  match. A native word that shares its sound with an obscure hanja spelling
-  (사랑 and 舍廊) is labelled a rare homograph, not the word's origin.
-- **Native Korean words.** Native words get their own cards and an All
-  words search scope, making Okpyeon a dictionary of all Korean. A
-  conjugated form opens its dictionary form: 먹었어 is a form of 먹다,
-  and 할거야 of 하다. A short form names its full word: 갖다 is the same as
-  가지다. One setting turns native words off.
+- **Words without hanja.** Native Korean words and loanwords get their own
+  cards, and All words in the sidebar searches both kinds. When a native word
+  shares its sound with a rare hanja word (사랑 and 舍廊), the hanja word is
+  labelled a rare homograph. A conjugated form opens its dictionary form:
+  먹었어 is a form of 먹다, and 할거야 of 하다. A short form names its full
+  word: 갖다 is the same as 가지다. One setting turns these words off.
 - **Japanese and Chinese readings (optional).** Two settings add the
   on'yomi and pinyin beside the Korean reading, on character cards and on
   word cards: 學 is 학 in Korean, ガク in Japanese, xué in Mandarin, and
@@ -74,29 +72,33 @@ typing `hj` in the address bar searches from anywhere.
   It makes no network requests and collects no data. Saved words stay on your
   device. See [privacy-policy.html](privacy-policy.html).
 
-![Japanese page lookup](screenshots/8-japanese-lookup.png)
+![Character card](screenshots/2-character.png)
 
-*学生 selected on a Japanese page, resolving to 學生.*
+*天 with its eumhun, meanings, and common words.*
 
-![Reverse lookup in dark mode](screenshots/2-hangul-reverse-lookup.png)
+![Japanese page lookup](screenshots/6-japanese-page.png)
 
-*Reverse lookup in dark mode: 국민 back to 國民.*
+*学生 selected on a Japanese page opens 學生.*
 
-![Character breakdown](screenshots/9-decomposition.png)
+![Character parts](screenshots/7-parts.png)
 
-*樂 split into its parts, each with a reading.*
+*樂 split into its parts, each with its eumhun.*
 
-![Sidebar search](screenshots/5-sidebar-search.png)
+![Sidebar search](screenshots/4-sidebar-search.png)
 
-*The sidebar's search view.*
+*The sidebar beside a page: 사기 can be several words.*
 
-![Sidebar search in Korean](screenshots/ko/5-sidebar-search.png)
+![Sidebar search in Korean](screenshots/ko/4-sidebar-search.png)
 
-*The same view in Korean language mode, with 우리말샘 definitions.*
+*The same in Korean language mode, with 우리말샘 definitions.*
 
-![Saved words](screenshots/6-saved-words.png)
+![Saved words](screenshots/5-saved-words.png)
 
 *Saved words in folders.*
+
+![Dark mode](screenshots/9-dark-mode.png)
+
+*Dark mode follows the browser.*
 
 ## Install
 

@@ -107,9 +107,18 @@ current review clears.
 - **New promo tiles.** A hanja dictionary open at its title page replaces the
   國 card. Jesse chose it from nearly fifty designs, and six reviewers
   preferred it to a station sign. `python pipeline/make_promo.py` renders it.
-- **Listing for 1.6**: both listings are drafted for Jesse's edit, with every
-  WHAT IS INSIDE count taken from the built data. The Privacy tab needs a
-  contextMenus justification.
+- **Names for 381 more characters.** 酸 had only a sound; it is 실 산 now. All of
+  them are in three or more words. 91 names of school characters were misspelled or
+  odd and are corrected (單 is 홑 단). See SPEC "Names and the everyday meaning
+  first".
+- **The everyday meaning first.** 經濟 opened with "governing the world" and 學生 with
+  "a person who studies the arts and sciences". The order of 416 Korean and 223
+  English entries changed after reading the common words and school characters.
+- **Korean interface text rewritten**: "음이 ‘국’인 한자" for "국(으)로 읽는 한자".
+- **A line about reloading** in the empty sidebar: tabs opened before the install
+  need it.
+- **Listing, screenshots and short descriptions** redone after eight reviewers read
+  them. The Privacy tab needs a contextMenus justification.
 
 ## 1.5: packaged, submitted to Mozilla
 
@@ -703,6 +712,11 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
     word can also be a typed sound ("son" is 손), so both have to show.
   - Finding a character by its parts: 氵靑 offers 淸. Common characters have to
     come first, since 人 and 木 together match over a thousand.
+  - English meanings that are missing or broken for about 60 characters: 革 has no
+    "reform", 部 no "part", 裁 no "judge", 紹 no "introduce"; the text of 宙, 越, 過,
+    穫, 臺, 辱, 漫畵 and 飮食 has leftovers of Wiktionary templates.
+  - Names for the characters that still have none: about 850 advanced ones, in one or
+    two words each, and most rare ones.
 
 - **Grammar labels on the form note.** Deconjugation itself is done
   (Since 1.3). Mockup C from that round: "먹었어 → form of 먹다 ·

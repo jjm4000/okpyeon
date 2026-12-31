@@ -449,6 +449,15 @@ def card_readings(readings, eumhun):
     return [r for r in readings if r in keep]
 
 
+def lead_with(glosses, gloss, what):
+    """Move `gloss` to the front of the list. A correction that no longer
+    applies stops the build, like every other hand-made list."""
+    if gloss not in glosses or glosses[0] == gloss:
+        raise SystemExit("dead sense_order.json entry: %s, %s" % (what, gloss))
+    glosses.remove(gloss)
+    glosses.insert(0, gloss)
+
+
 def push_unique(lst, v, maxlen):
     if v and len(lst) < maxlen and v not in lst:
         lst.append(v)
@@ -3161,6 +3170,15 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
                 if e.get("lvl") in ("m", "h") and not e.get("eumhun")]
         add("school eumhun: every school-level char has eumhun", not bare,
             " ".join(bare[:10]))
+        # Names and the everyday meaning first (SPEC 2026-12-31).
+        for c, want in (("酸", "실 산"), ("冒", "무릅쓸 모"), ("主", "주인 주"),
+                        ("單", "홑 단"), ("踏", "밟을 답"), ("幺", "작을 요")):
+            got = ["%s %s" % (x["hun"], x["eum"])
+                   for x in chars_out.get(c, {}).get("eumhun") or []]
+            add("names: %s is first %s" % (c, want), got[:1] == [want],
+                " / ".join(got))
+        got = (chars_out.get("生", {}).get("glosses") or [""])[0]
+        add("meaning order: 生 starts with birth", "born" in got, got)
         for c, gone in (("大", "데"), ("色", "섹"), ("冊", "첵"), ("策", "첵"), ("塊", "궤")):
             add("readings follow the card: %s does not list %s" % (c, gone),
                 gone not in (chars_out.get(c, {}).get("readings") or []),
@@ -3300,12 +3318,12 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
             any("익히" in d for d in yeonseup.get("d") or []),
             json.dumps(yeonseup, ensure_ascii=False)[:160])
 
-        want = ["학예를 배우는 사람.", "학교에 다니면서 공부하는 사람."]
-        add("ko anchor: 學生 = 학예를 배우는 사람 / 학교에 다니면서 공부하는 사람",
+        want = ["학교에 다니면서 공부하는 사람.", "학예를 배우는 사람."]
+        add("ko anchor: 學生 = 학교에 다니면서 공부하는 사람 / 학예를 배우는 사람",
             kd(kw, "學生") == want,
             json.dumps(kw.get("學生"), ensure_ascii=False))
-        add("ko anchor: 學生's s opens sense 27143 (verified live)",
-            ks(kw, "學生") == 27143, "s = %s" % ks(kw, "學生"))
+        add("ko anchor: 學生's s opens sense 58071",
+            ks(kw, "學生") == 58071, "s = %s" % ks(kw, "學生"))
         add("ko anchor: 學校 has exactly one definition (은어, 鶴橋/學橋 gone)",
             kd(kw, "學校") is not None and len(kd(kw, "學校")) == 1
             and "교도소" not in kd(kw, "學校")[0],
@@ -3344,6 +3362,10 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
                         ("龍", "상상의 동물"), ("大", "보통 정도를 넘다")):
             d = (kd(kc, c) or [""])[0]
             add("ko anchor: %s says %s" % (c, says), says in d, d[:80])
+        for w, says in (("經濟", "생산·분배·소비"), ("同生", "손아랫사람"),
+                        ("深刻", "깊고 중대")):
+            d = (kd(kw, w) or [""])[0]
+            add("meaning order: %s says %s" % (w, says), says in d, d[:80])
         # ko-wiktionary glosses fill chars without a hun the dictionary
         # knows, with no sense code; a char whose only gloss is a pointer
         # (遅 = "遲의 약자.") stays out.
@@ -3936,6 +3958,11 @@ def main(argv):
     if lost:
         raise SystemExit("words that lost a meaning: %s" % lost[:10])
 
+    # The everyday meaning first (pipeline/sense_order.json), before the
+    # compound rows copy a word's meanings.
+    for sp, gloss in urimalsaem.SENSE_ORDER["en_words"].items():
+        lead_with(words_out[sp][0]["glosses"], gloss, sp)
+
     # ---- rare flag (SPEC addendum) -----------------------------------
     # Computed here, before hanja.json, because the character-level taxonomy
     # (`lvl`) is defined in terms of it: a character is "attested" when it
@@ -4162,6 +4189,32 @@ def main(argv):
     log("  school eumhun: %s appendix chars, %s given a 훈음 English Wiktionary lacks"
         % (format(len(edu_hun), ","), format(n_hun_filled, ",")))
 
+    # Names by hand (pipeline/names.json): characters neither source names
+    # (酸 실 산), and the misspelled or odd ones (冒 무릅쓸 목, 踏 떨어지는
+    # 소리 답). Each list is everything the card shows.
+    with io.open(os.path.join(HERE, "names.json"), encoding="utf-8") as fh:
+        hand_names = json.load(fh)["chars"]
+    n_named = 0
+    for c, names in hand_names.items():
+        before = list(chars[c]["eumhun"].values())
+        chars[c]["eumhun"] = {}
+        for name in names:
+            hun, eum = name.rsplit(" ", 1)
+            add_eumhun(chars[c], hun, eum)
+            push_unique(chars[c]["readings"], eum, 8)
+        n_named += not before
+        if list(chars[c]["eumhun"].values()) == before:
+            raise SystemExit("dead names.json entry: %s %s" % (c, names))
+    log("  names by hand: %s characters without one, %s corrected"
+        % (n_named, len(hand_names) - n_named))
+
+    en_first = urimalsaem.SENSE_ORDER["en_chars"]
+
+    def leading(c, glosses):
+        if c in en_first:
+            lead_with(glosses, en_first[c], c)
+        return glosses
+
     chars_out = {}
     for c, e in chars.items():
         cand = {}
@@ -4213,7 +4266,7 @@ def main(argv):
         chars_out[c] = {
             "eumhun": eumhun,
             "readings": card_readings(e["readings"], eumhun)[:8],
-            "glosses": e["glosses"][:6],
+            "glosses": leading(c, e["glosses"][:6]),
             "compounds": compounds,
         }
         # lvl ADDENDUM: exactly one level per character, always present.
@@ -4698,7 +4751,8 @@ def main(argv):
            "" if not kr["words_fanout_ambiguous"] else
            " (" + " ".join(kr["words_fanout_ambiguous"][:8]) + ")",
            " ".join(kr["words_glyph_top"])))
-    log("  ko: %d curated override(s) fired" % kr["overrides"])
+    log("  ko: %d curated override(s) fired, %d words with the everyday "
+        "meaning first" % (kr["overrides"], kr["ordered"]))
     log("  ko: natives %s of %s (hangul, POS) rows (%s of %s headwords), "
         "%s unmatched; unmapped POS: %s"
         % (format(kr["natives"], ","), format(kr["native_rows_total"], ","),

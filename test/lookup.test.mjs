@@ -7158,10 +7158,10 @@ test("i18n: init(table, lang) installs and activates; missing keys fall back to 
   const fired = [];
   I18N.onChange((lang) => fired.push(lang));
   // Chrome's file shape, with a file-form key.
-  I18N.init({ row_partOf: { message: "한자 $COUNT$자에 쓰임" } }, "ko");
+  I18N.init({ row_partOf: { message: "이 글자가 들어간 한자 $COUNT$자" } }, "ko");
   assert.equal(I18N.language(), "ko");
-  assert.equal(I18N.t("row.partOf", { COUNT: 1 }), "한자 1자에 쓰임");
-  assert.equal(I18N.t("row.partOf", { COUNT: 7 }), "한자 7자에 쓰임");
+  assert.equal(I18N.t("row.partOf", { COUNT: 1 }), "이 글자가 들어간 한자 1자");
+  assert.equal(I18N.t("row.partOf", { COUNT: 7 }), "이 글자가 들어간 한자 7자");
   assert.equal(I18N.t("level.m"), "Middle school", "English fills a hole in the active table");
   assert.equal(I18N.t("no.such.key"), "no.such.key");
   // A flat map with dotted keys lands on the same slots.
@@ -7187,7 +7187,7 @@ await testAsync("i18n: setLanguage() loads through the configured source; a stal
   assert.equal(await I18N.setLanguage("ko"), true);
   assert.equal(I18N.language(), "ko");
   assert.equal(I18N.t("tab.search"), "검색");
-  assert.equal(I18N.t("row.usedIn", { COUNT: 3 }), "더 긴 단어 3개에 쓰임");
+  assert.equal(I18N.t("row.usedIn", { COUNT: 3 }), "이 단어가 들어간 단어 3개");
   // Cached: switching back and forth loads nothing more.
   assert.equal(await I18N.setLanguage("en"), true);
   assert.equal(await I18N.setLanguage("ko"), true);

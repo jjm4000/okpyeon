@@ -336,5 +336,5 @@ def define(chars_out, native_words, ko_words, canonical, own, wiktionary):
     if unused:
         raise SystemExit("ko_hun_senses: entries that change nothing: %s"
                          % ", ".join(k if isinstance(k, str) else " ".join(k)
-                                     for k in list(unused)[:20]))
+                                     for k in unused))
     return out, dict(count)

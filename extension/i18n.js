@@ -29,7 +29,7 @@
 
   var EN = {
     "appName": "Okpyeon: Korean Hanja Popup Dictionary",
-    "appDesc": "A study tool for Korean learners. Highlight hanja, hanzi, or kanji to read them in Korean, or a hangul word to see its hanja.",
+    "appDesc": "Highlight a Korean word to see its hanja, or highlight hanja, hanzi, or kanji to see the Korean reading and English meaning.",
     "level_m": "Middle school",
     "level_h": "High school",
     "level_a": "Advanced",
@@ -254,7 +254,8 @@
     "example_word": "a Korean word",
     "example_sound": "every hanja read 국",
     "example_roman": "romanized: 국민",
-    "example_page": "On a page, highlight a word or $KEY$+click it."
+    "example_page": "On a page, highlight a word or $KEY$+click it.",
+    "example_reload": "Reload any tabs you had open before you installed Okpyeon."
   };
 
   var tables = { en: EN };

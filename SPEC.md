@@ -4838,6 +4838,56 @@ their meaning.
 - Build: 17 new anchors (배, 말, 눈 and 길 on two or more characters each), and
   every school character must have a Korean definition.
 
+## Names and the everyday meaning first (ADDENDUM 2026-12-31, user-directed)
+
+Eight reviewers looked at the store listing before 1.6. Three things they saw were in
+the data: characters with only a sound where a Korean dictionary has a name (酸 산,
+never 실 산), meanings in an order nobody would pick (主 "monarch" in 資本主義, 生
+"raw; uncooked" in 學生, 經濟 "governing the world and relieving the people"), and
+Korean text that read like a translation. Jesse approved fixing them.
+
+- NAMES. `pipeline/names.json` gives the whole list of names for 472 characters. 381
+  had none and are in three or more words (and 幺, which is a part of 樂). 91 had
+  names that English Wiktionary misspells or that no Korean list uses: 冒 무릅쓸 목
+  (모), 單 홀 단 (홑), 忍 참다 인 (참을), 踏 떨어지는 소리 답 (밟을). For those the
+  Korean Wiktionary appendix of school characters is the source, and the usual name
+  goes first (主 주인 주, then 임금 주).
+- No free list names characters outside the school list, so two readers named the 380
+  apart from each other, with 40 characters of known names mixed in unannounced. They
+  agreed on 360 of the 380. On the 40 they gave the name in the appendix every time;
+  the 8 that differed from our card were our own odd ones. The other 20 were settled
+  by hand.
+- Readings still follow the card, so a name must cover every sound the character has
+  in a Korean word. Checked: what is left out is transliteration (拉麵 라멘) and
+  irregular words (櫻桃 앵두).
+- About 850 advanced characters and most rare ones still have no name (1.7).
+- MEANINGS. `pipeline/sense_order.json`: `ko_words` gives the one or two 우리말샘
+  senses a word shows, by code; `en_words` and `en_chars` the English meaning that goes
+  first. It covers the words of frequency 6 or better that have a choice (1,632 Korean,
+  846 English) and the English of the school characters and common advanced ones (984).
+  All were read; 416 Korean, 69 and 154 English entries changed. Where the name and the
+  common words disagree, the words decide: inside a word card only the first meaning
+  shows, and 卒 is in 卒業 more than it is a soldier.
+- A Korean sense may come from another entry of the same word, since the dictionary
+  files 동생 without its hanja (同生) and 심각하다 beside 深刻.
+- Entries that no longer change anything stop the build, like every hand-made list.
+- Characters whose common sense is missing from the English altogether (革 reform, 部
+  part, 豫 beforehand; about 60) are for 1.7.
+
+Interface, same review:
+
+- Korean: no more 국(으)로 or 國民이(가). A name's sound reads 음이 ‘국’인 한자, which
+  needs no particle; the list's own heading sets the syllable large, without quotes.
+  한자만 is 한자어만, the saved tab 단어장, 읽기 as a label 독음, 더 긴 단어 3개에 쓰임 is
+  이 단어가 들어간 단어 3개.
+- A row in that list stops after two lines, like the character rows on a word card:
+  the Korean definition of 菊 ran to nine.
+- Both short descriptions are new. The Korean one no longer calls the dictionary a
+  study tool.
+- The empty sidebar says that tabs opened before the install need a reload. Chrome puts
+  content scripts only into pages loaded afterwards; Firefox also into open ones, so it
+  does not show the line there.
+
 ## Verification expectations
 
 - A: after build, spot-check in the output: 國 has eumhun 나라/국 and compounds;

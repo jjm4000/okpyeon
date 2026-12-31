@@ -561,8 +561,8 @@ chunks, 1.73 GiB, one `<item>` per sense. It runs in three steps:
   segments, and each sense names its headword, so the build can pick
   one headword per key; the per-headword cap of two senses counts per
   homograph), and single-character senses keyed by the character. It also
-  collects the definitions named by `KO_OVERRIDES`. Rerun it only when the
-  mirror updates or the override table changes.
+  collects the definitions named by `KO_OVERRIDES` and `sense_order.json`.
+  Rerun it only when the mirror updates or either list changes.
 * **build** (inside `build.py`): reads only the intermediate. On a cold cache
   it runs fetch and preprocess itself. Hanja senses match `words.json` keys
   directly, else through `variants.json` (絕對 reaches 絶對), else through a
@@ -608,6 +608,16 @@ where a hun has several meanings, so all of those were read by hand and correcte
 An entry whose code is missing from the corpus, or that changes nothing, aborts the
 build. After a data update that adds characters or changes huns, read the new picks:
 compare `ko.json` with the committed one.
+
+Two files were written by reading (SPEC "Names and the everyday meaning first"):
+
+    names.json         "主": ["주인 주", "임금 주"]     every name the card shows
+    sense_order.json   ko_words: "經濟": [4447, 63795]  the senses shown, by code
+                       en_words, en_chars: "生": "of life; to be born"  goes first
+
+After changing `ko_words`, rerun `python pipeline/urimalsaem.py preprocess` (about a
+minute). A changed name can leave notes in `ko_hun_senses.json` without effect; the
+build lists them so they can be removed.
 
 Two more sources follow, for characters whose hun gives nothing. `parse_kowiktionary`
 reads the cached kaikki dump of Korean Wiktionary
@@ -866,16 +876,17 @@ A failed check exits non-zero.
 python make_screenshots.py
 ```
 
-Regenerates all nine numbered shots twice from one scene list: the English UI
-in `screenshots/` and the Korean UI (the 한국어 language setting, with Korean
-definitions and 우리말샘 source links) in `screenshots/ko/` under the same
-names. Both sets are committed. Every shot is 1280x800 24-bit RGB with no
+Regenerates all nine shots twice from one scene list: the English UI in
+`screenshots/` and the Korean UI (the 한국어 language setting, with Korean
+definitions and 우리말샘 source links) in `screenshots/ko/`. The numbers are the
+order on the store page (`ORDER`), which takes the first five; the fifth differs
+between the two sets. Both sets are committed. Every shot is 1280x800 24-bit RGB with no
 alpha, which is what the store accepts. The promotional tiles have their own
 script, see "Store tiles".
 
 `--lang en|ko|both` picks the set (default both); the Korean run appends
-`lang=ko` to every staging URL and nothing else. `--only 3,8` limits the run to
-those shot numbers; `--keep-temp` leaves the working directory behind. Nothing
+`lang=ko` to every staging URL and nothing else. `--only parts,character` limits the
+run to those shots; `--keep-temp` leaves the working directory behind. Nothing
 is written until every shot has passed every assertion, so a broken run leaves
 the committed sets alone.
 
@@ -923,17 +934,15 @@ and keep the plain address.
 Per shot, before the pixels are kept:
 
 * the scene signalled `data-shot-ready`, and its DOM checks pass — the popup is
-  up, the card headline is the expected hanja, the breadcrumb trail exists, the
-  variant note reads `学生 → 學生`, the settings view mounted, and so on. A
+  up, the card headline is the expected hanja, the variant note reads
+  `学生 → 學生`, no Japanese or Chinese readings show where they are not the
+  subject (they are off by default), and so on. A
   check's expected text is written once as an `{en, ko}` pair and resolved for
   the run in hand (the Korean side is the string from
   `extension/_locales/ko/messages.json`); checks that only 한국어 can satisfy,
   a Korean definition on screen and the 우리말샘 link on a card, are marked
   ko-only and pass without evaluating under English;
-* the image is exactly 1280x800, mode RGB, with no transparency key;
-* for the two shots whose point is the corner seal, the seal is actually
-  visible in the lower-right of the panel (the room rule hides it when the view
-  is full, so this is a real failure mode).
+* the image is exactly 1280x800, mode RGB, with no transparency key.
 
 ### Adding a scene
 
@@ -941,17 +950,15 @@ Per shot, before the pixels are kept:
    scene id) or a new query parameter to `shots-panel.html`, then extend the
    scene switch at the bottom of that file. Signal readiness by leaving
    `document.documentElement.dataset.shotReady` set, which the driver waits on.
-2. Add an entry to `SHOTS` in `make_screenshots.py`: `kind` is `page` for a
-   whole-viewport capture or `composite` for a page docked beside a 360px side
-   panel, `page` and `panel` are the staging query strings, and `checks` are JS
+2. Add an entry to `SHOTS` in `make_screenshots.py` and its name to `ORDER`:
+   `kind` is `page` for a whole-viewport capture, `composite` for a page beside
+   a 360px side panel, or `solo` for the side panel alone, `page` and `panel` are the staging query strings, and `checks` are JS
    expressions that must every one evaluate `true` before anything is captured.
-3. Run `python make_screenshots.py --only <n>` and look at the result.
+3. Run `python make_screenshots.py --only <name>` and look at the result.
 
 The `scroll` in each scene is the page offset that frames it; the `bottom` is
 how much page to leave visible under the popup, which is what decides how much
-of a long list the popup shows. A solo scene whose view is taller than the
-frame can hold sets `solo_h` (CSS pixels); Chrome rasterizes that viewport
-down to fit the mount, which is how the settings shot keeps its about footer.
+of a long list the popup shows.
 
 ## Store tiles
 

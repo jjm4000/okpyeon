@@ -3,7 +3,7 @@
     "message": "옥편: 한자 팝업 사전"
   },
   "appDesc": {
-    "message": "한자 학습 도구. 한자·한자(간체)·일본어 한자를 드래그하면 한국어 음훈과 뜻을, 한글 단어를 드래그하면 한자를 보여 줍니다."
+    "message": "웹 페이지에서 한자나 한글 단어를 드래그하면 한자, 음훈, 뜻풀이가 팝업으로 나옵니다. 중국어 간체자와 일본 신자체도 찾을 수 있습니다."
   },
   "level_m": {
     "message": "중학"
@@ -92,7 +92,7 @@
     }
   },
   "row_partOf": {
-    "message": "한자 $COUNT$자에 쓰임",
+    "message": "이 글자가 들어간 한자 $COUNT$자",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -100,7 +100,7 @@
     }
   },
   "row_usedIn": {
-    "message": "더 긴 단어 $COUNT$개에 쓰임",
+    "message": "이 단어가 들어간 단어 $COUNT$개",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -202,7 +202,7 @@
     "message": "(키보드)"
   },
   "tooltip_phonetic": {
-    "message": "$GLYPH$이(가) 이 글자의 소리를 나타냅니다",
+    "message": "이 글자의 소리를 나타내는 부분: $GLYPH$",
     "placeholders": {
       "glyph": {
         "content": "$1"
@@ -244,10 +244,10 @@
     "message": "교육부 지정 고등학교용 기초 한자"
   },
   "level_a_title": {
-    "message": "교육용 한자 밖이지만 실제 어휘에서 확인된 한자 (옥편 자체 분류)"
+    "message": "교육용 한자는 아니지만 실제 단어에 쓰이는 한자 (옥편 자체 분류)"
   },
   "level_r_title": {
-    "message": "고어, 전문어, 또는 읽기만 있는 한자 (옥편 자체 분류)"
+    "message": "옛말이나 전문 용어에 쓰이거나 음만 알려진 한자 (옥편 자체 분류)"
   },
   "button_more": {
     "message": "더 보기"
@@ -307,7 +307,7 @@
     "message": "폴더를 만들지 못했습니다"
   },
   "tooltip_reading": {
-    "message": "$SYLLABLE$(으)로 읽는 한자",
+    "message": "음이 ‘$SYLLABLE$’인 한자",
     "placeholders": {
       "syllable": {
         "content": "$1"
@@ -331,13 +331,13 @@
     }
   },
   "crumb_usedIn": {
-    "message": "더 긴 단어"
+    "message": "들어간 단어"
   },
   "crumb_partOf": {
-    "message": "쓰인 한자"
+    "message": "들어간 한자"
   },
   "title_usedIn": {
-    "message": "$WORD$이(가) 들어간 단어 $COUNT$개",
+    "message": "$WORD$ 포함 단어 $COUNT$개",
     "placeholders": {
       "word": {
         "content": "$1"
@@ -348,7 +348,7 @@
     }
   },
   "title_partOf": {
-    "message": "$GLYPH$이(가) 들어간 한자 $COUNT$자",
+    "message": "$GLYPH$ 자가 들어간 한자 $COUNT$자",
     "placeholders": {
       "glyph": {
         "content": "$1"
@@ -359,7 +359,7 @@
     }
   },
   "title_reading": {
-    "message": "$SYLLABLE$(으)로 읽는 한자 $COUNT$자",
+    "message": "음이 $SYLLABLE$인 한자 $COUNT$자",
     "placeholders": {
       "syllable": {
         "content": "$1"
@@ -378,7 +378,7 @@
     }
   },
   "reading_showAll_aria": {
-    "message": "$SYLLABLE$(으)로 읽는 한자 $COUNT$자 전체 보기",
+    "message": "음이 ‘$SYLLABLE$’인 한자 $COUNT$자 전체 보기",
     "placeholders": {
       "syllable": {
         "content": "$1"
@@ -436,7 +436,7 @@
     "message": "검색"
   },
   "tab_saved": {
-    "message": "저장"
+    "message": "단어장"
   },
   "tab_settings": {
     "message": "설정"
@@ -468,13 +468,13 @@
     "message": "전체 단어"
   },
   "scope_hanja": {
-    "message": "한자만"
+    "message": "한자어만"
   },
   "scope_all_title": {
     "message": "고유어 포함"
   },
   "scope_hanja_title": {
-    "message": "한자어만"
+    "message": "고유어 제외"
   },
   "about": {
     "message": "$WORDMARK$ $VERSION$. 자료: 영어 위키낱말사전, 우리말샘 (CC BY-SA). $GITHUB$",
@@ -520,7 +520,7 @@
     "message": "보기"
   },
   "input_placeholder": {
-    "message": "한자 · 한글 · 음절"
+    "message": "한자, 단어, 음"
   },
   "input_aria": {
     "message": "한자, 한자어, 또는 한 글자를 검색"
@@ -754,16 +754,16 @@
     "message": "하늘처럼 한자가 없는 단어도 찾습니다."
   },
   "group_readings": {
-    "message": "읽기"
+    "message": "독음"
   },
   "jaReadings_label": {
-    "message": "일본어 읽기"
+    "message": "일본어 독음"
   },
   "jaReadings_sub": {
     "message": "단어는 히라가나, 글자는 가타카나로 보여 줍니다."
   },
   "zhReadings_label": {
-    "message": "중국어 읽기"
+    "message": "중국어 독음"
   },
   "zhReadings_sub": {
     "message": "병음으로 보여 줍니다."
@@ -826,10 +826,10 @@
     "message": "단어 카드 뒷면"
   },
   "anki_charFront": {
-    "message": "글자 카드 앞면"
+    "message": "한자 카드 앞면"
   },
   "anki_charBack": {
-    "message": "글자 카드 뒷면"
+    "message": "한자 카드 뒷면"
   },
   "anki_field_hanja": {
     "message": "한자"
@@ -847,16 +847,16 @@
     "message": "음훈"
   },
   "anki_field_readings": {
-    "message": "읽기"
+    "message": "음"
   },
   "anki_field_lvl": {
     "message": "등급"
   },
   "anki_field_ja": {
-    "message": "일본어 읽기"
+    "message": "일본어 독음"
   },
   "anki_field_zh": {
-    "message": "중국어 읽기"
+    "message": "중국어 독음"
   },
   "group_anki": {
     "message": "Anki 내보내기"
@@ -905,7 +905,7 @@
     "message": "이 사이트에서는 팝업이 뜨지 않습니다. 사이드바는 쓸 수 있습니다."
   },
   "sites_empty": {
-    "message": "아직 없습니다. 팝업의 ... 메뉴에서도 추가할 수 있습니다."
+    "message": "아직 없습니다. 팝업의 점 세 개 메뉴에서도 추가할 수 있습니다."
   },
   "sites_add_placeholder": {
     "message": "예: example.com"
@@ -923,7 +923,7 @@
     "message": "최근 찾아본 항목"
   },
   "recentLookups_sub": {
-    "message": "검색창이 비어 있을 때 최근에 찾아본 항목을 보여 줍니다. 마지막 20개만 이 컴퓨터에 저장됩니다."
+    "message": "검색창이 비어 있을 때 최근에 찾아본 항목을 보여 줍니다. 최근 20개만 이 컴퓨터에 저장됩니다."
   },
   "recent_clearNow": {
     "message": "목록 지우기"
@@ -944,7 +944,7 @@
     "message": "한글로 쓴 단어"
   },
   "example_sound": {
-    "message": "‘국’으로 읽는 모든 한자"
+    "message": "음이 ‘국’인 모든 한자"
   },
   "example_roman": {
     "message": "‘국민’을 로마자로 쓴 것"
@@ -956,5 +956,8 @@
         "content": "$1"
       }
     }
+  },
+  "example_reload": {
+    "message": "옥편을 설치하기 전에 열어 둔 탭은 새로고침해야 합니다."
   }
 }

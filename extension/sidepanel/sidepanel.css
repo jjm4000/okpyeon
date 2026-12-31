@@ -1084,6 +1084,8 @@ body {
   color: var(--page-muted);
 }
 
+.example-page + .example-page { margin-top: 6px; }
+
 .example-row:hover .example-q { text-decoration: underline; }
 
 .example-row:focus-visible {

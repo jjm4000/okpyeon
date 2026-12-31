@@ -132,9 +132,9 @@ const seedItems = [
 let savedState = normalizeSavedState({
   v: 1,
   folders: [
-    { id: "f0", name: "Saved" },
-    { id: "f1", name: "교과서" },
-    { id: "f2", name: "시험 준비" },
+    { id: "f0", name: lang === "ko" ? "저장됨" : "Saved" },
+    { id: "f1", name: lang === "ko" ? "교과서" : "Textbook" },
+    { id: "f2", name: lang === "ko" ? "시험 준비" : "Exam prep" },
   ],
   items: seedItems,
   nextFolder: 3,
@@ -305,7 +305,7 @@ if (params.get("q")) {
   input.value = params.get("q");
   input.dispatchEvent(new Event("input", { bubbles: true }));
   for (let i = 0; i < 100; i++) {
-    if (document.querySelector("#okp-results .card")) break;
+    if (globalThis.__hanjaHover.query(".card")) break;
     await sleep(50);
   }
   await sleep(400);
@@ -317,11 +317,12 @@ if (params.get("expand") === "madeof") {
   if (row) row.click();
   await sleep(400);
 }
-if (view === "saved" && params.get("collapse")) {
-  for (const name of params.get("collapse").split(",")) {
-    const head = [...document.querySelectorAll(".saved-folder")]
-      .find((h) => h.textContent.includes(name));
-    if (head) head.querySelector(".saved-folder-name").click();
+// Folders to close, by their staged id.
+if (view === "saved") {
+  const head = (id) => [...document.querySelectorAll(".saved-folder")].find((h) =>
+    h.textContent.includes(savedState.folders.find((f) => f.id === id).name));
+  for (const id of (params.get("collapse") || "").split(",").filter(Boolean)) {
+    head(id).querySelector(".saved-folder-name").click();
     await sleep(400);
   }
 }

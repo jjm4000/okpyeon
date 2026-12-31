@@ -3254,6 +3254,11 @@
       /^On a page, highlight a word or (Alt|Option)\+click it\.$/.test(
         recentBox.querySelector(".example-page").textContent),
       recentBox.querySelector(".example-page").textContent);
+    check("and that tabs from before the install need a reload",
+      recentBox.querySelectorAll(".example-page").length === 2 &&
+      recentBox.querySelectorAll(".example-page")[1].textContent ===
+        "Reload any tabs you had open before you installed Okpyeon.",
+      recentBox.textContent.slice(-90));
     recentBox.querySelectorAll(".example-row")[3].click();
     await wait(250);
     check("clicking an example searches it like typed text",
@@ -4033,7 +4038,7 @@
       check("a storage change to 한국어 re-renders every surface in Korean",
         applied === true && i18n.language() === "ko" &&
         nav.querySelector(".tab--search").textContent === "검색" &&
-        nav.querySelector(".tab--saved").textContent === "저장" &&
+        nav.querySelector(".tab--saved").textContent === "단어장" &&
         nav.querySelector(".tab--settings").textContent === "설정" &&
         nav.querySelector(".tab--settings").title === "저장 및 내보내기 설정" &&
         settingsGroups()[0].getAttribute("data-group") === "Language / 언어" &&
@@ -4128,7 +4133,7 @@
         status.textContent === "한자, 한국어 단어, 또는 한 글자를 검색하세요." &&
         Array.prototype.map.call(document.querySelectorAll(".scope-pill"), function (b) {
           return b.textContent + "/" + b.title;
-        }).join("|") === "전체 단어/고유어 포함|한자만/한자어만",
+        }).join("|") === "전체 단어/고유어 포함|한자어만/고유어 제외",
         JSON.stringify(status.textContent));
       violations = violations.concat(sweep(app, "search empty"));
       // 하늘 is the fixture's no-match query with native words off.
@@ -4147,7 +4152,7 @@
       violations = violations.concat(sweep(app, "search results chrome"));
       violations = violations.concat(sweep(api.query(".view"), "학생 cards"));
       check("the cards under 한국어 carry Korean chrome",
-        api.query(".usedin-row").textContent === "더 긴 단어 6개에 쓰임" &&
+        api.query(".usedin-row").textContent === "이 단어가 들어간 단어 6개" &&
         api.query(".components .label").textContent === "구성 한자" &&
         api.query(".edu-badge").textContent === "중학" &&
         api.query(".cpd-more").textContent === "5개 더 보기 (18)" &&

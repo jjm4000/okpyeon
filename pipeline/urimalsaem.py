@@ -80,7 +80,7 @@ RAW_URL = ("https://raw.githubusercontent.com/spellcheck-ko/korean-dict-nikl/"
            "master/opendict/%s")
 
 CAP = 2                       # definitions per entry (SPEC: numbered, cap two)
-INTERMEDIATE_VERSION = 8
+INTERMEDIATE_VERSION = 9
 
 # Sense selection (SPEC, user-approved). Senses of any type but 일반어 are
 # dropped (방언, 옛말, 북한어). PROPER_NOUN_CATS drops the encyclopedic
@@ -140,6 +140,13 @@ ABBREV_FORMS = (
     ("의 약칭", re.compile(r"의 약칭")),
     ("‘X’을/를 이르는 말", re.compile(r"^‘[^’]+’(?:을|를) 이르는 말")),
 )
+
+
+# The everyday meaning first, chosen by reading (SPEC "Names and the everyday
+# meaning first"). ko_words names senses by code, and may take one from
+# another entry of the same word: 同生 has 동생's, 深刻 has 심각하다's.
+with open(os.path.join(HERE, "sense_order.json"), encoding="utf-8") as _fh:
+    SENSE_ORDER = json.load(_fh)
 
 
 def abbrev_form(d):
@@ -543,6 +550,9 @@ def preprocess(chunks=None):
     nhead_idx = {}
     # Definitions of the KO_OVERRIDES codes, collected before any filter.
     override_rows = {lane: {} for lane in KO_OVERRIDES}
+    # The senses sense_order.json names, by code: [headword, definition].
+    wanted = {c for codes in SENSE_ORDER["ko_words"].values() for c in codes}
+    named = {}
 
     for path in chunks:
         name = os.path.basename(path)
@@ -585,13 +595,16 @@ def preprocess(chunks=None):
                         c = unicodedata.normalize("NFC", a[0][0].strip())
                         if len(c) == 1 and c not in char_keys:
                             char_keys.append(c)
+                # target_code is the sense's permanent ID (the corpus's
+                # own link field is view?sense_no=<target_code>).
+                code = int(el.findtext("target_code") or 0)
+                if code in wanted:
+                    named[str(code)] = [word, clean_definition(
+                        si.findtext("definition"))]
                 if not (hkeys or native_key or char_keys):
                     el.clear()
                     continue
                 routable += 1
-                # target_code is the sense's permanent ID (the corpus's
-                # own link field is view?sense_no=<target_code>).
-                code = int(el.findtext("target_code") or 0)
                 d = clean_definition(si.findtext("definition"))
                 # Override codes are collected before any filter: the
                 # curator may point at a sense the rules would drop.
@@ -783,7 +796,7 @@ def preprocess(chunks=None):
     obj = {"version": INTERMEDIATE_VERSION, "report": report,
            "words": words, "natives": natives, "chars": chars,
            "native_heads": native_heads,
-           "rescued": rescued, "overrides": override_rows}
+           "rescued": rescued, "overrides": override_rows, "named": named}
     tmp = INTERMEDIATE + ".part"
     # Key order is corpus order and order-bearing (first survivor first),
     # so no sort_keys here; the emit in build.py sorts what it writes.
@@ -1247,6 +1260,30 @@ def build(inter, words_out, native_words, chars_out, variant_map,
             tbl[key] = entry
             overrides_fired += 1
 
+    # The everyday meaning first (sense_order.json). A word that shares the
+    # entry it replaces takes the new one too (計劃 with 計畫).
+    ordered = 0
+    replaced = {}
+    for key, codes in sorted(SENSE_ORDER["ko_words"].items()):
+        rows = [inter.get("named", {}).get(str(c)) for c in codes]
+        sounds = {s["hangul"] for s in words_out.get(key, ())}
+        if (key not in ko_words or None in rows
+                or any(re.sub("하다$", "", w) not in sounds for w, _ in rows)):
+            raise SystemExit("sense_order.json ko_words/%s: %s is not a sense "
+                             "of the word (rerun preprocess after editing)"
+                             % (key, codes))
+        entry = {"d": [d for _, d in rows], "s": codes[0]}
+        if ko_words[key] == entry:
+            raise SystemExit("dead sense_order.json entry: ko_words/" + key)
+        replaced[json.dumps(ko_words[key], sort_keys=True)] = entry
+        ko_words[key] = entry
+        ordered += 1
+    for key, old in ko_words.items():
+        entry = replaced.get(json.dumps(old, sort_keys=True))
+        if entry is not None and key not in SENSE_ORDER["ko_words"]:
+            ko_words[key] = dict(entry)
+            ordered += 1
+
     # Build-anchored key agreement (SPEC): a key absent from the file it
     # decorates aborts the build rather than shipping.
     foreign = ([k for k in ko_words if k not in words_out]
@@ -1289,6 +1326,7 @@ def build(inter, words_out, native_words, chars_out, variant_map,
         "words_hangul_disagree": hangul_disagree,
         "words_rescued": words_rescued,
         "overrides": overrides_fired,
+        "ordered": ordered,
         "words_koless": len(koless),
         "words_koless_top": ["%s(%s f%d)" % (k, words_out[k][0]["hangul"], f)
                              for f, k in koless[:10]],

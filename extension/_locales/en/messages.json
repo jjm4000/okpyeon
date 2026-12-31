@@ -3,7 +3,7 @@
     "message": "Okpyeon: Korean Hanja Popup Dictionary"
   },
   "appDesc": {
-    "message": "A study tool for Korean learners. Highlight hanja, hanzi, or kanji to read them in Korean, or a hangul word to see its hanja."
+    "message": "Highlight a Korean word to see its hanja, or highlight hanja, hanzi, or kanji to see the Korean reading and English meaning."
   },
   "level_m": {
     "message": "Middle school"
@@ -1048,5 +1048,8 @@
         "content": "$1"
       }
     }
+  },
+  "example_reload": {
+    "message": "Reload any tabs you had open before you installed Okpyeon."
   }
 }

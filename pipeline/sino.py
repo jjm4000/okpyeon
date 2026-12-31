@@ -696,7 +696,6 @@ SINO_ZH_OVERRIDES = {
     "伯": {"백": "bó"},                   # 우두머리 패 is bà, absent from the set
     "似": {"사": "sì"},                   # shì lives only in 似的
     "兒": {"아": "ér", "예": "ní"},       # 다시 난 이 예 = the 郳/倪 reading ní
-    "冒": {"모": "mào", "목": "mò"},      # 목 keeps the entering -k: 冒頓 mò
     "券": {"권": "quàn"},                 # xuàn (arched) has no Korean sibling
     "堤": {"제": "dī"},                   # 제방 堤防 dīfáng
     "宿": {"숙": "sù", "수": "xiù"},      # 별자리 수 = xiù, the star lodge
