@@ -7572,6 +7572,24 @@ await testAsync("Alt+click: the longest word at a character of a run, the common
   assert.equal(at("匘匘", 1), "匘");
 });
 
+await testAsync("order of the text: a native word ahead of a hanja word says which", async () => {
+  const real = {};
+  for (const name of ["hanja", "words", "variants", "native"]) {
+    real[name] = await readJson(`../extension/data/${name}.json`);
+  }
+  const order = (text) => {
+    const { nativeMatches } = lookup(text, real, { native: true });
+    return (nativeMatches || []).map((m) => m.word + (m.before ? "<" + m.before : "")).join(" ");
+  };
+  assert.equal(order("서울여행"), "서울<여행");
+  assert.equal(order("여행 서울"), "서울");
+  assert.equal(order("하늘 國民 바다"), "하늘<國民 바다");
+  assert.equal(order("여행 하늘 여행"), "하늘"); // 여행 is drawn where it came first
+  assert.equal(order("하늘 山"), "하늘<山");
+  assert.equal(order("하늘 山 國民"), "하늘<國民");
+  assert.ok(!/</.test(order("가면"))); // its form is what puts 가다 first
+});
+
 await testAsync("right-click lookup: the menu's English title and its query", async () => {
   const { MENU_FALLBACK, menuQuery } = await import("../extension/background.js");
   assert.equal(MENU_FALLBACK, EN_FILE.menu_lookup.message);

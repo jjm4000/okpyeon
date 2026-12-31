@@ -93,6 +93,8 @@ current review clears.
   pixels shorter.
 - **Alt+click.** Opens a word's popup without selecting it, which also works on
   the Naver blogs that block selecting.
+- **Words in the order of the text.** 서울여행 shows 서울 and then 旅行. Native
+  words used to come after all the hanja words.
 - **Settings text rewritten** in Jesse's style, and two buttons in place of the
   dropdowns for the front of Anki cards.
 - **Readings.** The settings say that words get them too, and kana are set in a

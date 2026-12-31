@@ -844,13 +844,13 @@
     "message": "Japanese reading"
   },
   "jaReadings_sub": {
-    "message": "Hiragana for words (がっこう), katakana for characters (ガク)."
+    "message": "Hiragana for compound words, katakana for characters."
   },
   "zhReadings_label": {
     "message": "Chinese reading"
   },
   "zhReadings_sub": {
-    "message": "Mandarin in pinyin (xuéxiào)."
+    "message": "Mandarin in pinyin."
   },
   "group_saving": {
     "message": "Saving"

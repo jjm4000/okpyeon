@@ -3957,6 +3957,29 @@
         WIKI + encodeURIComponent("서울") + "#Korean" &&
       !!api.query(".card.native .save") && !api.query(".samesound"),
       JSON.stringify(api.panelText()));
+    // Order of the text (SPEC ADDENDUM 2026-12-31).
+    function standingBefore(natives, surface) {
+      return natives.map(function (m) { return Object.assign({}, m, { before: surface }); });
+    }
+    function headsShown() {
+      return api.queryAll(".card .surface").map(function (s) { return s.textContent; }).join(",");
+    }
+    var ordWord = await sendNative("국민");
+    api.showAt(anchor, ordWord.matches, "서울국민", undefined,
+      standingBefore(ntvSeoul.nativeMatches, "국민"));
+    await wait(60);
+    check("a native word the text has first is above the hanja word",
+      /^서울,國民/.test(headsShown()), headsShown());
+    api.showAt(anchor, ordWord.matches, "국민서울", undefined, ntvSeoul.nativeMatches);
+    await wait(60);
+    check("and one the text has second is below it",
+      /^國民,/.test(headsShown()) && /서울$/.test(headsShown()), headsShown());
+    var ordChar = await sendNative("國");
+    api.showAt(anchor, ordChar.matches, "서울 國", undefined,
+      standingBefore(ntvSeoul.nativeMatches, "國"));
+    await wait(60);
+    check("a character on its own keeps the order too",
+      /^서울,國/.test(headsShown()), headsShown());
     var ntvLondon = await sendNative("런던");
     api.showAt(anchor, ntvLondon.matches, "런던", undefined, ntvLondon.nativeMatches);
     await wait(60);

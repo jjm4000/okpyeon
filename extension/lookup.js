@@ -1887,6 +1887,7 @@ export function buildNativeEntryMatches(word, data) {
 export function buildNativeMatches(text, data) {
   const bundle = data || {};
   const nativeWords = (bundle.native && bundle.native.words) || {};
+  const charTable = (bundle.hanja && bundle.hanja.chars) || {};
   const wordTable = (bundle.words && bundle.words.words) || {};
   const byHangul = (bundle.words && bundle.words.byHangul) || {};
   const variantMap = (bundle.variants && bundle.variants.map) || {};
@@ -1897,6 +1898,28 @@ export function buildNativeMatches(text, data) {
   const out = [];
   /** @type {Map<string, object>} "word|pos" -> the emitted match */
   const seen = new Map();
+
+  // Order of the text ADDENDUM (2026-12-31): a match the text puts ahead of a
+  // hanja word names that word's surface in `before`, so its card can go above
+  // the word's (서울여행: 서울, then 旅行). `waiting` holds the matches that no
+  // hanja word has followed yet; `own` are the native words a hanja word sounds
+  // like, which its own card shows. A character outside any word counts too,
+  // until a word comes along.
+  let waiting = [];
+  const met = new Set();
+  const meetWord = (surface, own) => {
+    if (met.has(surface)) return;
+    met.add(surface);
+    for (const match of waiting) {
+      if (!own.includes(match.word) && match.form !== surface) match.before = surface;
+    }
+    waiting = [];
+  };
+  const meetChar = (surface) => {
+    for (const match of waiting) {
+      if (match.before === undefined) match.before = surface;
+    }
+  };
 
   // Only the claim itself names a name (Names ADDENDUM); every other caller
   // tests isWord first, which never sees one.
@@ -1932,6 +1955,7 @@ export function buildNativeMatches(text, data) {
       }
       seen.set(key, match);
       out.push(match);
+      waiting.push(match);
     }
   };
 
@@ -1986,13 +2010,18 @@ export function buildNativeMatches(text, data) {
       // Han runs: the Sino resolver owns the span; native joins on each
       // matched word's hangul reading(s).
       for (const segment of segmentRun(run.chars, wordTable, variantMap, maxWordLen)) {
-        if (segment.kind !== "word") continue;
-        const raw = wordTable[segment.canonical];
-        for (const entry of Array.isArray(raw) ? raw : [raw]) {
-          if (entry && typeof entry.hangul === "string" && entry.hangul !== "") {
-            joinNative(entry.hangul);
+        if (segment.kind !== "word") {
+          for (const item of segment.items) {
+            if (hasOwn(charTable, item.canonical)) meetChar(item.surface);
           }
+          continue;
         }
+        const raw = wordTable[segment.canonical];
+        const readings = (Array.isArray(raw) ? raw : [raw])
+          .map((entry) => entry && entry.hangul)
+          .filter((hangul) => typeof hangul === "string" && hangul !== "");
+        readings.forEach(joinNative);
+        meetWord(segment.surface, readings);
       }
     } else {
       // The same reading of the run buildMatches acted on.
@@ -2008,6 +2037,7 @@ export function buildNativeMatches(text, data) {
       for (const span of segmentHangulRun(rest, byHangul, maxHangulLen)) {
         nativePass(rest.slice(cursor, span.start));
         joinNative(span.surface);
+        meetWord(span.surface, [span.surface]);
         cursor = span.start + span.length;
       }
       nativePass(rest.slice(cursor));

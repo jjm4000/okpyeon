@@ -1720,9 +1720,11 @@
     if (list.length) {
       var m = list[0];
       var key = nonEmptyString(m.canonical);
-      // The verb card that leads above a hanja word (가면) is what was looked up.
+      // The native card that leads (가다 for 가면, 서울 in 서울여행) is what was
+      // looked up.
       var leading = nativeRenderOn() ? asArray(view.native).filter(function (entry) {
-        return m.kind === "word" && nonEmptyString(entry.form) === nonEmptyString(m.surface);
+        return m.kind === "word" ? leadsWord(entry, nonEmptyString(m.surface))
+          : m.kind === "char" && !!nonEmptyString(entry.before);
       })[0] : null;
       if (leading) return nativeRecentEntry(leading);
       if (m.kind === "word" && key) {
@@ -1823,6 +1825,9 @@
       // (보여주고 is 보이다 + 주다); it means nothing without a form.
       var helper = nonEmptyString(e.helper);
       if (form && helper) entry.helper = helper;
+      // Order of the text ADDENDUM: the hanja word this one stands ahead of.
+      var before = nonEmptyString(e.before);
+      if (before) entry.before = before;
       out.push(entry);
     });
     return out;
@@ -4641,17 +4646,11 @@
     return count;
   }
 
-  // Verb beside a hanja word ADDENDUM: the native cards reached through
-  // `surface` as a verb form (가다 for 가면), above the hanja word it also is.
-  function appendFormsOf(surface) {
-    var count = 0;
-    viewNativeGroups.forEach(function (group) {
-      if (group.claimed || !surface || nativeFormOf(group.entries) !== surface) return;
-      group.claimed = true;
-      viewRoot.appendChild(buildNativeCard(group.word, group.entries, []));
-      count++;
-    });
-    return count;
+  // True when a native entry's card goes above the hanja word `surface`: the
+  // word is also a form of this verb (가다 for 가면), or the text has this one
+  // first (서울 in 서울여행).
+  function leadsWord(entry, surface) {
+    return !!surface && !!entry && (entry.form === surface || entry.before === surface);
   }
 
   // Order WITHIN one interpretation group: reading list, then word cards
@@ -4721,7 +4720,10 @@
     }
 
     groups.forEach(function (group) {
-      count += appendFormsOf(nonEmptyString(group[0].surface));
+      var surface = nonEmptyString(group[0].surface);
+      count += appendNativeCards(function (native) {
+        return leadsWord(native.entries[0], surface);
+      });
       // LEAD RULE per word group: the best unflagged hanja spelling leads
       // exactly as today; a hedge-worthy group (every spelling rare or
       // lessCommon, hangul surface) with a native entry hands the lead to
@@ -4752,6 +4754,12 @@
       viewRoot.appendChild(buildWordGroupCard(state));
       count++;
     });
+
+    // What the text has ahead of a character on its own (하늘 山). With two
+    // readings of one query there is no telling whose it is: it goes last.
+    if (!preview) {
+      count += appendNativeCards(function (native) { return !!native.entries[0].before; });
+    }
 
     // Char matches the response returned for a reason OTHER than being a
     // component of some word's first spelling (rules 3/3b) — i.e. unmatched
@@ -5139,7 +5147,7 @@
     // Reading-and-word ADDENDUM (2026-11-03): a view that is reading lists and
     // nothing else (말 selected) shows the syllable's native cards above them.
     if (groups.length === 1 && readingsOnly(groups[0].matches)) {
-      count += appendUnclaimedNative();
+      count += appendNativeCards();
     }
     groups.forEach(function (group) {
       if (groups.length > 1 && group.interpretation) {
@@ -5154,7 +5162,7 @@
 
     // Native entries no word group claimed: standalone native cards, which is
     // how 하늘 renders where today nothing renders at all.
-    count += appendUnclaimedNative();
+    count += appendNativeCards();
 
     // Embed, hanja scope: the cross-scope hint rides at the end of the root
     // view (alone under the shell's empty seal when nothing else rendered).
@@ -5185,11 +5193,12 @@
     return count;
   }
 
-  // The native groups nothing has claimed, as standalone cards in group order.
-  function appendUnclaimedNative() {
+  // The native groups nothing has claimed, as standalone cards in group order:
+  // those `wanted` picks, or all of them.
+  function appendNativeCards(wanted) {
     var count = 0;
     viewNativeGroups.forEach(function (group) {
-      if (group.claimed) return;
+      if (group.claimed || (wanted && !wanted(group))) return;
       group.claimed = true;
       viewRoot.appendChild(buildNativeCard(group.word, group.entries, []));
       count++;

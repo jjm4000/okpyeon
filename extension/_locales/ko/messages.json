@@ -760,13 +760,13 @@
     "message": "일본어 읽기"
   },
   "jaReadings_sub": {
-    "message": "단어는 히라가나(がっこう), 글자는 가타카나(ガク)로 보여 줍니다."
+    "message": "단어는 히라가나, 글자는 가타카나로 보여 줍니다."
   },
   "zhReadings_label": {
     "message": "중국어 읽기"
   },
   "zhReadings_sub": {
-    "message": "병음(xuéxiào)으로 보여 줍니다."
+    "message": "병음으로 보여 줍니다."
   },
   "group_saving": {
     "message": "저장"

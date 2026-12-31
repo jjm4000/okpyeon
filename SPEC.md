@@ -2672,8 +2672,8 @@ Settings:
 | group.search | Search | 검색 |
 | nativeWords.label / sub | Native Korean word search / Also finds words without hanja, like 하늘. | 고유어 검색 / 하늘처럼 한자가 없는 단어도 찾습니다. |
 | group.readings | Readings | 읽기 |
-| jaReadings.label / sub | Japanese reading / Hiragana for words (がっこう), katakana for characters (ガク). | 일본어 읽기 / 단어는 히라가나(がっこう), 글자는 가타카나(ガク)로 보여 줍니다. |
-| zhReadings.label / sub | Chinese reading / Mandarin in pinyin (xuéxiào). | 중국어 읽기 / 병음(xuéxiào)으로 보여 줍니다. |
+| jaReadings.label / sub | Japanese reading / Hiragana for compound words, katakana for characters. | 일본어 읽기 / 단어는 히라가나, 글자는 가타카나로 보여 줍니다. |
+| zhReadings.label / sub | Chinese reading / Mandarin in pinyin. | 중국어 읽기 / 병음으로 보여 줍니다. |
 | group.saving | Saving | 저장 |
 | defaultFolder.label | Default folder | 기본 폴더 |
 | anki.wordFront / wordBack | Word card front / back | 단어 카드 앞면 / 뒷면 |
@@ -4767,10 +4767,28 @@ table above is current, and the rest is:
 | Popup menu | Disable on <host>, then "Okpyeon is disabled on <host>." |
 
 - "Native Korean word search" is Jesse's own title and stays.
+- The reading notes first carried examples (がっこう, xuéxiào). Jesse: not needed,
+  and they look weird. Out.
 - The front of an Anki card is one of two choices, so it is the two-button
   control of the Language setting in place of a dropdown. The back can hold
   several and keeps its checkboxes.
 - Test: embed, harness.
+
+## Cards in the order of the text (ADDENDUM 2026-12-31, user-directed)
+
+Jesse, on 서울여행: "wrong order?" The popup showed 旅行 and then 서울, since native
+words without a hanja word of their own were all added at the end.
+
+- A native match that the text puts ahead of a hanja word carries `before`, that
+  word's surface as it stands in the text, and its card is drawn above that
+  word's. A word that comes again counts where it came first.
+- Ahead of a hanja on its own (하늘 山), `before` is that character, and the card
+  is above it.
+- Without `before`, a native card stays below, which is where the text has it.
+  A native word that a hanja word sounds like is still on that word's card.
+- The first card is also the one Recent keeps.
+- Reading lists stay where they were.
+- Test: node (`before`), harness (the order drawn).
 
 ## Verification expectations
 

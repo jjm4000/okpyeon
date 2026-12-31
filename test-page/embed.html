@@ -2861,12 +2861,12 @@
     check("the readings rows carry the SPEC's exact copy, both default off",
       schemaEntry("jaReadings").label === "Japanese reading" &&
       schemaEntry("jaReadings").description ===
-        "Hiragana for words (がっこう), katakana for characters (ガク)." &&
+        "Hiragana for compound words, katakana for characters." &&
       schemaEntry("jaReadings").default === false &&
       byId("okp-set-jaReadings").checked === false &&
       schemaEntry("zhReadings").label === "Chinese reading" &&
       schemaEntry("zhReadings").description ===
-        "Mandarin in pinyin (xuéxiào)." &&
+        "Mandarin in pinyin." &&
       schemaEntry("zhReadings").default === false &&
       byId("okp-set-zhReadings").checked === false,
       JSON.stringify(schemaEntry("jaReadings").label + " / " +
