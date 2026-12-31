@@ -5028,6 +5028,45 @@ speech and hanja. The second row takes the Korean definition of its hanja.
 A form of two characters. "map" in variants.json takes the one that more 우리말샘
 headwords use: 饥 is 飢, and "also" has 饑.
 
+## Weighing the readings of a run (ADDENDUM 2026-12-31, fixes after the first adversarial round)
+
+A hangul run can be a noun with particles, a form of a verb, a verb with a helper or
+several words. decideRun in lookup.js collects the best noun reading (nounReading) and
+the best verb reading (verbReading) and weigh() compares them.
+Weight. log2 of how often the word is met in the subtitle list, less what its ending,
+particle or helper costs: a common one nothing, an uncommon one 3 bits, a rare one 5 or
+6. A noun gets 1 bit more, because a page has more nouns than speech.
+Doubt. Two readings within 3 bits are both shown, the likelier first. A run that is a
+hanja word always shows it, and the verb goes above it only when it leads by 2 bits.
+weights.js. A bucket f counts a run for every word that spells it. pipeline/weigh.mjs
+shares each run's count out among its readings (expectation maximization) and writes
+the words whose bucket misleads: 599 of 3,333 nouns and 510 of 682 verbs.
+RUN_LEADS. The words that lead a single run against the weights: 45 where the run's own
+count is clear, 135 from pipeline/run_leads.json, which are read by hand with a reason
+(배우는 배우다, 숨은 숨다, 한대 하다). A key with * speaks for every form that starts so
+(들었*). Its "read" part lists 486 runs that were read and left as the weights say.
+Run weigh.mjs after build.py when words.json or native.json change. It names each run
+nobody has read and each entry that does nothing, and exits 1 until run_leads.json has
+the first and has lost the second.
+Copula. A form of 이다 alone finds nothing (이라고, 일지도, 이었어요). 이었다, 이었고 and
+이었던 are 잇다. 에요 after a word in 이 is weak: 길이에요 is 길.
+Particles. AFTER_PARTICLE lists what may follow one. 란 and 라 follow a vowel. 하고
+follows the pronouns 나 너 저 걔 쟤 얘; elsewhere it is 하다.
+Split. splitHangulRun splits a run no reading claims by the lowest price (SPLIT). An
+uncovered syllable costs more than a word, most of all the first; 이 그 저 한 and the
+usual prefixes and suffixes cost less. Native words count. What can follow a noun costs
+less than a word: particles, the copula, 적, forms of 하다, and a verb form that is read
+as a verb on its own. That verb is shown too: 필요없어 is 必要 and 없다. Ties go to the
+longer first word. A run that is a word is that word. This replaces rule 3b's longest
+word from the left, the native pass over its gaps and the start-word rule.
+Nothing is shown for an unknown loanword (unknownLoanword) or a word cut out of an
+unknown one (strayWords), unless one usual prefix stands before it (비현실적인).
+Measured on the data with the 16,434 new words.
+  501 verb forms, first/later/missing: 1.5.0 325/36/140, 1.6.0 413/39/49, now 472/11/18.
+  821,418 nouns with particles: 457 that 1.5.0 had right are not shown.
+  40,000 compounds, all parts/first only/first wrong/none: 1.5.0 24032/4464/10149/1355,
+  now 28084/3863/6963/1090. Microseconds a lookup: 35 to 37, on compounds 115 to 189.
+
 ## Words without English, and the review link (ADDENDUM 2026-12-31, user-directed)
 
 Words without English. About 26,000 hanja words have no English definition, and

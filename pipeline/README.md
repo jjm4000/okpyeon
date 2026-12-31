@@ -42,6 +42,17 @@ The script does **download-if-missing → parse → emit → verify** in one pas
 takes about a minute once the downloads are cached. It exits non-zero if any
 verification check fails.
 
+After a build that changes `words.json` or `native.json`, run
+
+```sh
+node pipeline/weigh.mjs
+```
+
+It writes `extension/weights.js`: how common each noun and verb is that shares a run
+of hangul with another (우는 is 울다, not 右 + 는), from the subtitle list. It exits 1
+and names the runs nobody has read and the entries of `run_leads.json` that do nothing.
+`--show 우는 자를` prints what the counts say about a run.
+
 The cache is a pinned snapshot. A cached source is used as is, whatever the
 server now holds, and only `--force-download` replaces it; a download in
 progress lives in `<file>.part` and only a `.part` is ever resumed. Until
@@ -594,6 +605,8 @@ These files were written by reading, beside `homographs.json` and `pairs.json`:
     char_glosses.json  "革": [...]    the meanings of a character whose source has
                        none that Korean words use
     by_reading.json    the definition of a character under one reading (樂 악)
+    run_leads.json     "배우는": "배우다"   the word that leads a run of hangul, where
+                       the counts cannot tell; read by weigh.mjs
     native_rows.json   hanja: "수교하다|verb": "修交"      the hanja of a row
                        senses: "임하다|verb": {"任": [...]}  the meanings of each word
                        order: "구하다|verb": "求 救"      the everyday word first
