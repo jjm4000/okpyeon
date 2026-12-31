@@ -21,7 +21,11 @@ RE_SERIES = re.compile(r"^\d+")
 # computed result or the build aborts. None forces no pin; an integer
 # forces that part-row index. 樂 computes an exact-tier pin on 幺 via its
 # 요 reading, but 樂 is a pictograph, not phono-semantic (SPEC spot-check).
-OVERRIDES = {"樂": None}
+# The others share a series with a part that is their meaning (爪 in 受 采 舀,
+# 羊 in 羔, 正 in 是) or that is itself short for another character (熒 in 犖
+# is 勞), or the sound is their other part (㳄 in 羨, 九 in 㐤, 龜 in 鬮).
+OVERRIDES = dict.fromkeys("樂受采舀彙彝卮卺棗棘羔羡是膋犖")
+OVERRIDES.update({"羨": 1, "㐤": 0, "鬮": 1})
 
 
 # ---------------------------------------------------------------- parse
@@ -49,6 +53,17 @@ def parse_kphonetic(text: str):
 
 # ---------------------------------------------------------------- build
 
+def eums(c, chars):
+    e = chars[c]
+    return set(e["readings"]) | {x["eum"] for x in e["eumhun"]}
+
+
+def gives_sound(ch, part, chars, kphonetic):
+    """Either tier: a shared series, or a shared eum."""
+    return bool(kphonetic.get(ch, set()) & kphonetic.get(part, set())
+                or eums(ch, chars) & eums(part, chars))
+
+
 def build(decomp_parts, chars, kphonetic, strokes):
     """(phon map {char: row index}, stats) over the emitted decomp parts.
 
@@ -61,14 +76,10 @@ def build(decomp_parts, chars, kphonetic, strokes):
     stats = {"pinned": 0, "series": 0, "exact": 0,
              "ambiguous": 0, "stroke_excluded": 0, "override_fired": 0}
 
-    def eums(c):
-        e = chars[c]
-        return set(e["readings"]) | {x["eum"] for x in e["eumhun"]}
-
     phon, tier_of = {}, {}
     for ch, rows in decomp_parts.items():
         ch_series = kphonetic.get(ch, set())
-        ch_eums = eums(ch)
+        ch_eums = eums(ch, chars)
         series_hits, exact_hits = [], []
         for i, r in enumerate(rows):
             if len(r) > 1 and not isinstance(r[1], str):
@@ -77,7 +88,7 @@ def build(decomp_parts, chars, kphonetic, strokes):
             if t == ch or t not in chars:
                 continue
             in_series = bool(ch_series & kphonetic.get(t, set()))
-            in_exact = bool(ch_eums & eums(t))
+            in_exact = bool(ch_eums & eums(t, chars))
             if strokes.get(t) == 1:
                 if in_series or in_exact:
                     stats["stroke_excluded"] += 1
