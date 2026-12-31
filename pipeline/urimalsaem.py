@@ -892,12 +892,6 @@ def hanja_stem(segs):
     return RE_WS.sub("", unicodedata.normalize("NFC", stem))
 
 
-# Keys the rules below get wrong, by the hanja stem to take ("" the native
-# word): 구하다 is to seek (求) before it is to rescue (救), and 심심하다 is
-# to be bored, not 甚深.
-DOMINANT_OVERRIDES = {"구하다|동사": "求", "심심하다|형용사": "", "한나라|명사": "漢"}
-
-
 def native_row(key):
     """The native.json row of a natives key: 날씨|명사 -> 날씨|noun."""
     hangul, _, pos = key.rpartition("|")
@@ -905,7 +899,7 @@ def native_row(key):
 
 
 def pick_dominant(inter, words_out, mixed_stems, means, compounds_of,
-                  canonical):
+                  canonical, read):
     """Resolve every natives key to ONE headword (SPEC "DOMINANT
     HOMOGRAPH", revised 2026-12-31). Among the headwords with a surviving
     row, in order: the one that has a sense sense_order.json names for the
@@ -917,13 +911,19 @@ def pick_dominant(inter, words_out, mixed_stems, means, compounds_of,
     bucket; a native word before a loanword (풀 grass, not a pool); the one
     with the most senses in the corpus (달 the moon, not a reed); the one that
     matches a later gloss; the one whose stem builds the most other words
-    (`compounds_of`); the first in corpus order. The key's
+    (`compounds_of`); the first in corpus order. `read` (native_rows.json) has
+    the hanja of the rows these get wrong. The key's
     rows are cut to that headword (and lose their headword index), and
     inter gains "native_types" and "native_segments" (word_type and
-    segments of the chosen headword), the tables the build reads.
+    segments of the chosen headword), the tables the build reads, and
+    "native_all" and "native_ranks", the rows of every headword and the
+    headwords in this order.
     -> (keys re-pointed away from the first candidate, report dict)"""
     heads = inter["native_heads"]
     natives = inter["natives"]
+    inter["native_all"] = dict(natives)
+    inter["native_ranks"] = ranks = {}
+    inter["native_read"] = set()
     native_types = {}
     native_segments = {}
     changed = 0
@@ -951,6 +951,7 @@ def pick_dominant(inter, words_out, mixed_stems, means, compounds_of,
     for k, rows in natives.items():
         counts = collections.Counter(r[2] for r in rows)
         cands = sorted(counts)
+        ranks[k] = cands
         if len(cands) == 1:
             best = cands[0]
         else:
@@ -969,10 +970,15 @@ def pick_dominant(inter, words_out, mixed_stems, means, compounds_of,
                                gloss,
                                -compounds_of(stem) if stem else 0, hi))
             ranked.sort()
+            ranks[k] = [r[-1] for r in ranked]
             best = ranked[0][-1]
-            if k in DOMINANT_OVERRIDES:
-                best = next((r[-1] for r in ranked if canonical(hanja_stem(
-                    heads[k][r[-1]][1])) == DOMINANT_OVERRIDES[k]), best)
+            hangul, _, ko_pos = k.rpartition("|")
+            for row in (native_row(k), hangul + "|proper" * (ko_pos == "명사")):
+                own = next((i for i in ranks[k] if canonical(hanja_stem(
+                    heads[k][i][1])) == read.get(row)), best)
+                if own != best:
+                    inter["native_read"].add(row)
+                    best = own
             rule = next((i for i in range(8)
                          if ranked[0][i] != ranked[1][i]), 8)
             by_rule[("sense_order.json", "Wiktionary's hanja", "first gloss",
@@ -1067,7 +1073,7 @@ def parse_equivalence(text):
 
 
 def build(inter, words_out, native_words, chars_out, variant_map,
-          unihan_variants_text, kowikt=None):
+          unihan_variants_text, row_defs, kowikt=None):
     """-> (ko_obj, report).
 
     words_out: the finished words.json words dict (keys canonical, NFC).
@@ -1076,7 +1082,8 @@ def build(inter, words_out, native_words, chars_out, variant_map,
     glosses}]}. chars_out: the finished hanja.json chars dict. variant_map:
     variants.json's map, for routing a variant-form single char to its
     canonical card. unihan_variants_text: Unihan_Variants.txt, for the
-    glyph-form equivalence of the words lane. kowikt: parse_kowiktionary's
+    glyph-form equivalence of the words lane. row_defs: split_rows' table of
+    the rows with a definition of their own. kowikt: parse_kowiktionary's
     glosses, the chars lane's second source.
     """
     kowikt = kowikt or {}
@@ -1236,6 +1243,18 @@ def build(inter, words_out, native_words, chars_out, variant_map,
         rows, held_only, _ = merge(parts, "natives")
         natives_rescued += held_only
         ko_natives[nkey] = {"d": _defs(rows), "s": rows[0][0]}
+    # The rows of one headword that are different words (지원하다), and the
+    # ones whose hanja was read: each has its own headword's definition, or
+    # its hanja's when 우리말샘 has no such headword.
+    for nkey, (stem, parts) in row_defs.items():
+        if parts:
+            rows = merge([(POS_RANK[key.rpartition("|")[2]], key, rows)
+                          for key, rows in parts], "natives")[0]
+            ko_natives[nkey] = {"d": _defs(rows), "s": rows[0][0]}
+        elif stem in ko_words and nkey.split("|")[1] in ("verb", "adj"):
+            ko_natives[nkey] = dict(ko_words[stem])
+        else:
+            ko_natives.pop(nkey, None)
 
     # Another spelling with no headword of its own reads its full word's; a
     # hanja word's is the spelling whose meanings the row carries.
@@ -1346,7 +1365,7 @@ def build(inter, words_out, native_words, chars_out, variant_map,
     # Build-anchored key agreement (SPEC): a key absent from the file it
     # decorates aborts the build rather than shipping.
     foreign = ([k for k in ko_words if k not in words_out]
-               + [k for k in ko_natives if k not in native_rows]
+               + [k for k in ko_natives if k not in native_rows and k not in row_defs]
                + [k for k in ko_chars if k not in chars_out])
     if foreign:
         raise SystemExit("ko.json key(s) absent from the decorated file: "
