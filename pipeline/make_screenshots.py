@@ -105,6 +105,12 @@ SOLO_HALO = (224, 226, 230)
 SOLO_RING = 4
 SOLO_TALL_H = SHOT_H - 2 * SOLO_RING
 
+# The store shows a shot at half its size, where 13px text is a smudge. Page
+# shots are an 800x500 window at 1.6, and so are the sidebar's search shots
+# (400x470, close to its real width); 1.6 keeps every size whole.
+ZOOM = 1.6
+SOLO_ZOOM_H = round(SOLO_PANEL_H / ZOOM)
+
 
 # --------------------------------------------------------------------------
 # The scenes.
@@ -196,7 +202,6 @@ KO_SOURCE_LINK = ko_only(has_text(
 ALL_WORDS = L("All words", "전체 단어")
 MADE_OF = L("Made of", "짜임")
 COMPOUNDS = L("Compounds", "단어")
-COMPONENT_HANJA = L("Component hanja", "구성 한자")
 LEVEL_MIDDLE = L("Middle school", "중학")
 MARKER_JA = L("JP", "일")
 MARKER_ZH = L("CN", "중")
@@ -226,7 +231,7 @@ SHOTS = [
         # and compound appeal (천사, 천재).
         # 1.2: both readings toggles seeded, so the card carries its muted
         # JP テン · CN tiān sub-line inside the same composition.
-        "page": {"scene": "1", "scroll": 0, "set": "jaReadings,zhReadings"},
+        "page": {"scene": "1", "scroll": 304, "set": "jaReadings,zhReadings"},
         "checks": [POPUP_UP, head_is("天"),
                    has_text("compounds listed", ".compounds .cpd-hangul", "천사"),
                    has_text("compounds label", ".label", COMPOUNDS),
@@ -241,17 +246,15 @@ SHOTS = [
         # 국민 (hangul) highlighted: the hangul-to-hanja direction. Captured
         # dark: one shot of the five-store set answers "does it do dark mode",
         # and this one reads best inverted.
-        # 1.2: readings seeded, so the nested 國 and 民 component cards carry
-        # their smaller sibling-reading lines.
+        # 1.2: readings seeded. 1.6: the popup lists 國 and 民 one row each.
         "kind": "page",
         "dark": True,
-        "page": {"scene": "2", "scroll": 262, "set": "jaReadings,zhReadings"},
+        "page": {"scene": "2", "scroll": 294, "set": "jaReadings,zhReadings"},
         "checks": [POPUP_UP, head_is("國民"),
                    has_text("hangul headline", ".card .hangul", "국민"),
-                   has_text("component section label", ".label", COMPONENT_HANJA),
-                   ("a nested reading line rendered",
-                    'globalThis.__hanjaHover.queryAll(".card.component .sino-line")'
-                    ".length >= 1"),
+                   has_text("a row for 國", ".char-rows .reading-row", "나라 국"),
+                   has_text("a row for 民", ".char-rows .reading-row", "백성 민"),
+                   has_text("reading line", ".card .sino-line", "こくみん"),
                    KO_DEFINITION, KO_SOURCE_LINK],
     },
     {
@@ -260,7 +263,7 @@ SHOTS = [
         # 자본 highlighted, then "used in larger words" opened and 資本主義
         # followed: the popup's own navigation, two levels deep.
         "kind": "page",
-        "page": {"scene": "3", "scroll": 393, "bottom": 100},
+        "page": {"scene": "3", "scroll": 512},
         "checks": [POPUP_UP, head_is("資本主義"),
                    ("breadcrumb trail present",
                     '!!globalThis.__hanjaHover.query(".crumbs .crumb")'),
@@ -271,7 +274,7 @@ SHOTS = [
         "name": "4-homophone-browse.png",
         # A single hangul syllable, 국: every hanja read that way.
         "kind": "page",
-        "page": {"scene": "4", "scroll": 566, "bottom": 80},
+        "page": {"scene": "4", "scroll": 727, "bottom": 34},
         "checks": [POPUP_UP,
                    ("several hanja share the reading",
                     'globalThis.__hanjaHover.queryAll(".reading-row").length >= 3'),
@@ -288,6 +291,7 @@ SHOTS = [
         "n": 5,
         "name": "5-sidebar-search.png",
         "kind": "solo",
+        "solo_h": SOLO_ZOOM_H,
         "panel": {"view": "search", "q": "국민", "set": "nativeWords"},
         # Solo mount: the panel is the subject, so no article shares the frame.
         # The search view renders through content.js, so its nodes live in the
@@ -354,9 +358,9 @@ SHOTS = [
         # (see SOLO_TALL_H). 1.5 added the recent lookups row, the Sites group
         # and (native words on by default) the scope pills, so the footer now
         # sits near 1,060px; fitting it would rasterize the text at 73%. The
-        # frame stays at 880 and the view runs past it, Sites below the fold,
+        # frame stays at 900 and the view runs past it, Sites below the fold,
         # the way the sidebar scrolls; the bound now proves Anki export is in.
-        "solo_h": 880,
+        "solo_h": 900,
         "checks": [
             panel_has("settings view mounted", ".view--settings"),
             panel_has("anki export section", ".view--settings", GROUP_ANKI),
@@ -370,7 +374,7 @@ SHOTS = [
                       GROUP_READINGS),
             ("the Anki export group's last row is in frame",
              'document.querySelector(".settings-row[data-key=\\"anki.charBack\\"]")'
-             ".getBoundingClientRect().bottom < 880"),
+             ".getBoundingClientRect().bottom < innerHeight"),
         ],
     },
     {
@@ -379,22 +383,21 @@ SHOTS = [
         "kind": "page",
         # A Japanese page: 学生 highlighted resolves to the canonical 學生, and
         # the variant note that says so is the whole point of the shot.
-        # 1.2: readings seeded, the natural fit: the component cards' JP lines
-        # (ガク, セイ・ショウ) sit beside Japanese body text.
-        "page": {"scene": "5", "scroll": 230, "set": "jaReadings,zhReadings"},
+        # 1.2: readings seeded, the natural fit: the JP line sits beside
+        # Japanese body text.
+        "page": {"scene": "5", "scroll": 284, "set": "jaReadings,zhReadings"},
         "checks": [
             POPUP_UP,
             head_is("學生"),
             has_text("variant note", ".canonical", "学生 → 學生"),
-            has_text("component card 學", ".card .surface", "學"),
-            has_text("component card 生", ".card .surface", "生"),
-            has_text("reading line on a component card",
-                     ".card.component .sino-line", "ガク"),
+            has_text("a row for 學", ".char-rows .reading-row", "배울 학"),
+            has_text("a row for 生", ".char-rows .reading-row", "날 생"),
+            has_text("reading line", ".card .sino-line", "がくせい"),
             has_text("reading marker in the UI language",
-                     ".card.component .sino-marker", MARKER_JA),
-            ("both component heads are in frame",
-             '[...globalThis.__hanjaHover.queryAll(".card .surface")]'
-             ".every((n) => n.getBoundingClientRect().bottom < 800)"),
+                     ".card .sino-marker", MARKER_JA),
+            ("both rows are in frame",
+             '[...globalThis.__hanjaHover.queryAll(".char-rows .reading-row")]'
+             ".every((n) => n.getBoundingClientRect().bottom < innerHeight)"),
             KO_DEFINITION, KO_SOURCE_LINK,
         ],
     },
@@ -409,6 +412,7 @@ SHOTS = [
         # Replaced 學 here for variety: 學生 already fronts the Japanese shot.
         # 1.2: readings seeded; 樂 is the set's richest entry, two readings in
         # each language, aligned pairwise (악 ↔ ガク ↔ yuè).
+        "solo_h": SOLO_ZOOM_H,
         "panel": {"view": "search", "q": "樂", "expand": "madeof",
                   "set": "jaReadings,zhReadings"},
         "checks": [
@@ -437,7 +441,7 @@ SHOTS = [
              '(globalThis.__hanjaHover.query(".foundin-row b").textContent | 0) >= 1'),
             ("the whole section is in frame",
              'globalThis.__hanjaHover.query(".foundin-row")'
-             ".getBoundingClientRect().bottom < 752"),
+             ".getBoundingClientRect().bottom < innerHeight"),
             KO_DEFINITION, KO_SOURCE_LINK,
         ],
     },
@@ -546,12 +550,13 @@ def assert_seal(image, name, corner=(SHOT_W, SHOT_H)):
 
 def solo_viewport(shot):
     """CSS width, CSS height and device scale for a solo capture. The
-    default is the 640x752 mount at 1:1; a "solo_h" taller than the canvas
-    can hold is rasterized down to SOLO_TALL_H, width scaled to match."""
+    default is the 640x752 mount at 1:1; a shorter "solo_h" is enlarged to
+    fill it, and one taller than the canvas can hold is rasterized down to
+    SOLO_TALL_H, width scaled to match."""
     solo_h = shot.get("solo_h", SOLO_PANEL_H)
-    if solo_h <= SOLO_PANEL_H:
+    if solo_h == SOLO_PANEL_H:
         return SOLO_PANEL_W, solo_h, 1
-    scale = SOLO_TALL_H / solo_h
+    scale = (SOLO_PANEL_H if solo_h < SOLO_PANEL_H else SOLO_TALL_H) / solo_h
     return round(SOLO_PANEL_W / scale), solo_h, scale
 
 
@@ -571,7 +576,8 @@ def build(shot, chrome, port, work_dir, lang):
         page_width = SHOT_W if shot["kind"] == "page" else SHOT_W - panel_w - 1
         page_checks = shot["checks"] if shot["kind"] == "page" else ()
         page_image = capture(chrome, port, "shots-page.html", shot["page"],
-                             page_width, page_checks, dark, lang=lang)
+                             round(page_width / ZOOM), page_checks, dark,
+                             height=round(SHOT_H / ZOOM), lang=lang, scale=ZOOM)
         if shot["kind"] == "page":
             image = page_image
         else:
