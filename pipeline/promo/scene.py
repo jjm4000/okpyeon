@@ -119,7 +119,7 @@ AU = np.linspace(0, UW + .2, 3000); AS = np.concatenate([[0], np.cumsum(np.hypot
 a = np.concatenate([np.linspace(0, .35, 110)[:-1], np.linspace(.35, .88, 90)[:-1], np.linspace(.88, 1, 18)]); nd = cut(ys, 1.0)
 UA = np.where(a[None] <= .88, a[None] * UW, .88 * UW + (a[None] - .88) / .12 * (.12 * UW - nd[:, None])); YA = np.repeat(ys[:, None], len(a), 1); YA[0] += .006 * np.sin(UA[0] * 2 + 1)
 tone = np.clip(1 - (UW - UA) / .16, 0, 1) ** 2 * .20 + np.clip(1 - (YA - YB) / .16, 0, 1) ** 2 * .35 + np.exp(-(UA / .10) ** 1.2)
-mesh("title page", xyz(GX + UA, YA, zpage(UA, YA)), grid(NY, len(a)), paper("f5ecd6", "fbf5e6", "a48a5e", printed=True), np.stack([(np.interp(UA, AU, AS) - SHIFT) / 3.36, (YA + 2.1) / 4.2], -1).reshape(-1, 2), tone)
+mesh("title page", xyz(GX + UA, YA, zpage(UA, YA)), grid(NY, len(a)), paper("f3f1eb", "fbfaf5", "95897a", printed=True), np.stack([(np.interp(UA, AU, AS) - SHIFT) / 3.36, (YA + 2.1) / 4.2], -1).reshape(-1, 2), tone)
 
 def tones(n):   # sheets are bound in gatherings; a darker line falls between them
     t = np.zeros(n); w = 0; k = rs.randint(5, 12)
@@ -127,7 +127,7 @@ def tones(n):   # sheets are bound in gatherings; a darker line falls between th
         w = .6 * w + rs.normal(0, .12); t[i] = .30 + w + rs.uniform(-.12, .12); k -= 1
         if k <= 0: t[i] += rs.uniform(.35, .9); k = rs.randint(9, 17)
     return np.clip(t, 0, 1.3)
-EDGE = paper("eee3c9", "f7eed8", "a98c5a")
+EDGE = paper("ece8de", "f6f3ea", "9c9080")
 side, foot, fore, tn, walk = [], [], [], tones(N), 0
 back = np.array([.34, .24, .16, .10, .05, .02, 0]); ut = np.concatenate([np.linspace(0, 1.2, 60), np.linspace(1.25, UW, 24)])
 for i in range(N):
@@ -141,7 +141,7 @@ v = np.concatenate(foot); mesh("foot", v, grid(N, len(ut)), EDGE, v[:, [0, 2]], 
 
 # the cuts themselves: one smooth wall from the title page down to the tab, then the tab, with its numeral centered on what shows of it
 t = Mat("tab"); numeral = t.tex("tabs.png", t.coord("UV"), True); t.set(Base_Color=t.mix(numeral, t.mix(t.noise(6, 5), lin(C["tab"][0]), lin(C["tab"][1])), lin("fff6e4")), Roughness=.6); TAB = t.m
-WALL = paper("f3e9d0", "faf2de", "b39a6c")
+WALL = paper("f1eee5", "f9f7f0", "a69a86")
 for k, (yk, f) in enumerate(zip(CUTS, FLOOR)):
     y = (yk + HW * arc).round(6); d = DP * np.sqrt(np.maximum(1 - ((y - yk) / HW) ** 2, 0)); s = np.linspace(0, 1, 15)[:, None]; fr = f + (1 - f) * s
     x = foredge(fr) - d[None]; floor = zsheet(foredge(f) - d, y, f) + .003; z = floor[None] * (1 - s) + zpage(UW - d, y)[None] * s
@@ -178,7 +178,7 @@ def leaf_material(seed, c1, c2, base):
     t = Mat("leaf"); s = t.split(t.tex(veins(seed), t.coord("UV"))); vein, out = s[0], s[1]; col = t.mix(t.noise(1.9, 6), lin(c1), lin(c2)); col = t.mix(t.remap(out, .02, .50, .75, 0), col, lin(base))
     rim = t.remap(t.math("ADD", out, t.math("MULTIPLY", t.math("SUBTRACT", t.noise(5, 5), .5), .22)), .90, 1); col = t.mix(t.math("MULTIPLY", rim, .60), col, lin("b06a1c")); col = t.mix(t.math("MULTIPLY", t.remap(t.noise(13, 2), .70, .76), .55), col, lin("9a5a18"))
     t.set(Base_Color=t.mix(t.math("MULTIPLY", vein, .34), col, lin("b98a24")), Roughness=.46, Specular_IOR_Level=.38, Normal=t.bump(vein, .30, .012, t.bump(t.noise(26, 4), .12, .012))); t.see_through(t.mix(t.math("MULTIPLY", vein, .5), col, lin("a86f14")), .33); return t.m
-LEAF = [leaf_material(1, "f0b01a", "f8ca3a", "bdb83e"), leaf_material(5, "e89f16", "f3ba30", "cc9f2a"), leaf_material(9, "e8c030", "f2ba24", "9db045")]
+LEAF = [leaf_material(1, "e99a10", "f5b522", "b9a42c"), leaf_material(5, "de8c10", "ec9f22", "c08e22"), leaf_material(9, "e2a818", "eba416", "8fa03c")]
 t = Mat("stem"); t.set(Base_Color=t.mix(t.noise(5, 3), lin("c79e38"), lin("9a7428")), Roughness=.5); STEM = t.m
 def lies_on(x, y, where):
     if where == "table": return np.full_like(x, -.03)
@@ -211,7 +211,7 @@ def light(kind, energy, color, **k):
     for a, b in k.items(): setattr(d, a, b)
     o = bpy.data.objects.new(kind, d); S.collection.objects.link(o); return o
 sd = Vector(C["sun_direction"]).normalized(); light("SUN", C["sun"], C["sun_color"], angle=math.radians(C["sun_softness"])).rotation_euler = sd.to_track_quat("-Z", "Y").to_euler()
-o = light("AREA", C["fill"], (1, .88, .72), size=4); o.location = (2.5, -8, 3.2); o.rotation_euler = (-Vector(o.location)).to_track_quat("-Z", "Y").to_euler()
+o = light("AREA", C["fill"], (1, .95, .89), size=4); o.location = (2.5, -8, 3.2); o.rotation_euler = (-Vector(o.location)).to_track_quat("-Z", "Y").to_euler()
 if C["window"]:     # four cards high above, out of sight, so the sunlight falls off softly at the edges of the picture
     x0, x1, y0, y1 = C["window"]; hz = 13; ox, oy = sd.x / sd.z * (hz - .6), sd.y / sd.z * (hz - .6); black = Mat("card"); black.set(Base_Color=(0, 0, 0, 1))
     for a, b, c, d in ((-40, x0, -40, 40), (x1, 40, -40, 40), (x0, x1, -40, y0), (x0, x1, y1, 40)):

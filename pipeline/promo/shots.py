@@ -2,7 +2,7 @@
 COMMON = dict(
     title_x=0, cut_half_height=.20, cut_depth=.29, cuts=(1.115, .670, .225, -.220, -.665), board=.15, foot=-1.10,
     tab=("98301f", "ac3b2a"), endpaper=("305a4c", "396858"), cover=("2a5548", "376c5d", "5d9581"), linen=("8b9484", "9ea694", "b4bba9"),
-    exposure=.38, sun=4.8, sun_color=(1, .81, .56), sun_direction=(-.62, -.44, -.69), sun_softness=3.2, sky=.44, sky_color=(.88, .88, .90), fill=110, window=None)
+    exposure=.38, sun=4.8, sun_color=(1, .92, .81), sun_direction=(-.62, -.44, -.69), sun_softness=3.2, sky=.44, sky_color=(.88, .88, .90), fill=110, window=None)
 SHOTS = {
     "tile": dict(size=(440, 280), page_set=dict(w=2580, h=1770, y=1010, pad=175), gutter=-1.72, page=3.44, fan=.26, board=.17, foot=-1.00, cuts=(1.155, .745, .335, -.075, -.485), cut_half_height=.19, camera=(0, -2.3), window=(-2.60, 3.00, -1.65, 1.95),
         leaves=[
