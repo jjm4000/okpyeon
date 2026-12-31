@@ -10,6 +10,8 @@
  * mutated. Implements SPEC.md "Saved words + settings (ADDENDUM)".
  */
 
+import { nativeKoKeys } from "./lookup.js";
+
 /** Schema version of the `okpSaved` record. */
 export const SAVED_VERSION = 1;
 /** Schema version of the `okpSettings` record. */
@@ -857,7 +859,9 @@ function joinChar(item, charTable, variantMap, sinoTable, koChars) {
 /**
  * native.json entries -> display row, or null when the headword is unknown.
  * The row's hangul is the word itself; a hybrid also carries its mixed
- * spelling (`mixed`: 願하다 for 원하다).
+ * spelling (`mixed`: 願하다 for 원하다). A hangul that is several words has the
+ * spelling of each (支援하다, 志願하다) and `words`: every spelling with its own
+ * meanings, in card order.
  */
 function joinNative(item, nativeTable, koNatives) {
   const raw = hasOwn(nativeTable, item.key) ? nativeTable[item.key] : null;
@@ -865,16 +869,35 @@ function joinNative(item, nativeTable, koNatives) {
     (entry) => entry !== null && typeof entry === "object"
   );
   if (entries.length === 0) return null;
-  const row = { ...item, hangul: item.key, glosses: mergeGlosses(entries) };
-  const parts = entries.map((entry) => entry.parts).find((p) => Array.isArray(p) && p.length > 0);
-  if (parts !== undefined && parts.some((part) => part && typeof part.hanja === "string")) {
-    row.mixed = parts.map((part) => part?.hanja ?? part?.hangul ?? "").join("");
+  const koKeys = nativeKoKeys(item.key, entries);
+  const mixedOf = (entry) => {
+    const parts = Array.isArray(entry.parts) ? entry.parts : [];
+    return parts.some((part) => typeof part?.hanja === "string")
+      ? parts.map((part) => part?.hanja ?? part?.hangul ?? "").join("") : "";
+  };
+  const first = entries.map(mixedOf).find((mixed) => mixed !== "") ?? item.key;
+  const words = new Map();
+  entries.forEach((entry, i) => {
+    // An entry without hanja is a word of its own when it is native or
+    // borrowed, or not the first of its part of speech (the card's rule).
+    const own = entry.origin === "native" || entry.origin === "loan" ||
+      koKeys[i] !== `${item.key}|${entry.pos}`;
+    const mixed = mixedOf(entry) || (own ? item.key : first);
+    if (!words.has(mixed)) words.set(mixed, []);
+    words.get(mixed).push({ entry, ko: koEntryFor(koNatives ?? {}, koKeys[i]) });
+  });
+  const joined = (rows) => {
+    const out = { glosses: mergeGlosses(rows.map((row) => row.entry)) };
+    // One Korean entry per row, in card order.
+    const kos = rows.map((row) => row.ko).filter((ko) => ko !== null && Array.isArray(ko.d));
+    if (kos.length > 0) out.ko = { ...kos[0], d: kos.flatMap((ko) => ko.d) };
+    return out;
+  };
+  const row = { ...item, hangul: item.key, ...joined([...words.values()].flat()) };
+  if (words.size > 1 || first !== item.key) row.mixed = [...words.keys()].join(ENTRY_SEPARATOR);
+  if (words.size > 1) {
+    row.words = [...words].map(([mixed, rows]) => ({ mixed, ...joined(rows) }));
   }
-  // One Korean entry per part of speech; the row shows them in card order.
-  const kos = [...new Set(entries.map((entry) => `${item.key}|${entry.pos}`))]
-    .map((key) => koEntryFor(koNatives ?? {}, key))
-    .filter((ko) => ko !== null && Array.isArray(ko.d));
-  if (kos.length > 0) row.ko = { ...kos[0], d: kos.flatMap((ko) => ko.d) };
   return row;
 }
 
@@ -955,9 +978,14 @@ const KO_SENSE_SEPARATOR = " / ";
 /**
  * The definitions field: what the card shows. The Korean senses when the row
  * carries a usable Korean entry (only rows joined under 한국어 can), the
- * English definitions otherwise.
+ * English definitions otherwise. A hangul that is several words has each
+ * word's spelling before its meanings.
  */
 function definitionsText(row) {
+  if (Array.isArray(row.words)) {
+    return row.words.map((word) => `${word.mixed} ${definitionsText(word)}`)
+      .join(KO_SENSE_SEPARATOR);
+  }
   const senses = row.ko !== null && typeof row.ko === "object" && Array.isArray(row.ko.d)
     ? row.ko.d.filter((sense) => typeof sense === "string" && sense !== "")
     : [];
@@ -969,7 +997,8 @@ function fieldValue(row, token, text) {
   switch (token) {
     // "key" is not an Anki token: it is how the CSV asks for the same value
     // under a kind-neutral name. A native word stands in the hanja field as
-    // itself, a hybrid in its mixed spelling (願하다).
+    // itself, a hybrid in its mixed spelling (願하다), and two words written
+    // alike as both (支援하다, 志願하다).
     case "hanja":
       if (typeof row.mixed === "string") return row.mixed;
       return typeof row.key === "string" ? row.key : "";

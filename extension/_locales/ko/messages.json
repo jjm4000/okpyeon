@@ -515,6 +515,9 @@
   "link_github": {
     "message": "GitHub ↗"
   },
+  "link_review": {
+    "message": "리뷰 작성 ↗"
+  },
   "page_title": {
     "message": "옥편: 한자 검색"
   },

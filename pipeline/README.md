@@ -594,6 +594,9 @@ These files were written by reading, beside `homographs.json` and `pairs.json`:
     char_glosses.json  "革": [...]    the meanings of a character whose source has
                        none that Korean words use
     by_reading.json    the definition of a character under one reading (樂 악)
+    native_rows.json   hanja: "수교하다|verb": "修交"      the hanja of a row
+                       senses: "임하다|verb": {"任": [...]}  the meanings of each word
+                       order: "구하다|verb": "求 救"      the everyday word first
 
 After changing `ko_words` or `ko_natives`, rerun `python pipeline/urimalsaem.py preprocess` (about a
 minute). A changed name can leave notes in `ko_hun_senses.json` without effect; the
@@ -693,7 +696,7 @@ etymology templates).
 
 When 우리말샘 calls a word native and one of its Wiktionary entries is written
 with hanja, that entry gets a row of its own (심심하다: bored; 甚深하다: sincere).
-Two rows can then have the same word and part of speech.
+So does each entry with other hanja (支援하다, 志願하다). SPEC "A row for each word".
 
 **Parts.** A hybrid row may carry `parts`, the segments of its headword in
 order: a 한자 segment as `{"hanja": "加工", "hangul": "가공"}`, a 고유어 or

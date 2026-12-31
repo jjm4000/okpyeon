@@ -5028,6 +5028,71 @@ speech and hanja. The second row takes the Korean definition of its hanja.
 A form of two characters. "map" in variants.json takes the one that more 우리말샘
 headwords use: 饥 is 飢, and "also" has 饑.
 
+## Words without English, and the review link (ADDENDUM 2026-12-31, user-directed)
+
+Words without English. About 26,000 hanja words have no English definition, and
+nearly all of them have a Korean one. In the English interface the card of such
+a word shows the Korean definition where the English one would be, with no label,
+and links to its 우리말샘 entry, since Wiktionary often lacks the word. A word
+with an English definition is unchanged. The same holds for a word nested in a
+hybrid's card, for the saved list, and for the definitions field of both exports.
+Rows that name a word in a list (compounds, component words, used in) stay as
+they are, and so do characters, whose hun is on the card.
+The worker adds `ko` to those matches only, and loads the Korean tables only when
+an answer has one, so no other lookup reads them.
+
+Review link. Settings end with "Write a review" on a line of its own under the
+about line. It opens the reviews page of the store the browser uses: Mozilla's
+in Firefox, the Chrome Web Store in the others.
+
+## A row for each word (ADDENDUM 2026-12-31, user-directed)
+
+지원하다 is 支援하다, to support, and 志願하다, to apply. It was one row with the
+hanja 支援 and both meanings. A row of native.json is now one word: its meanings,
+its hanja and its Korean definition belong together. 93 rows became 206 (17,724
+rows in all, 17,347 headwords as before), and two had been split already.
+Which hanja an entry has. Wiktionary's tagged form comes first (願하다), also when
+it leaves out the ending (滯 for 체하다), then the compound in the etymology,
+지원(支援) + -하다. Entries of one part of speech with different hanja are
+different words. Entries without hanja beside them are one more row, without
+parts. It is `native` or `loan` when 우리말샘 or the etymology says so, and has no
+origin when neither does. This covers nouns too (술병 is 甁 and 病).
+A meaning only 우리말샘 has gets no row, because a row needs a meaning in English.
+Rows that were not split. The same reading of the etymology also decides which
+우리말샘 headword a row takes, so 격하다, to be furious, is 激 and no longer 隔. This
+and the table corrected 14 rows. 14 entries of sense_order.json became idle or
+were wrong, and are gone.
+pipeline/native_rows.json has what was read by hand: "hanja" for a row where
+Wiktionary has another word's hanja (수교하다 as 垂敎) or 우리말샘 has only other
+words (과거하다 as 寡居), "senses" where one entry joins two words (임하다 is 臨 and
+任), "order" where the order below is wrong. An entry that changes nothing stops
+the build.
+Order. A word 우리말샘 has comes before one it does not have, then the order of
+homographs.json for the hanja, then the headword chosen for the row, then
+Wiktionary's order.
+Definitions. In ko-natives.json the first row of a part of speech has the key
+지원하다|verb, a later one has its hanja, 지원하다|verb|志願, and a native one
+nothing after the last bar, 체하다|verb|. The definition is the one of the
+headword with that hanja. A verb or adjective 우리말샘 does not have takes its
+hanja's (科擧 for 과거하다). A row with neither has no key and shows its English:
+it never takes the other word's definition. There are 14 of these.
+The card. When two entries have different hanja, each names its own and the head
+names none. An entry without hanja is a word of its own when it is native or
+borrowed, or has the part of speech of the entry with hanja. 18 more words changed
+through this, where the adjective and the verb are two words (유리하다 is 有利 and
+遊離). The component words are those of every entry, each once, the ending last.
+Saved words. The list and the exports show every spelling (支援하다, 志願하다), and
+the definitions field has each before its meanings:
+지원하다 · 支援하다 1. to support, to aid / 志願하다 1. to apply.
+
+## Component words first in long words (ADDENDUM 2026-12-31, user-directed)
+
+In the popup, a word of four or more characters that has component words shows
+them above its character rows (option A of the mockups). 고속도로 is 高速 + 道路
+before it is 高, 速, 道 and 路. Both groups then have their label, COMPONENT WORDS
+and COMPONENT HANJA. A shorter word, a word without component words and the
+sidebar keep their order.
+
 ## Verification expectations
 
 - A: after build, spot-check in the output: 國 has eumhun 나라/국 and compounds;
