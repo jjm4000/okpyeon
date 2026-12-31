@@ -163,6 +163,44 @@ export function toCanonical(ch, variantMap) {
   return typeof mapped === "string" && mapped.length > 0 ? mapped : ch;
 }
 
+/** The characters that `ch` also writes, busiest first: variants.json `also` (复 "復複覆"). */
+const alsoOf = (ch, also) => (hasOwn(also, ch) && typeof also[ch] === "string" ? [...also[ch]] : []);
+
+/** The most spellings respell tries for one span: three characters with three targets each. */
+export const RESPELL_TRIES = 64;
+
+/**
+ * Also ADDENDUM: a simplified or Japanese form that is a character of its own
+ * as well (医 the quiver, for 醫) stands in a word for the other one. Asked
+ * only when the span is no word as `map` spells it. Returns the items with
+ * the canonical characters of the commonest word they can spell, or null.
+ *
+ * @param {Array<{surface:string, canonical:string}>} items
+ * @param {object} wordTable words.json `words` object
+ * @param {object} also variants.json `also` object
+ */
+function respell(items, wordTable, also) {
+  const choices = items.map((it) => [it.canonical, ...alsoOf(it.surface, also)]);
+  const count = choices.reduce((n, c) => n * c.length, 1);
+  let best = null;
+  for (let i = 1; i < Math.min(count, RESPELL_TRIES); i += 1) {
+    let left = i;
+    const spelling = choices.map((c) => {
+      const pick = c[left % c.length];
+      left = Math.floor(left / c.length);
+      return pick;
+    });
+    const key = spelling.join("");
+    if (!hasOwn(wordTable, key)) continue;
+    const f = wordFrequency(wordTable[key]);
+    if (best === null || f < best.f) best = { f, spelling };
+  }
+  return best && items.map((it, k) => ({ surface: it.surface, canonical: best.spelling[k] }));
+}
+
+/** The best (lowest) frequency bucket among a word's senses; Infinity for none. */
+const wordFrequency = (senses) => Math.min(...[].concat(senses).map((sense) => (sense && sense.f) ?? Infinity));
+
 /**
  * Shared greedy longest-match segmentation core. Used three times: rule 3
  * (Han runs), rule 3b (Hangul runs) and the word-parts addendum, which differ
@@ -175,25 +213,30 @@ export function toCanonical(ch, variantMap) {
  * @param {(key:string, start:number, len:number) => boolean} isWord
  * @param {number} minLen
  * @param {number} maxLen
+ * @param {(slice:Array) => Array|null} [respelled] the slice spelled another
+ *        way that is a word, asked at each length after isWord says no
  * @returns {Array<{kind:"word"|"char", start:number, length:number,
  *                  surface:string, canonical:string,
  *                  items:Array<{surface:string, canonical:string}>}>}
  */
-function greedySegment(items, isWord, minLen, maxLen) {
+function greedySegment(items, isWord, minLen, maxLen, respelled) {
   const segments = [];
   let i = 0;
   while (i < items.length) {
     let matchedLen = 0;
+    let slice = items.slice(i, i + 1);
     const limit = Math.min(maxLen, items.length - i);
     for (let len = limit; len >= minLen; len -= 1) {
-      const key = items.slice(i, i + len).map((it) => it.canonical).join("");
-      if (isWord(key, i, len)) {
+      const tried = items.slice(i, i + len);
+      const key = tried.map((it) => it.canonical).join("");
+      const word = isWord(key, i, len) ? tried : respelled ? respelled(tried) : null;
+      if (word !== null) {
         matchedLen = len;
+        slice = word;
         break;
       }
     }
     const length = matchedLen || 1;
-    const slice = items.slice(i, i + length);
     segments.push({
       kind: matchedLen ? "word" : "char",
       start: i,
@@ -220,10 +263,12 @@ const asItems = (chars) => chars.map((ch) => ({ surface: ch, canonical: ch }));
  * @param {object} wordTable words.json `words` object
  * @param {object} variantMap variants.json `map` object
  * @param {number} [maxLen] longest span to try (words.json `maxWordLen`)
+ * @param {object} [also] variants.json `also` object
  */
-export function segmentRun(run, wordTable, variantMap, maxLen = MAX_WORD_LEN) {
+export function segmentRun(run, wordTable, variantMap, maxLen = MAX_WORD_LEN, also = {}) {
   const items = run.map((ch) => ({ surface: ch, canonical: toCanonical(ch, variantMap) }));
-  return greedySegment(items, (key) => hasOwn(wordTable, key), MIN_WORD_LEN, maxLen);
+  return greedySegment(items, (key) => hasOwn(wordTable, key), MIN_WORD_LEN, maxLen,
+    (slice) => respell(slice, wordTable, also));
 }
 
 /**
@@ -238,16 +283,23 @@ export function segmentRun(run, wordTable, variantMap, maxLen = MAX_WORD_LEN) {
 export function wordAt(run, at, data) {
   const chars = [...run];
   // Character by character, so that `at` keeps counting the run as written.
-  const keys = chars.map((ch) => toCanonical(normalize(ch), data.variants.map));
+  const items = chars.map((ch) => {
+    const surface = normalize(ch);
+    return { surface, canonical: toCanonical(surface, data.variants.map) };
+  });
+  const spell = (slice) => slice.map((it) => it.canonical).join("");
+  const wordTable = data.words.words;
   const longest = Math.min(maxWordLenOf(data.words), chars.length);
   for (let len = longest; len >= MIN_WORD_LEN; len -= 1) {
     const last = Math.min(at, chars.length - len);
     let best = null;
     for (let from = Math.max(0, at - len + 1); from <= last; from += 1) {
-      const key = keys.slice(from, from + len).join("");
-      if (!hasOwn(data.words.words, key)) continue;
-      const f = Math.min(...data.words.words[key].map((sense) => sense.f ?? Infinity));
-      if (best === null || f < best.f) best = { from, f };
+      const slice = items.slice(from, from + len);
+      const exact = hasOwn(wordTable, spell(slice));
+      const word = exact ? slice : respell(slice, wordTable, data.variants.also || {});
+      if (word === null || (best !== null && best.exact && !exact)) continue;
+      const f = wordFrequency(wordTable[spell(word)]);
+      if (best === null || (exact && !best.exact) || f < best.f) best = { from, f, exact };
     }
     if (best) return chars.slice(best.from, best.from + len).join("");
   }
@@ -451,6 +503,8 @@ function buildCharMatch(item, entry) {
   // lvl ADDENDUM: character level taxonomy (m/h/a/r), one value per char.
   // Always present in real data; guarded so a placeholder bundle stays safe.
   if (isLevel(entry.lvl)) match.lvl = entry.lvl;
+  // Also ADDENDUM: the other characters the selected form writes (医: 醫).
+  if (item.also) match.also = item.also;
   return match;
 }
 
@@ -663,6 +717,7 @@ export function buildMatches(text, data, native) {
   const wordTable = (bundle.words && bundle.words.words) || {};
   const byHangul = (bundle.words && bundle.words.byHangul) || {};
   const variantMap = (bundle.variants && bundle.variants.map) || {};
+  const also = (bundle.variants && bundle.variants.also) || {};
   // Length metadata ADDENDUM: segmentation reaches as far as the data goes.
   const maxWordLen = maxWordLenOf(bundle.words);
   const maxHangulLen = maxHangulLenOf(bundle.words);
@@ -717,7 +772,7 @@ export function buildMatches(text, data, native) {
 
   for (const run of runs) {
     if (run.script === "han") {
-      for (const segment of segmentRun(run.chars, wordTable, variantMap, maxWordLen)) {
+      for (const segment of segmentRun(run.chars, wordTable, variantMap, maxWordLen, also)) {
         if (segment.kind === "word") {
           const raw = wordTable[segment.canonical];
           const entries = (Array.isArray(raw) ? raw : [raw]).filter(
@@ -745,8 +800,12 @@ export function buildMatches(text, data, native) {
           // the selection is short (<= 4 Han chars).
           if (showAllChars) charCandidates.push(...segment.items);
         } else {
-          // Unmatched char — always a candidate for a char card.
-          charCandidates.push(...segment.items);
+          // Unmatched char — always a candidate for a char card. No word
+          // says which character the form stands for, so the card names them.
+          for (const item of segment.items) {
+            const others = alsoOf(item.surface, also).filter((ch) => hasOwn(charTable, ch));
+            charCandidates.push(others.length > 0 ? { ...item, also: others } : item);
+          }
         }
       }
     } else {
@@ -2154,6 +2213,7 @@ export function buildNativeMatches(text, data) {
   const wordTable = (bundle.words && bundle.words.words) || {};
   const byHangul = (bundle.words && bundle.words.byHangul) || {};
   const variantMap = (bundle.variants && bundle.variants.map) || {};
+  const also = (bundle.variants && bundle.variants.also) || {};
   const maxWordLen = maxWordLenOf(bundle.words);
   const maxHangulLen = maxHangulLenOf(bundle.words);
   const nativeMaxLen = nativeMaxLenOf(bundle.native);
@@ -2268,7 +2328,7 @@ export function buildNativeMatches(text, data) {
     if (run.script === "han") {
       // Han runs: the Sino resolver owns the span; native joins on each
       // matched word's hangul reading(s).
-      for (const segment of segmentRun(run.chars, wordTable, variantMap, maxWordLen)) {
+      for (const segment of segmentRun(run.chars, wordTable, variantMap, maxWordLen, also)) {
         if (segment.kind !== "word") {
           for (const item of segment.items) {
             if (hasOwn(charTable, item.canonical)) meetChar(item.surface);
