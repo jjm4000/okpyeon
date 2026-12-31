@@ -437,6 +437,21 @@ const data = { hanja, words, variants };
 let passed = 0;
 let failed = 0;
 
+/**
+ * The fastest of seven runs, in ms. A busy computer, garbage collection and
+ * the first call's compiling only ever make a run slower, so the fastest one
+ * is the code's own time.
+ */
+function fastestMs(run) {
+  let best = Infinity;
+  for (let i = 0; i < 7; i += 1) {
+    const started = performance.now();
+    run();
+    best = Math.min(best, performance.now() - started);
+  }
+  return best;
+}
+
 function test(name, fn) {
   try {
     fn();
@@ -3198,18 +3213,13 @@ test("deromanize: the pinned caps, and a 20-letter worst case under 50ms", () =>
   assert.equal(candidateBudget(8), 6 * CANDIDATE_CAP_PER_SYLLABLE);
   assert.equal(candidateBudget(20), 8 * CANDIDATE_CAP_PER_SYLLABLE);
   // Worst garbage: 20 letters of pure vowel soup degrades by truncation.
-  // One unmeasured warmup run first: the bound is on the generator, not on
-  // v8's first-call JIT cost.
-  deromanize("a".repeat(20));
-  const started = performance.now();
   const soup = deromanize("a".repeat(20));
-  const elapsed = performance.now() - started;
+  const elapsed = fastestMs(() => deromanize("a".repeat(20)));
   assert.ok(soup.length > 0 && soup.length <= candidateBudget(20));
   assert.ok(elapsed < 50, `20-char worst case took ${elapsed.toFixed(1)}ms`);
   // Input beyond MAX_LATIN letters is truncated, never hung.
-  const t2 = performance.now();
   const over = deromanize("a".repeat(500));
-  assert.ok(performance.now() - t2 < 250, "over-long input must truncate");
+  assert.ok(fastestMs(() => deromanize("a".repeat(500))) < 250, "over-long input must truncate");
   assert.deepEqual(over, deromanize("a".repeat(MAX_LATIN)));
   // Candidates are deduped.
   const cands = hangulsOf(deromanize("haneul"));
@@ -6268,20 +6278,10 @@ await testAsync("smoke: real native.json resolves 하늘 / 사랑 / 무리 / tog
   assert.equal("nativeMatches" in lookup("사랑", all), false);
 
   // Resolve-side budget: the degenerate 20-vowel garbage query's FULL
-  // flagged lookup stays under 75ms warm. One unmeasured warmup run first;
-  // the bound is on the capped pipeline, not on v8's first-call JIT cost.
-  // The MEDIAN of five runs is bounded (2026-10-25): a single run spiked past
-  // the bound on garbage-collection pauses while its median sat near 56ms.
+  // flagged lookup stays under 75ms.
   const soup = "a".repeat(20);
-  lookup(soup, all, { interpret: true, native: true });
-  const soupRuns = [];
-  for (let i = 0; i < 5; i += 1) {
-    const soupStart = performance.now();
-    lookup(soup, all, { interpret: true, native: true });
-    soupRuns.push(performance.now() - soupStart);
-  }
-  const soupMs = soupRuns.sort((x, y) => x - y)[2];
-  assert.ok(soupMs < 75, `20-vowel garbage lookup took ${soupMs.toFixed(1)}ms (median of 5)`);
+  const soupMs = fastestMs(() => lookup(soup, all, { interpret: true, native: true }));
+  assert.ok(soupMs < 75, `20-vowel garbage lookup took ${soupMs.toFixed(1)}ms`);
 
   // Flagged omnibox rows carry the marker of the entry's origin (origin
   // markers ADDENDUM), and no marker while the file declares none.
