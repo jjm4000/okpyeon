@@ -93,6 +93,7 @@ const ENDINGS_RAW = `
 지도 지는 지를 지조차 렴 으렴 마 으마 더구나
 야지 어야지 아야지 여야지 야죠 어야죠 아야죠 여야죠 야만 어야만 아야만 여야만
 야겠 어야겠 아야겠 여야겠
+건대 자꾸나 옵니다 옵니까 옵소서
 `.split(/\s+/).filter(Boolean);
 
 // What someone said, asked or proposed goes on as a quotation does: 하라는,
@@ -116,7 +117,8 @@ const ENDINGS = [...new Set([...ENDINGS_RAW, ...QUOTING_ENDINGS])].sort((a, b) =
 // one: 지구만 as 지다 + 구만, 도시는 as 돌다 + 시 + 는, 사진 as 사다 + 지는.
 const RARE_ENDINGS = new Set([...CONTRACTED_ENDINGS, ...QUOTING_ENDINGS, "구만", "는구만", "려", "으려", "려는", "으려는",
   "고서", "소", "소서", "으소서", "오", "우", "구려", "대", "ㄴ대", "ㅁ", "음", "여", "여서", "여도", "여야",
-  "지도", "지는", "지를", "지조차", "렴", "으렴", "마", "으마", "더구나"]);
+  "지도", "지는", "지를", "지조차", "렴", "으렴", "마", "으마", "더구나",
+  "건대", "자꾸나", "옵니다", "옵니까", "옵소서"]);
 const NOMINAL = new Set(["기", "음", "ㅁ"]);
 const isOpenI = (ch) => isSyllable(ch) && dec(ch)[1] === "ㅣ" && dec(ch)[2] === "";
 const UNCOMMON_ENDINGS = new Set(["기", "자", "나", "ㄴ지", "ㄹ지", "ㄴ가", "ㄴ데", "도", "어도", "아도",
