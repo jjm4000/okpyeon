@@ -23,7 +23,7 @@ import { deconjugate, DECONJUGATE_CAP, infinitiveLemmas } from "../extension/dec
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = join(here, "..", "extension", "data");
-const cacheFile = join(here, "..", "pipeline", "cache", "kaikki-Korean.jsonl");
+const cacheFile = join(process.env.OKPYEON_CACHE || join(here, "..", "pipeline", "cache"), "kaikki-Korean.jsonl");
 
 // ---------------------------------------------------------------------------
 // Tiny test harness

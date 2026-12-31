@@ -62,7 +62,8 @@ import urimalsaem
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-CACHE = os.path.join(HERE, "cache")
+# OKPYEON_CACHE lets a second checkout build from this one's downloads.
+CACHE = os.environ.get("OKPYEON_CACHE") or os.path.join(HERE, "cache")
 OUT = os.path.join(ROOT, "extension", "data")
 
 KAIKKI_URL = "https://kaikki.org/dictionary/Korean/kaikki.org-dictionary-Korean.jsonl"

@@ -68,7 +68,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CACHE = os.path.join(HERE, "cache", "urimalsaem")
+CACHE = os.path.join(os.environ.get("OKPYEON_CACHE") or os.path.join(HERE, "cache"), "urimalsaem")
 INTERMEDIATE = os.path.join(CACHE, "intermediate.json.gz")
 
 # The chunk list comes from the GitHub contents API, never from assumed
