@@ -76,7 +76,11 @@ html, body {
   padding: 0;
   background: var(--page-bg);
   color: var(--page-fg);
+  accent-color: var(--page-accent);
 }
+
+/* Korean lines break between words. */
+html:lang(ko) body { word-break: keep-all; }
 
 body {
   /* No width and no max-width anywhere in this file: the user drags the panel
@@ -618,7 +622,6 @@ body {
   flex: none;
   margin: 0;
   align-self: center;
-  accent-color: var(--page-accent);
   cursor: pointer;
 }
 
@@ -815,7 +818,6 @@ body {
 
 .settings-check {
   margin: 0;
-  accent-color: var(--page-accent);
   cursor: pointer;
 }
 

@@ -507,6 +507,14 @@
       }
     }
   },
+  "search_noneLatin": {
+    "message": "No entry for “$QUERY$”. Search takes hanja, Korean, or romanized Korean, not English.",
+    "placeholders": {
+      "query": {
+        "content": "$1"
+      }
+    }
+  },
   "search_error": {
     "message": "Lookup failed. Try again."
   },
@@ -582,7 +590,7 @@
     "message": "Views"
   },
   "input_placeholder": {
-    "message": "한자 · 한글 · 음절"
+    "message": "Hanja or Korean"
   },
   "input_aria": {
     "message": "Search hanja, a sino-Korean word, or a single syllable"

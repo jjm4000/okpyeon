@@ -93,7 +93,6 @@
   </header>
   <div class="searchbar">
     <input id="okp-input" type="text" class="query"
-           placeholder="한자 · 한글 · 음절"
            aria-label="Search hanja, a sino-Korean word, or a single syllable"
            autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
     <div id="okp-scope" class="scopebar" role="group" aria-label="Search scope"
@@ -1352,7 +1351,12 @@
     await shell.search("하늘");
     check("a query with no matches shows the no-results state",
       shell.state() === "none" && !api.isVisible() &&
-      status.textContent.indexOf("하늘") >= 0,
+      status.textContent === "No entry for “하늘”.",
+      JSON.stringify(status.textContent));
+
+    await shell.search("school");
+    check("and an English word is told that the search does not take English",
+      shell.state() === "none" && /“school”.*not English\.$/.test(status.textContent),
       JSON.stringify(status.textContent));
 
     await shell.search("국민");

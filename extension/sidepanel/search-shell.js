@@ -54,8 +54,11 @@
   var DEFAULT_MESSAGES = {
     // Shown before anything has been typed.
     empty: function () { return t("search.empty"); },
-    // The search ran and the dictionary had nothing. Receives the query.
-    none: function (query) { return t("search.none", { QUERY: query }); },
+    // The search ran and the dictionary had nothing. Receives the query; Latin
+    // letters that found nothing are most likely an English word.
+    none: function (query) {
+      return t(/[a-z]/i.test(query) ? "search.noneLatin" : "search.none", { QUERY: query });
+    },
     // For screen readers only: the cards say it to everybody else.
     results: function (query, count) { return t("search.count", { COUNT: count }); },
     // The service worker failed or went away. Quiet and retryable: the next
