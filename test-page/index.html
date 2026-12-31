@@ -253,6 +253,19 @@
       api.query(".surface").textContent === "國" && !api.query(".canonical"),
       JSON.stringify(api.query(".canonical") && api.query(".canonical").textContent));
 
+    // A character that also stands for others says so, and leads to them.
+    var ownCard = Object.assign({}, fake.__lookup("生").matches[0], { also: ["國", "學"] });
+    api.showAt(anchor, [ownCard]);
+    var usedFor = api.query(".canonical");
+    check("a form that writes other characters names them",
+      !!usedFor && usedFor.textContent === "Also used for 國 · 學",
+      usedFor && usedFor.textContent);
+    usedFor.querySelector(".rnav").click();
+    await wait(60);
+    check("and each of them opens its card",
+      api.query(".surface").textContent === "國", api.query(".surface").textContent);
+    check("a card without other uses has no such note", !api.query(".canonical"));
+
     // Same rule inside a word group: 学生 → 學生 with component cards 學 / 生.
     api.showAt(anchor, fake.__lookup("学生").matches);
     check("nested component cards head with canonical glyphs 學生",

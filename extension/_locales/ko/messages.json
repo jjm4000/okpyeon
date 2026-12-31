@@ -280,14 +280,6 @@
       }
     }
   },
-  "star_remove": {
-    "message": "$WORD$ 저장 취소",
-    "placeholders": {
-      "word": {
-        "content": "$1"
-      }
-    }
-  },
   "star_title_save": {
     "message": "저장"
   },
@@ -306,6 +298,14 @@
   "bubble_createFailed": {
     "message": "폴더를 만들지 못했습니다."
   },
+  "note_usedFor": {
+    "message": "$CHARS$ 대신 쓰기도 함",
+    "placeholders": {
+      "chars": {
+        "content": "$1"
+      }
+    }
+  },
   "tooltip_reading": {
     "message": "음이 ‘$SYLLABLE$’인 한자",
     "placeholders": {
@@ -316,14 +316,6 @@
   },
   "tooltip_lookup": {
     "message": "$WORD$ 찾기",
-    "placeholders": {
-      "word": {
-        "content": "$1"
-      }
-    }
-  },
-  "aria_nativeWord": {
-    "message": "$WORD$, 고유어",
     "placeholders": {
       "word": {
         "content": "$1"

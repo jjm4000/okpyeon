@@ -4182,6 +4182,20 @@
     if (surface && surface !== big && noteApplies(surface)) {
       meta.appendChild(el("div", "canonical", surface + " → " + big));
     }
+    // 医 has a card of its own, and on a Chinese or Japanese page it nearly
+    // always stands for 醫. The lookup says so when it is met on its own.
+    var others = asArray(m.also).map(nonEmptyString).filter(Boolean);
+    if (others.length && noteApplies(surface || big)) {
+      var note = el("div", "canonical");
+      var around = t("note.usedFor", { CHARS: "|" }).split("|");
+      note.appendChild(document.createTextNode(around[0]));
+      others.forEach(function (ch, i) {
+        if (i) note.appendChild(document.createTextNode(" · "));
+        note.appendChild(inLanguage("ko", navChip(ch, t("tooltip.lookup", { WORD: ch }), ch)));
+      });
+      note.appendChild(document.createTextNode(around[1] || ""));
+      meta.appendChild(note);
+    }
   }
 
   /* ---- Sibling Sino readings (SPEC ADDENDUM 2026-08-31) ------------------ *
