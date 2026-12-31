@@ -93,6 +93,8 @@ current review clears.
   pixels shorter.
 - **Alt+click.** Opens a word's popup without selecting it, which also works on
   the Naver blogs that block selecting.
+- **Settings text rewritten** in Jesse's style, and two buttons in place of the
+  dropdowns for the front of Anki cards.
 - **Readings.** The settings say that words get them too, and kana are set in a
   Japanese font.
 - **Listing for 1.6**: both listings are drafted for Jesse's edit, with every

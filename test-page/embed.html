@@ -2842,8 +2842,8 @@
         "Search/recentLookups:toggle " +
         "Readings/jaReadings:toggle Readings/zhReadings:toggle " +
         "Saving/defaultFolderId:folder-select Saving/backup:backup " +
-        "Anki export/anki.wordFront:select Anki export/anki.wordBack:checkset " +
-        "Anki export/anki.charFront:select Anki export/anki.charBack:checkset " +
+        "Anki export/anki.wordFront:segmented Anki export/anki.wordBack:checkset " +
+        "Anki export/anki.charFront:segmented Anki export/anki.charBack:checkset " +
         "Sites/offSites:site-list",
       settingsView.schema.map(function (e) { return e.key; }).join(","));
     function schemaEntry(key) {
@@ -2853,21 +2853,20 @@
     // an explicit off, and the control shows the stored choice.
     check("the native word search row carries the SPEC's exact copy, default on, stored choice shown",
       schemaEntry("nativeWords").label === "Native Korean word search" &&
-      schemaEntry("nativeWords").description === "Adds native Korean words to " +
-        "the dictionary. Search shows all words, and highlighting a native " +
-        "word on a page shows its meaning." &&
+      schemaEntry("nativeWords").description ===
+        "Also finds words without hanja, like 하늘." &&
       schemaEntry("nativeWords").default === true &&
       byId("okp-set-nativeWords").checked === false,
       JSON.stringify(schemaEntry("nativeWords").label));
     check("the readings rows carry the SPEC's exact copy, both default off",
       schemaEntry("jaReadings").label === "Japanese reading" &&
       schemaEntry("jaReadings").description ===
-        "Shows words in hiragana (がっこう) and a character's on'yomi in katakana (ガク)." &&
+        "Hiragana for words (がっこう), katakana for characters (ガク)." &&
       schemaEntry("jaReadings").default === false &&
       byId("okp-set-jaReadings").checked === false &&
       schemaEntry("zhReadings").label === "Chinese reading" &&
       schemaEntry("zhReadings").description ===
-        "Shows the Mandarin reading of words and characters in pinyin." &&
+        "Mandarin in pinyin (xuéxiào)." &&
       schemaEntry("zhReadings").default === false &&
       byId("okp-set-zhReadings").checked === false,
       JSON.stringify(schemaEntry("jaReadings").label + " / " +
@@ -2983,7 +2982,7 @@
     }
     check("the charBack checkset offers the seven fields, sino readings last",
       checksetOptions("anki.charBack") ===
-        "char=Character|eumhun=Eum-hun|readings=Readings|defs=Definitions|" +
+        "char=Character|eumhun=Eumhun|readings=Readings|defs=Definitions|" +
         "lvl=Level|ja=Japanese reading|zh=Chinese reading",
       checksetOptions("anki.charBack"));
     check("the wordBack checkset is untouched by the sino fields",
@@ -2998,11 +2997,9 @@
       }).join("|"),
       optionTexts(byId("okp-set-defaultFolderId")));
 
-    var wordFrontSel = byId("okp-set-anki-wordFront");
-    wordFrontSel.value = "hangul";
-    fireChange(wordFrontSel);
+    byId("okp-set-anki-wordFront").querySelector('[data-value="hangul"]').click();
     await wait(TAIL);
-    check("a select writes through the moment it changes, with no save button",
+    check("a two-button setting writes through when clicked, with no save button",
       store.state().settings.anki.wordFront === "hangul" &&
       settingsView.settings().anki.wordFront === "hangul",
       JSON.stringify(store.state().settings.anki));
@@ -3074,7 +3071,7 @@
     var backupStatus = backupRow.querySelector(".settings-backup-status");
     check("backup: a row in Saving with its two buttons, nothing said yet",
       backupRow.parentNode.getAttribute("data-group") === "Saving" &&
-      backupRow.querySelector(".settings-label").textContent === "Back up saved words" &&
+      backupRow.querySelector(".settings-label").textContent === "Backup" &&
       backupRow.querySelector(".settings-backup-save").textContent === "Save backup" &&
       backupRow.querySelector(".settings-backup-load").textContent === "Load backup" &&
       backupRow.querySelector(".settings-backup-file").hidden === true &&
@@ -3088,7 +3085,7 @@
       !!backupMade && backupMade.filename === "okpyeon-backup-20260817.json" &&
       JSON.parse(backupMade.body).items.length === backupHeld.items.length &&
       JSON.parse(backupMade.body).folders.length === backupHeld.folders.length &&
-      backupStatus.textContent.indexOf(backupHeld.items.length + " saved item") === 0,
+      backupStatus.textContent.indexOf("Saved " + backupHeld.items.length + " item") === 0,
       backupStatus.textContent);
     async function loadBackupText(text) {
       var chosen = new DataTransfer();
@@ -3108,18 +3105,18 @@
     check("Load backup adds what is missing, folder and all, and counts both",
       backupNow.items.length === backupHeld.items.length + 1 &&
       backupNow.folders.some(function (f) { return f.name === "From backup"; }) &&
-      backupStatus.textContent === "Added: 1." +
-        (backupHeld.items.length ? " Already in your list: 1." : "") &&
+      backupStatus.textContent === "Added 1." +
+        (backupHeld.items.length ? " 1 already in your list." : "") &&
       !backupStatus.classList.contains("is-error"),
       backupStatus.textContent);
     await settingsView.render();
     backupStatus = settingsBody.querySelector(".settings-backup-status");
     check("the count outlasts a redraw of the page, which a new folder brings about",
-      backupStatus.textContent.indexOf("Added: 1.") === 0, backupStatus.textContent);
+      backupStatus.textContent.indexOf("Added 1.") === 0, backupStatus.textContent);
     backupRow = settingsBody.querySelector('.settings-row[data-key="backup"]');
     await loadBackupText("not a backup");
     check("another file is refused in words, and changes nothing",
-      backupStatus.textContent === "That file is not an Okpyeon backup." &&
+      backupStatus.textContent === "That file isn't an Okpyeon backup." &&
       backupStatus.classList.contains("is-error") &&
       store.state().items.length === backupNow.items.length,
       backupStatus.textContent);
@@ -3147,15 +3144,15 @@
     check("a click on the title flips its switch, and another flips it back",
       jaBefore === false && jaAfter === true && jaStored === true &&
       byId("okp-set-jaReadings").checked === false, jaBefore + " " + jaAfter + " " + jaStored);
-    check("recent lookups: a Search row, on by default, with Clear now",
+    check("recent lookups: a Search row, on by default, with Clear list",
       !!recentSetRow && recentSetRow.parentNode.getAttribute("data-group") === "Search" &&
       byId("okp-set-recentLookups").checked === true &&
-      !!recentAction && recentAction.textContent === "Clear now",
+      !!recentAction && recentAction.textContent === "Clear list",
       recentSetRow ? recentSetRow.textContent : "no row");
     store.setRecent([{ kind: "word", q: "國民", head: "國民", sub: "국민", gloss: "the people", at: 1 }]);
     recentAction.click();
     await wait(TAIL);
-    check("Clear now empties the list and then says so",
+    check("Clear list empties the list and then says so",
       store.recent().length === 0 && recentAction.textContent === "Cleared" &&
       recentAction.disabled === true,
       recentAction.textContent + " " + JSON.stringify(store.recent()));
@@ -3163,15 +3160,15 @@
     check("the Sites group comes last, with an empty list and an add box",
       lastGroup.getAttribute("data-group") === "Sites" &&
       !!lastGroup.querySelector('.settings-row[data-key="offSites"]') &&
-      lastGroup.querySelector(".settings-label").textContent === "Popup off on these sites" &&
+      lastGroup.querySelector(".settings-label").textContent === "Disabled sites" &&
       lastGroup.querySelector(".settings-site-empty").textContent ===
-        "None yet. The popup's ... menu turns it off on a site." &&
+        "None yet. You can also add a site from the ... menu in the popup." &&
       !!byId("okp-set-offSites"),
       lastGroup.textContent);
     byId("okp-set-offSites").value = "https://News.Example.co.kr/path";
     lastGroup.querySelector(".settings-site-addbtn").click();
     await wait(TAIL);
-    check("adding a site stores its bare host and lists it with Turn back on",
+    check("adding a site stores its bare host and lists it with Enable",
       store.state().settings.offSites.join(",") === "news.example.co.kr" &&
       !!settingsBody.querySelector('.settings-site[data-site="news.example.co.kr"] .settings-site-on') &&
       !settingsBody.querySelector(".settings-site-empty"),
@@ -3181,12 +3178,12 @@
     await wait(TAIL);
     check("an unusable entry shows the error line and stores nothing",
       settingsBody.querySelector(".settings-site-error").hidden === false &&
-      settingsBody.querySelector(".settings-site-error").textContent === "That is not a site name." &&
+      settingsBody.querySelector(".settings-site-error").textContent === "That isn't a valid site." &&
       store.state().settings.offSites.length === 1,
       JSON.stringify(store.state().settings.offSites));
     settingsBody.querySelector('.settings-site[data-site="news.example.co.kr"] .settings-site-on').click();
     await wait(TAIL);
-    check("Turn back on removes it, and the empty line returns",
+    check("Enable removes it, and the empty line returns",
       store.state().settings.offSites.length === 0 &&
       !!settingsBody.querySelector(".settings-site-empty"),
       JSON.stringify(store.state().settings.offSites));
@@ -3254,7 +3251,7 @@
       exampleText() === "國民: a word or character in hanja | 학교: a Korean word | " +
         "국: every hanja read 국 | gungmin: romanized: 국민", exampleText());
     check("a line under them says how to look a word up on a page",
-      /^On a page, select a word or (Alt|Option)\+click it\.$/.test(
+      /^On a page, highlight a word or (Alt|Option)\+click it\.$/.test(
         recentBox.querySelector(".example-page").textContent),
       recentBox.querySelector(".example-page").textContent);
     recentBox.querySelectorAll(".example-row")[3].click();
@@ -3924,7 +3921,7 @@
     check("the Language row is the first entry, in its own group at the top, a two-value segmented control",
       !!langEntry && langEntry.key === "language" && langEntry.type === "segmented" &&
       langEntry.group === "Language / 언어" && langEntry.label === "Language" &&
-      langEntry.description === "Menus, cards, and definitions" &&
+      langEntry.description === "Also changes the definitions." &&
       langEntry.options.map(function (o) { return o.value + "=" + o.label; }).join("|") ===
         "en=English|ko=한국어" &&
       settingsGroups()[0].getAttribute("data-group") === "Language / 언어" &&

@@ -444,7 +444,7 @@ SHOTS = [
 ]
 
 
-# The popup's menu names the site ("Turn off on <host>"), so the staged
+# The popup's menu names the site ("Disable on <host>"), so the staged
 # pages are served under made-up names on the reserved .example domain,
 # mapped to the local server, one per masthead (scene 5 is the Japanese
 # paper). The sidebar shots carry no menu and keep the plain address.

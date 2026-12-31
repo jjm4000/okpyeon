@@ -826,7 +826,7 @@
     "message": "Language"
   },
   "language_sub": {
-    "message": "Menus, cards, and definitions"
+    "message": "Also changes the definitions."
   },
   "group_search": {
     "message": "Search"
@@ -835,7 +835,7 @@
     "message": "Native Korean word search"
   },
   "nativeWords_sub": {
-    "message": "Adds native Korean words to the dictionary. Search shows all words, and highlighting a native word on a page shows its meaning."
+    "message": "Also finds words without hanja, like 하늘."
   },
   "group_readings": {
     "message": "Readings"
@@ -844,25 +844,25 @@
     "message": "Japanese reading"
   },
   "jaReadings_sub": {
-    "message": "Shows words in hiragana (がっこう) and a character's on'yomi in katakana (ガク)."
+    "message": "Hiragana for words (がっこう), katakana for characters (ガク)."
   },
   "zhReadings_label": {
     "message": "Chinese reading"
   },
   "zhReadings_sub": {
-    "message": "Shows the Mandarin reading of words and characters in pinyin."
+    "message": "Mandarin in pinyin (xuéxiào)."
   },
   "group_saving": {
     "message": "Saving"
   },
   "defaultFolder_label": {
-    "message": "By default, newly saved items go to"
+    "message": "Default folder"
   },
   "backup_label": {
-    "message": "Back up saved words"
+    "message": "Backup"
   },
   "backup_sub": {
-    "message": "The file holds your saved words and their folders. Loading one adds its words to your list and removes nothing."
+    "message": "Save your words and folders to a file. Loading a backup adds to your list and won't delete anything."
   },
   "backup_save": {
     "message": "Save backup"
@@ -871,7 +871,7 @@
     "message": "Load backup"
   },
   "backup_saved_one": {
-    "message": "$COUNT$ saved item is in the file.",
+    "message": "Saved $COUNT$ item.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -879,7 +879,7 @@
     }
   },
   "backup_saved_other": {
-    "message": "$COUNT$ saved items are in the file.",
+    "message": "Saved $COUNT$ items.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -887,7 +887,7 @@
     }
   },
   "backup_added": {
-    "message": "Added: $COUNT$.",
+    "message": "Added $COUNT$.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -895,7 +895,7 @@
     }
   },
   "backup_already": {
-    "message": "Already in your list: $COUNT$.",
+    "message": "$COUNT$ already in your list.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -903,25 +903,25 @@
     }
   },
   "backup_invalid": {
-    "message": "That file is not an Okpyeon backup."
+    "message": "That file isn't an Okpyeon backup."
   },
   "backup_newer": {
-    "message": "That backup comes from a newer version of Okpyeon. Update Okpyeon, then load it again."
+    "message": "This backup is from a newer version of Okpyeon. Update Okpyeon and try again."
   },
   "backup_failed": {
-    "message": "The backup did not work. Try again."
+    "message": "Backup failed. Try again."
   },
   "anki_wordFront": {
-    "message": "Word cards: front"
+    "message": "Word card front"
   },
   "anki_wordBack": {
-    "message": "Word cards: back"
+    "message": "Word card back"
   },
   "anki_charFront": {
-    "message": "Character cards: front"
+    "message": "Character card front"
   },
   "anki_charBack": {
-    "message": "Character cards: back"
+    "message": "Character card back"
   },
   "anki_field_hanja": {
     "message": "Hanja"
@@ -936,7 +936,7 @@
     "message": "Character"
   },
   "anki_field_eumhun": {
-    "message": "Eum-hun"
+    "message": "Eumhun"
   },
   "anki_field_readings": {
     "message": "Readings"
@@ -966,7 +966,7 @@
     "message": "More"
   },
   "site_off": {
-    "message": "Turn off on $HOST$",
+    "message": "Disable on $HOST$",
     "placeholders": {
       "host": {
         "content": "$1"
@@ -974,7 +974,7 @@
     }
   },
   "site_offDone": {
-    "message": "Okpyeon is off on $HOST$.",
+    "message": "Okpyeon is disabled on $HOST$.",
     "placeholders": {
       "host": {
         "content": "$1"
@@ -982,7 +982,7 @@
     }
   },
   "site_offSub": {
-    "message": "Selecting text on this site no longer opens the popup. The sidebar still works here. To turn it back on, use Settings."
+    "message": "The sidebar still works. To enable the popup again, go to Settings."
   },
   "site_undo": {
     "message": "Undo"
@@ -991,34 +991,34 @@
     "message": "Sites"
   },
   "sites_label": {
-    "message": "Popup off on these sites"
+    "message": "Disabled sites"
   },
   "sites_sub": {
-    "message": "Selecting text on these sites does nothing. The sidebar still works everywhere."
+    "message": "The popup won't open on these sites. The sidebar still works."
   },
   "sites_empty": {
-    "message": "None yet. The popup's ... menu turns it off on a site."
+    "message": "None yet. You can also add a site from the ... menu in the popup."
   },
   "sites_add_placeholder": {
-    "message": "Add a site, like example.com"
+    "message": "example.com"
   },
   "sites_add": {
     "message": "Add"
   },
   "sites_on": {
-    "message": "Turn back on"
+    "message": "Enable"
   },
   "sites_invalid": {
-    "message": "That is not a site name."
+    "message": "That isn't a valid site."
   },
   "recentLookups_label": {
     "message": "Recent lookups"
   },
   "recentLookups_sub": {
-    "message": "Keeps your last 20 lookups on this computer and lists them when the search box is empty. Nothing is sent anywhere."
+    "message": "Shows your recent lookups when the search box is empty. Only the last 20 are kept, and they stay on your computer."
   },
   "recent_clearNow": {
-    "message": "Clear now"
+    "message": "Clear list"
   },
   "recent_cleared": {
     "message": "Cleared"
@@ -1042,7 +1042,7 @@
     "message": "romanized: 국민"
   },
   "example_page": {
-    "message": "On a page, select a word or $KEY$+click it.",
+    "message": "On a page, highlight a word or $KEY$+click it.",
     "placeholders": {
       "key": {
         "content": "$1"

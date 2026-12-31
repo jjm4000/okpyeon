@@ -2668,17 +2668,17 @@ Settings:
 | key | English | 한국어 |
 |---|---|---|
 | group.language | Language | 언어 |
-| language.label / sub | Language / Menus, cards, and definitions | 언어 / 화면과 뜻풀이의 언어 |
+| language.label / sub | Language / Also changes the definitions. | 언어 / 화면과 뜻풀이의 언어 |
 | group.search | Search | 검색 |
-| nativeWords.label / sub | Native Korean word search / (today's sentence) | 고유어 검색 / 사전에 고유어를 추가합니다. 검색에 ‘전체 단어’ 범위가 생깁니다. |
+| nativeWords.label / sub | Native Korean word search / Also finds words without hanja, like 하늘. | 고유어 검색 / 하늘처럼 한자가 없는 단어도 찾습니다. |
 | group.readings | Readings | 읽기 |
-| jaReadings.label / sub | Japanese reading / Shows words in hiragana (がっこう) and a character's on'yomi in katakana (ガク). | 일본어 읽기 / 단어는 히라가나(がっこう)로, 글자의 음독은 가타카나(ガク)로 보여 줍니다. |
-| zhReadings.label / sub | Chinese reading / Shows the Mandarin reading of words and characters in pinyin. | 중국어 읽기 / 단어와 글자의 표준 중국어 읽기를 병음으로 보여 줍니다. |
+| jaReadings.label / sub | Japanese reading / Hiragana for words (がっこう), katakana for characters (ガク). | 일본어 읽기 / 단어는 히라가나(がっこう), 글자는 가타카나(ガク)로 보여 줍니다. |
+| zhReadings.label / sub | Chinese reading / Mandarin in pinyin (xuéxiào). | 중국어 읽기 / 병음(xuéxiào)으로 보여 줍니다. |
 | group.saving | Saving | 저장 |
-| defaultFolder.label | By default, newly saved items go to | 새로 저장하는 항목의 기본 폴더 |
-| anki.wordFront / wordBack | Word cards: front / back | 단어 카드: 앞면 / 뒷면 |
-| anki.charFront / charBack | Character cards: front / back | 글자 카드: 앞면 / 뒷면 |
-| anki.field.hanja / hangul / defs / char / eumhun / readings / lvl / ja / zh | Hanja / Hangul / Definitions / Character / Eum-hun / Readings / Level / Japanese reading / Chinese reading | 한자 / 한글 / 뜻풀이 / 글자 / 음훈 / 읽기 / 등급 / 일본어 읽기 / 중국어 읽기 |
+| defaultFolder.label | Default folder | 기본 폴더 |
+| anki.wordFront / wordBack | Word card front / back | 단어 카드 앞면 / 뒷면 |
+| anki.charFront / charBack | Character card front / back | 글자 카드 앞면 / 뒷면 |
+| anki.field.hanja / hangul / defs / char / eumhun / readings / lvl / ja / zh | Hanja / Hangul / Definitions / Character / Eumhun / Readings / Level / Japanese reading / Chinese reading | 한자 / 한글 / 뜻풀이 / 글자 / 음훈 / 읽기 / 등급 / 일본어 읽기 / 중국어 읽기 |
 
 Manifest (follows the browser, via `__MSG_`): name "옥편: 한자 팝업 사전";
 description "한자 학습 도구. 한자·한자(간체)·일본어 한자를 드래그하면
@@ -4738,7 +4738,7 @@ Jesse: the "Turn off on this site" line takes too much room. It was 34 of the
   nor downloaded. On other text, inside the popup and on a site that is off,
   Alt+click is the page's own. A press that moves 5px or more is a drag.
 - No setting. The first-open examples end with a line about it:
-  `example.page`, "On a page, select a word or Alt+click it."
+  `example.page`, "On a page, highlight a word or Alt+click it."
 - NOT COVERED: text drawn as a picture, text under another element, and the
   browser's own PDF viewer, where no extension can run.
 - Tests: node (`wordAt`), harness, embed (the line).
@@ -4746,11 +4746,31 @@ Jesse: the "Turn off on this site" line takes too much room. It was 34 of the
 ## Readings: wording and kana (ADDENDUM 2026-12-31, user-directed)
 
 - The two reading settings named only characters, though words have had readings
-  since 1.5. Their group is "Readings" and the notes name both.
+  since 1.5. Their group is "Readings" and the Japanese note names both.
 - Words stay in hiragana and a character's on'yomi in katakana, as Japanese
   dictionaries print them.
 - Kana are set in a Japanese font. They fell to the Korean one, which sets them
   wide and thin.
+
+## Settings wording (ADDENDUM 2026-12-31, user-directed)
+
+Jesse: the language in Settings is awkward and not his writing style. The notes
+now say what a setting does for the reader in a sentence or two, the way the
+README does. These replace the copy quoted in earlier sections; the message
+table above is current, and the rest is:
+
+| Setting | Text |
+|---|---|
+| Recent lookups | Shows your recent lookups when the search box is empty. Only the last 20 are kept, and they stay on your computer. (button: Clear list) |
+| Backup | Save your words and folders to a file. Loading a backup adds to your list and won't delete anything. |
+| Disabled sites | The popup won't open on these sites. The sidebar still works. (button: Enable) |
+| Popup menu | Disable on <host>, then "Okpyeon is disabled on <host>." |
+
+- "Native Korean word search" is Jesse's own title and stays.
+- The front of an Anki card is one of two choices, so it is the two-button
+  control of the Language setting in place of a dropdown. The back can hold
+  several and keeps its checkboxes.
+- Test: embed, harness.
 
 ## Verification expectations
 

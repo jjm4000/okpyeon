@@ -5695,14 +5695,14 @@
       boxOf(".view").top - api.hostRect().top < 2,
       boxOf(".wiki").right + " vs " + boxOf(".menu-button").left);
     api.query(".menu-button").click();
-    check("menu: a click opens Turn off on this host, and Settings",
+    check("menu: a click opens Disable on this host, and Settings",
       api.queryAll(".menu-item").map(function (n) { return n.textContent; }).join("|") ===
-        "Turn off on " + pageHostName + "|Settings" &&
+        "Disable on " + pageHostName + "|Settings" &&
       api.query(".menu-site b").textContent === pageHostName &&
       api.query(".menu-button").getAttribute("aria-expanded") === "true",
       api.menu().textContent);
     check("menu: the card text leaves it out",
-      api.panelText().indexOf("Turn off on") < 0 && api.panelText().indexOf("國民") >= 0,
+      api.panelText().indexOf("Disable on") < 0 && api.panelText().indexOf("國民") >= 0,
       api.panelText());
     pressKey("Escape");
     check("menu: Escape closes the menu and keeps the popup",
@@ -5869,7 +5869,7 @@
       siteCalls.length === 1 && siteCalls[0].site === pageHostName && siteCalls[0].off === true &&
       siteStore.state().settings.offSites.join(",") === pageHostName &&
       !!api.query(".siteoff") && api.isVisible() && api.cardCount() === 0 &&
-      api.query(".siteoff-main").textContent === "Okpyeon is off on " + pageHostName + "." &&
+      api.query(".siteoff-main").textContent === "Okpyeon is disabled on " + pageHostName + "." &&
       !!api.query(".siteoff-undo"),
       JSON.stringify(siteCalls) + " " + api.panelText());
     api.query(".siteoff-undo").click();

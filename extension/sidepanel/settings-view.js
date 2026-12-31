@@ -106,7 +106,7 @@
       // On by default since settings v2 (2026-10-25).
       default: true
     },
-    // Recent lookups ADDENDUM (2026-10-26): on by default, with Clear now.
+    // Recent lookups ADDENDUM (2026-10-26): on by default, with Clear list.
     {
       key: "recentLookups",
       groupKey: "group.search",
@@ -150,7 +150,7 @@
     {
       key: "anki.wordFront",
       groupKey: "group.anki",
-      type: "select",
+      type: "segmented",
       labelKey: "anki.wordFront",
       options: [
         { value: "hanja", labelKey: "anki.field.hanja" },
@@ -173,7 +173,7 @@
     {
       key: "anki.charFront",
       groupKey: "group.anki",
-      type: "select",
+      type: "segmented",
       labelKey: "anki.charFront",
       options: [
         { value: "char", labelKey: "anki.field.char" },
@@ -438,7 +438,7 @@
   }
 
   // Popup off per site ADDENDUM: the sites the page popup is off on, each
-  // with "Turn back on", and a box to add one by name. Both write through
+  // with "Enable", and a box to add one by name. Both write through
   // siteSet, the worker's one read-change-write of the list, and the page
   // re-renders from its answer.
   function setSite(entry, site, off) {
@@ -618,7 +618,7 @@
     });
   }
 
-  // A schema entry's optional one-shot action (Clear now): sends its
+  // A schema entry's optional one-shot action (Clear list): sends its
   // message, then reads its done label until the next render.
   function buildAction(action) {
     var button = document.createElement("button");

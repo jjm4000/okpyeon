@@ -897,7 +897,7 @@ body {
 
 .about-link:hover { color: var(--page-accent); text-decoration: underline; }
 
-/* Recent lookups ADDENDUM: a one-shot action under a toggle (Clear now). */
+/* Recent lookups ADDENDUM: a one-shot action under a toggle (Clear list). */
 .settings-action {
   font: inherit;
   font-size: 12px;
