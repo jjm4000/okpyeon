@@ -1289,10 +1289,14 @@ def word_score(o) -> float:
 def handle_word_entry(o):
     if o.get("pos") in ("character", "romanization"):
         return
-    hangul = o.get("word") or ""
+    # A term of several words is kept without its spaces when it is all hanja
+    # (국제 통화 기금, 國際通貨基金): that is how a page may write it, and with
+    # the spaces the reader is looking at three words.
+    word = o.get("word") or ""
+    hangul = word.replace(" ", "")
     if not is_hangul(hangul):
         return
-    if o.get("pos") != "name":
+    if o.get("pos") != "name" and hangul == word:
         for s in o.get("senses") or []:
             if "form-of" in (s.get("tags") or []) or s.get("form_of"):
                 inflected_hangul.add(hangul)
@@ -1304,7 +1308,7 @@ def handle_word_entry(o):
             continue
         # a single form may carry several spellings: "美國/米國"
         for part in re.split(r"[,/]", str(f.get("form") or "")):
-            form = part.strip()
+            form = part.replace(" ", "")
             if len(form) >= 2 and all_han(form):
                 spellings.add(form)
     if not spellings:
@@ -1313,9 +1317,13 @@ def handle_word_entry(o):
             v = (h.get("args") or {}).get("hanja")
             if v:
                 for part in re.split(r"[,/]", str(v)):
-                    form = part.strip()
+                    form = part.replace(" ", "")
                     if len(form) >= 2 and all_han(form):
                         spellings.add(form)
+    if hangul != word:
+        spellings = {form for form in spellings if len(form) == len(hangul)}
+        if not spellings:
+            return
     settled = [settle_pair(form, hangul) for form in sorted(spellings)]
     pairs = [p for p in settled if p and all_han(p[0])]
     mixed = [p[0] for p in settled if p and not all_han(p[0])]
@@ -1541,13 +1549,13 @@ def handle_hanja_headword_entry(o):
     hangul = ""
     for f in o.get("forms") or []:
         if "hangeul" in (f.get("tags") or []):
-            cand = str(f.get("form") or "").strip()
+            cand = str(f.get("form") or "").replace(" ", "")
             if is_hangul(cand):
                 hangul = cand
                 break
     if not hangul:
         for h in o.get("head_templates") or []:
-            cand = str((h.get("args") or {}).get("hangeul") or "").strip()
+            cand = str((h.get("args") or {}).get("hangeul") or "").replace(" ", "")
             if is_hangul(cand):
                 hangul = cand
                 break
@@ -2624,6 +2632,11 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
     add("words.json 國民 -> 국민",
         any(x["hangul"] == "국민" for x in words_out.get("國民", [])),
         json.dumps(words_out.get("國民"), ensure_ascii=False))
+    joined = [("國際通貨基金", "국제통화기금"), ("視覺障礙人", "시각장애인")]
+    add("a term of several words opens when written together",
+        all(by_hangul.get(h) == [sp] and sense_of(sp, h)["glosses"] for sp, h in joined)
+        and not any(" " in h for h in by_hangul),
+        ", ".join("%s %s" % p for p in joined))
     hp_count = sum(1 for lst in words_out.values()
                    for x in lst if x.get("hp"))
     add("hp flag: 大韓民國 marked, and flag is neither empty nor universal",
