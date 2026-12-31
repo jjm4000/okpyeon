@@ -880,7 +880,9 @@ Regenerates all nine shots twice from one scene list: the English UI in
 `screenshots/` and the Korean UI (the 한국어 language setting, with Korean
 definitions and 우리말샘 source links) in `screenshots/ko/`. The numbers are the
 order on the store page (`ORDER`), which takes the first five; the fifth differs
-between the two sets. Both sets are committed. Every shot is 1280x800 24-bit RGB with no
+between the two sets. Both sets are committed. A strip above every shot has one
+line saying what it is about (`caption` in `SHOTS`, set in Noto Serif KR, drawn by
+`shots-caption.html`). Every shot is 1280x800 24-bit RGB with no
 alpha, which is what the store accepts. The promotional tiles have their own
 script, see "Store tiles".
 
@@ -952,7 +954,8 @@ Per shot, before the pixels are kept:
    `document.documentElement.dataset.shotReady` set, which the driver waits on.
 2. Add an entry to `SHOTS` in `make_screenshots.py` and its name to `ORDER`:
    `kind` is `page` for a whole-viewport capture, `composite` for a page beside
-   a 360px side panel, or `solo` for the side panel alone, `page` and `panel` are the staging query strings, and `checks` are JS
+   a 360px side panel, or `solo` for the side panel alone, `caption` is the line
+   above it in both languages, `page` and `panel` are the staging query strings, and `checks` are JS
    expressions that must every one evaluate `true` before anything is captured.
 3. Run `python make_screenshots.py --only <name>` and look at the result.
 

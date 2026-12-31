@@ -74,19 +74,11 @@ To search from the address bar, type `hj`, a space, and the word.
 
 ![Character card](screenshots/2-character.png)
 
-*天 with its eumhun, meanings, and common words.*
-
 ![Japanese page lookup](screenshots/6-japanese-page.png)
-
-*学生 selected on a Japanese page opens 學生.*
 
 ![Character parts](screenshots/7-parts.png)
 
-*樂 split into its parts, each with its eumhun.*
-
 ![Sidebar search](screenshots/4-sidebar-search.png)
-
-*The sidebar beside a page: 사기 can be several words.*
 
 ![Sidebar search in Korean](screenshots/ko/4-sidebar-search.png)
 
@@ -94,11 +86,7 @@ To search from the address bar, type `hj`, a space, and the word.
 
 ![Saved words](screenshots/5-saved-words.png)
 
-*Saved words in folders.*
-
 ![Dark mode](screenshots/9-dark-mode.png)
-
-*Dark mode follows the browser.*
 
 ## Install
 

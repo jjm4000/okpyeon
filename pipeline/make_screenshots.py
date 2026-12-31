@@ -33,7 +33,8 @@ This script then:
      navigation (content.js hides the popup on resize, so a late resize would
      empty the shot),
   4. docks the sidebar beside a page, or mounts it alone on a quiet backdrop
-     when it is the whole subject,
+     when it is the whole subject, and puts the shot's caption above it
+     (shots-caption.html, in Noto Serif KR, which must be installed),
   5. asserts, per shot, both what the DOM says (the popup is up, the variant
      note rendered) and what the picture is (exact size, RGB, no alpha),
   6. and only then moves the files into screenshots/ (or screenshots/ko/).
@@ -79,16 +80,21 @@ SHOT_W, SHOT_H = 1280, 800
 # set "dark": True to capture under prefers-color-scheme: dark (both staging
 # pages and all the product surfaces restyle themselves).
 ZOOM = 1.6
+# The strip over every shot, with one line saying what the picture is about.
+# What is left under it is 440 of the page's pixels.
+CAPTION_H = 96
+VIEW_H = SHOT_H - CAPTION_H
 # Chrome opens its side panel 360 wide.
 PANEL_W = 360
 SEPARATOR = (218, 220, 224)
 SEPARATOR_DARK = (60, 64, 67)
 
-# A "solo" shot is the sidebar alone, 400x470, centered on a flat backdrop.
+# A "solo" shot is the sidebar alone, 400x410 unless the shot sets a "height"
+# (one for each language), centered on a flat backdrop.
 # The backdrop must sit far enough under the panel's white that the panel
 # reads as a card; the border is rgba(0,0,0,0.12) flattened onto it, and the
 # halo a band of fainter grey standing in for a shadow.
-SOLO_W, SOLO_H = 400, 470
+SOLO_W, SOLO_H = 400, 410
 SOLO_BACKDROP = (233, 235, 239)
 SOLO_BORDER = (205, 207, 210)
 SOLO_HALO = (224, 226, 230)
@@ -100,7 +106,7 @@ SOLO_RING = 4
 #
 # Every shot is a whole-viewport page capture ("page"), a side-panel capture
 # mounted alone on the neutral backdrop ("solo"), or a page capture docked
-# beside a side-panel capture ("composite", currently unused). `page` and
+# beside a side-panel capture ("composite"). `caption` is the line above it. `page` and
 # `panel` are query strings for the staging pages; a "set" key in either turns
 # the named settings toggles on for the scene (the committed seeding path; no
 # defaults are ever hand-edited for a capture). `checks` are JS expressions
@@ -198,6 +204,8 @@ NO_READINGS = ("no Japanese or Chinese readings",
 SHOTS = [
     {
         "slug": "korean-word",
+        "caption": L("Highlight a Korean word to see its hanja",
+                     "한글 단어를 드래그하면 한자가 나옵니다"),
         "kind": "page",
         # 국민 highlighted: a Korean word and the hanja behind it. First in both
         # sets: two of the three users who reviewed the listing would have
@@ -211,6 +219,8 @@ SHOTS = [
     },
     {
         "slug": "character",
+        "caption": L("Highlight hanja to see meanings and common words",
+                     "한자를 드래그하면 음훈과 뜻, 단어가 나옵니다"),
         "kind": "page",
         # 天: one character, its eumhun, its meanings and the words it builds.
         "page": {"scene": "1", "scroll": 304},
@@ -221,15 +231,19 @@ SHOTS = [
     },
     {
         "slug": "long-word",
+        "caption": L("Long words split into parts",
+                     "긴 단어는 나누어 보여 줍니다"),
         "kind": "page",
         # 자본주의: a long word split into the words and characters in it.
-        "page": {"scene": "3", "scroll": 470},
+        "page": {"scene": "3", "scroll": 536, "w": 430},
         "checks": [POPUP_UP, head_is("資本主義"),
                    has_text("the words it is made of", ".part-row", "資本"),
                    NO_READINGS, KO_DEFINITION, KO_SOURCE_LINK],
     },
     {
         "slug": "sidebar-search",
+        "caption": L("Search in the sidebar",
+                     "사이드바에서 검색할 수 있습니다"),
         "kind": "composite",
         # The sidebar beside a page, the way it is used. 사기 is a word an
         # adult hesitates over: fraud, morale and porcelain sound the same.
@@ -245,6 +259,8 @@ SHOTS = [
     },
     {
         "slug": "saved-words",
+        "caption": L("Save words and export them to Anki",
+                     "단어를 저장해 Anki로 내보낼 수 있습니다"),
         "kind": "solo",
         # One folder open and two closed, with the row that has Export in frame.
         "panel": {"view": "saved", "collapse": "f0,f1"},
@@ -259,6 +275,8 @@ SHOTS = [
     },
     {
         "slug": "japanese-page",
+        "caption": L("Works on Japanese pages too",
+                     "일본어 페이지에서도 쓸 수 있습니다"),
         "kind": "page",
         # 学生 on a Japanese page opens 學生, and the note under it says so. The
         # one shot with the Japanese and Chinese readings, which are off by
@@ -281,10 +299,13 @@ SHOTS = [
     },
     {
         "slug": "parts",
+        "caption": L("Characters split into parts",
+                     "한자가 무엇으로 이루어졌는지 보여 줍니다"),
         "kind": "solo",
         # 樂 with its "Made of" row open: four parts with their names, and the
         # row underneath that leads to the 9 characters 樂 is inside.
         "panel": {"view": "search", "q": "樂", "expand": "madeof"},
+        "height": L(420, 398),
         "checks": [
             head_is("樂"),
             NO_READINGS,
@@ -307,6 +328,8 @@ SHOTS = [
     },
     {
         "slug": "same-sound",
+        "caption": L("Highlight one syllable to list its hanja",
+                     "음이 같은 한자를 모두 보여 줍니다"),
         "kind": "page",
         # A single syllable, 국: every hanja read that way.
         "page": {"scene": "4", "scroll": 640, "bottom": 34},
@@ -319,6 +342,8 @@ SHOTS = [
     },
     {
         "slug": "dark-mode",
+        "caption": L("Dark mode",
+                     "다크 모드"),
         "kind": "page",
         "dark": True,
         "page": {"scene": "2", "scroll": 294},
@@ -388,14 +413,23 @@ def capture(chrome, port, page, params, width, checks=(), dark=False,
     return image
 
 
+def capture_caption(chrome, port, text, dark, lang):
+    checks = [
+        ("the caption's font is installed", 'document.fonts.check(\'600 40px "Noto Serif KR"\')'),
+        ("the caption fits on its line",
+         'document.getElementById("text").getBoundingClientRect().width < innerWidth - 80')]
+    return capture(chrome, port, "shots-caption.html", {"text": text}, SHOT_W,
+                   checks, dark, height=CAPTION_H, lang=lang)
+
+
 def compose(page_image, panel_image, dark=False):
     """Dock the panel to the right edge of the page, with the line Chrome
     draws between them over the page's last pixels."""
-    out = Image.new("RGB", (SHOT_W, SHOT_H))
+    out = Image.new("RGB", (SHOT_W, VIEW_H))
     out.paste(page_image, (0, 0))
     out.paste(panel_image, (page_image.width, 0))
     out.paste(SEPARATOR_DARK if dark else SEPARATOR,
-              (page_image.width - 2, 0, page_image.width, SHOT_H))
+              (page_image.width - 2, 0, page_image.width, VIEW_H))
     return out
 
 
@@ -403,9 +437,9 @@ def compose_solo(panel_image):
     """Center the panel on the neutral backdrop, framed as a card: a 1px
     border under a 3px halo, both pasted as solid rectangles so the whole
     mount stays plain PIL."""
-    out = Image.new("RGB", (SHOT_W, SHOT_H), SOLO_BACKDROP)
+    out = Image.new("RGB", (SHOT_W, VIEW_H), SOLO_BACKDROP)
     x = (SHOT_W - panel_image.width) // 2
-    y = (SHOT_H - panel_image.height) // 2
+    y = (VIEW_H - panel_image.height) // 2
     for inset, color in ((SOLO_RING, SOLO_HALO), (1, SOLO_BORDER)):
         ring = Image.new("RGB", (panel_image.width + 2 * inset,
                                  panel_image.height + 2 * inset), color)
@@ -426,23 +460,27 @@ def assert_image(image, name):
 def build(shot, chrome, port, work_dir, lang):
     dark = shot.get("dark", False)
     name = file_name(shot, lang)
-    height = round(SHOT_H / ZOOM)
+    height = round(VIEW_H / ZOOM)
     if shot["kind"] == "solo":
-        image = compose_solo(capture(
+        view = compose_solo(capture(
             chrome, port, "shots-panel.html", shot["panel"], SOLO_W,
-            shot["checks"], dark, height=SOLO_H, lang=lang, scale=ZOOM))
+            shot["checks"], dark, height=shot["height"][lang] if "height" in shot else SOLO_H,
+            lang=lang, scale=ZOOM))
     elif shot["kind"] == "page":
-        image = capture(chrome, port, "shots-page.html", shot["page"],
-                        round(SHOT_W / ZOOM), shot["checks"], dark,
-                        height=height, lang=lang, scale=ZOOM)
+        view = capture(chrome, port, "shots-page.html", shot["page"],
+                       round(SHOT_W / ZOOM), shot["checks"], dark,
+                       height=height, lang=lang, scale=ZOOM)
     else:
-        image = compose(
+        view = compose(
             capture(chrome, port, "shots-page.html", shot["page"],
                     round(SHOT_W / ZOOM) - PANEL_W, (), dark,
                     height=height, lang=lang, scale=ZOOM),
             capture(chrome, port, "shots-panel.html", shot["panel"], PANEL_W,
                     shot["checks"], dark, height=height, lang=lang, scale=ZOOM),
             dark)
+    image = Image.new("RGB", (SHOT_W, SHOT_H))
+    image.paste(capture_caption(chrome, port, word(shot["caption"], lang), dark, lang), (0, 0))
+    image.paste(view, (0, CAPTION_H))
 
     assert_image(image, name)
     out = work_dir / lang / name

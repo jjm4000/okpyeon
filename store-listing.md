@@ -146,7 +146,8 @@ Alt 키를 누른 채 단어를 클릭해도 카드가 뜹니다. 이 방법은 
 ## Screenshots
 
 English: `screenshots/1` to `5`. Korean: `screenshots/ko/1` to `5`. The rest are for
-the README.
+the README. The line above each one is in the picture (`caption` in
+`pipeline/make_screenshots.py`).
 
 ## Privacy tab (dashboard form)
 
