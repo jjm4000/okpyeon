@@ -3543,6 +3543,19 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
         add("ko anchor: 韓國 first definition is the 대한민국 sense (override)",
             "공화국" in hanguk[0] or "한반도" in hanguk[0],
             json.dumps(kw.get("韓國"), ensure_ascii=False)[:160])
+        # The everyday meaning first (sense_order.json), and the homonym the
+        # English meaning is about, whose hanja the card shows.
+        for tbl, key, want in (
+                (kw, "觀光", "풍경"), (kw, "總理", "대통령"), (kw, "彈劾", "대통령"),
+                (kn, "날씨|noun", "기온"), (kn, "손등|noun", "손의 바깥쪽"),
+                (kn, "배터리|noun", "전기"), (kn, "바이트|noun", "이진")):
+            got = (kd(tbl, key) or [""])[0]
+            add("ko meaning order: %s starts with %s" % (key, want), want in got, got)
+        for word, hanja in (("손등", None), ("수집하다", "蒐集"), ("무모하다", "無謀")):
+            got = [p.get("hanja") for r in (native_obj or {}).get("words", {}).get(word, ())
+                   for p in r.get("parts", ()) if p.get("hanja")]
+            add("hybrid parts: %s is %s" % (word, hanja or "not hanja"),
+                got == ([hanja] if hanja else []), " ".join(got))
 
     if ko_report is not None:
         # Coverage bands, derived from the first full build under the
@@ -4558,16 +4571,18 @@ def main(argv):
 
     ko_pos_of = urimalsaem.POS_MAP
 
-    def means(key, stem):
-        """Which of the headword's glosses the stem's own share a word with
-        first: 0 the first one, FREQ_UNRANKED none."""
+    def means(key, stem, origin):
+        """Which of the headword's glosses share a word with the stem's own,
+        or with the foreign word it comes from: 0 the first one,
+        FREQ_UNRANKED none."""
         hangul, _, pos = key.partition("|")
         own = [g for r in native_words.get(hangul, ())
                if r["pos"] == ko_pos_of.get(pos) for g in r["glosses"]]
         stem = canonical(stem)
         other = (chars_out.get(stem) or {}).get("glosses", ()) if len(stem) == 1 \
             else [g for s in words_out.get(stem, ()) for g in s["glosses"]]
-        other = set().union(*map(gloss_words, other)) if other else set()
+        other = [*other, origin]
+        other = set().union(*map(gloss_words, other))
         return next((i for i, g in enumerate(own)
                      if share_word(gloss_words(g), other)),
                     urimalsaem.FREQ_UNRANKED)
