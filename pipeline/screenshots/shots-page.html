@@ -4,12 +4,10 @@
   pipeline/make_screenshots.py; not part of the shipped extension.
 
   It is a plausible newspaper article (Korean by default, Japanese for
-  scene 5) that loads the REAL extension code: extension/lookup.js and
-  extension/saved.js answer queries against the REAL extension/data/*.json,
-  behind the __hanjaHoverTestRuntime stub that content.js already supports in
-  place of chrome.runtime, and then the REAL extension/content/content.js runs
-  unmodified on top. Nothing about the popup's markup, styling or layout is
-  reproduced here; only the message transport is local.
+  scene 5) that runs the REAL extension: extension/background.js answers from
+  the REAL extension/data/*.json in a Web Worker (stage.js, worker.js), and the
+  REAL extension/content/content.js runs unmodified on top. Nothing about the
+  popup's markup, styling or layout is reproduced here.
 
   This exists because Chrome 151 headless ignores --load-extension, so the
   content script cannot be injected the normal way for a capture run.
@@ -17,12 +15,10 @@
   Query parameters:
     scene=N    which scene to drive (see the switch at the bottom)
     scroll=N   window scroll offset before the selection is made
-    w=N        popup width handed to the product's own resizePanel
-    bottom=N   gap to leave under the popup when sizing it to its content
+    w=N        popup dragged to this width and to the height of its content
+    bottom=N   gap to leave under a popup dragged that way
     set=K,K    settings keys to turn on (e.g. set=jaReadings,zhReadings)
-    lang=ko    the Korean UI: the ko message table is installed in the loader,
-               the language setting is 한국어, and flagged lookups carry Korean
-               definitions (ko.json is fetched only then)
+    lang=ko    the Korean UI: the language setting is 한국어
 
   Signals completion by setting documentElement.dataset.shotReady.
 -->
@@ -100,7 +96,7 @@
 <header class="masthead" id="ko-masthead">
   <div class="wrap">
     <span class="brand">새벽신문</span>
-    <nav><span class="on">문화</span><span>사회</span><span>경제</span><span>오피니언</span></nav>
+    <nav><span>문화</span><span class="on">사회</span><span>경제</span><span>오피니언</span></nav>
   </div>
 </header>
 
@@ -126,10 +122,10 @@
 
     <h2>같은 소리, 다른 글자</h2>
 
-    <p id="p3">한글은 소리를 적는 글자이므로 같은 소리를 가진 한자가 여럿이다.
+    <p id="p3">한글로만 적으면 소리가 같은 한자가 구별되지 않는다.
       <span id="s-guk">국</span>이라는 한 음절만 해도 나라 國, 판 局, 국화 菊처럼 여러
-      글자가 같은 소리로 읽힌다. 문맥이 뜻을 가르지만, 글자를 알면 그 갈림이 훨씬
-      빨라진다.</p>
+      글자가 있다. 문맥으로도 뜻을 짐작할 수 있지만, 글자를 알면 훨씬 빨리
+      구별된다.</p>
 
     <p>반론도 있다. 한자 교육이 학습 부담을 늘린다는 지적이다. 다만 찬반 어느 쪽도
       한자어 자체가 한국어의 큰 부분이라는 사실에는 이견이 없다. 문제는 그것을 언제,
@@ -173,135 +169,16 @@
 </div>
 
 <script type="module">
-/*
- * Staging driver for the store screenshots. Loads the REAL extension/lookup.js
- * and extension/saved.js against the REAL data files, installs the message
- * stub content.js already supports, then loads the REAL content/content.js and
- * drives one scene. Nothing about the rendering is faked.
- */
-import { lookup, buildFullCompounds, buildUsedIn, buildReadingIndex }
-  from "/extension/lookup.js";
-import { normalizeSavedState, normalizeSettings, checkKeys, toggleItem, joinItems }
-  from "/extension/saved.js";
-/* The sino join is the worker's, not a copy of it: background.js guards every
-   chrome.* touch, so importing it here runs the real guardSino / attachSino
-   against the real sino.json. */
-import { guardSino, attachSino, guardKo, attachKo, attachKoRows }
-  from "/extension/background.js";
+/* Drives one scene. The lookups are answered by the real worker (stage.js). */
+import { params, sleep, startStage } from "./stage.js";
 
-const params = new URLSearchParams(location.search);
 const scene = params.get("scene") || "1";
 const scrollY = Number(params.get("scroll") || 0);
-// ?lang=ko renders the Korean UI (Korean language mode ADDENDUM). Absent, the
-// page is English and never touches ko.json or the ko message table.
-const lang = params.get("lang") === "ko" ? "ko" : "en";
-
-const [hanja, words, variants, sinoRaw] = await Promise.all(
-  ["hanja", "words", "variants", "sino"].map((n) =>
-    fetch("/extension/data/" + n + ".json").then((r) => r.json())));
-// Worker-style: ko.json is loaded only for the Korean UI, whose requests
-// carry the flag; the message table rides in beside it.
-// ko.json and ko-natives.json merge as the worker merges them.
-const [koRaw, koMessages] = lang === "ko"
-  ? await Promise.all([
-      Promise.all([
-        fetch("/extension/data/ko.json").then((r) => r.json()),
-        fetch("/extension/data/ko-natives.json").then((r) => r.json()),
-      ]).then(([main, n]) => ({ ...main, natives: n.natives })),
-      fetch("/extension/_locales/ko/messages.json").then((r) => r.json()),
-    ])
-  : [null, null];
-
-let readingIndex = null;
-const sino = guardSino(sinoRaw);
-const ko = guardKo(koRaw);
-const data = {
-  hanja, words, variants,
-  getReadingIndex: () => (readingIndex ||= buildReadingIndex(hanja)),
-};
-
-let savedState = normalizeSavedState(null);
-// ?set=jaReadings,zhReadings names settings keys a scene turns on, through the
-// same normalize step the worker uses; this replaces hand-editing the defaults
-// for a capture. Absent, the defaults stand and the page renders as before.
-const seeded = {};
-for (const key of (params.get("set") || "").split(",")) if (key) seeded[key] = true;
-// The language rides the same record; "en" is the default, so an English
-// scene's record is byte-identical to what it always was.
-const settings = normalizeSettings({ language: lang, ...seeded }, savedState);
-
-function handle(msg) {
-  switch (msg && msg.type) {
-    // Worker-style: only a sino-flagged request (content.js sets the flag when
-    // either seeded readings toggle is on) touches sino.json, and only a
-    // ko-flagged one (the flag rides under 한국어) touches ko.json, so an
-    // unseeded scene's response is byte-identical to before the features.
-    case "lookup": {
-      const result = lookup(String(msg.text || ""), data);
-      const withSino = msg.sino === true ? attachSino(result, sino) : result;
-      return msg.ko === true ? attachKo(withSino, ko) : withSino;
-    }
-    case "compounds": {
-      const rows = buildFullCompounds(msg.char, data);
-      return { ok: true, compounds: msg.ko === true ? attachKoRows(rows, ko, "word") : rows };
-    }
-    case "usedIn": {
-      const rows = buildUsedIn(msg.word, data);
-      return { ok: true, words: msg.ko === true ? attachKoRows(rows, ko, "word") : rows };
-    }
-    case "messagesGet":
-      return msg.lang === "ko" && koMessages
-        ? { ok: true, lang: "ko", messages: koMessages }
-        : { ok: false, error: "messages unavailable" };
-    case "openTab": return { ok: true };
-    case "savedGet":
-      return { ok: true, folders: savedState.folders, items: joinItems(savedState.items, data) };
-    case "savedCheck": return { ok: true, saved: checkKeys(savedState, msg.keys) };
-    case "savedToggle": {
-      const r = toggleItem(savedState, msg.kind, msg.key, settings.defaultFolderId, Date.now());
-      savedState = r.state;
-      const out = { ok: true, saved: r.saved, folders: savedState.folders };
-      if (r.item) { out.item = r.item; out.folderId = r.item.folderId; }
-      return out;
-    }
-    case "settingsGet": return { ok: true, settings };
-    default: return { ok: false, error: "unknown message type" };
-  }
-}
-
-globalThis.__hanjaHoverTestRuntime = {
-  __isStub: true,
-  sendMessage(msg, cb) {
-    let resp;
-    try { resp = handle(msg); } catch (e) { resp = { ok: false, error: String(e) }; }
-    if (typeof cb === "function") { setTimeout(() => cb(resp), 0); return undefined; }
-    return Promise.resolve(resp);
-  },
-};
-
-// The message-table loader first, as the manifest's content_scripts list has
-// it. The Korean UI installs its table through init() before the renderer
-// loads, so the language setting activates it without a round trip.
-for (const src of ["/extension/i18n.js", "/extension/content/content.js"]) {
-  await new Promise((res, rej) => {
-    const s = document.createElement("script");
-    s.src = src;
-    s.onload = res; s.onerror = rej;
-    document.head.appendChild(s);
-  });
-  if (koMessages && src === "/extension/i18n.js") {
-    globalThis.__okpyeonI18n.init(koMessages, "ko");
-  }
-}
-
+const send = await startStage(null, ["content/content.js"]);
 const api = globalThis.__hanjaHover;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-// The popup reads its toggles from a settings cache that chrome.storage seeds
-// in the shipped build; a bare page hands the record to the test hook instead.
-// Only a seeded scene (or the Korean UI, whose language is a setting) touches
-// the hook, so without ?set= or ?lang= the cache stays null, exactly as before.
-if (params.get("set") || lang === "ko") api.setSettings(settings);
+// In a page the popup reads its settings from storage, which a plain page has
+// not got.
+api.setSettings((await send({ type: "settingsGet" })).settings);
 
 function select(id) {
   const node = document.getElementById(id);
@@ -327,9 +204,9 @@ async function show(id) {
   await sleep(250);
 }
 
-// The panel ships 340x360 and carries a drag handle. These shots use the
-// product's own resize (the same code path a drag runs) to size it to its
-// content, up to the room the selection leaves below it.
+// The popup opens 340 wide and up to 360 high, and a reader can drag it larger.
+// A scene that asks for a width is a popup dragged to that width and to the
+// height of its content, or to the room there is; the others are as they open.
 function panelEl() {
   let node = api.query(".view");
   while (node && !node.classList.contains("panel")) node = node.parentElement;
@@ -337,14 +214,15 @@ function panelEl() {
 }
 
 async function fit() {
-  const width = Number(params.get("w") || 384);
+  const width = Number(params.get("w") || 0);
+  if (!width) return;
   const panel = panelEl();
-  api.resizePanel(width, 240);
-  await sleep(200);
   const top = panel.getBoundingClientRect().top;
   const room = Math.floor(window.innerHeight - top - Number(params.get("bottom") || 12));
-  const need = panel.scrollHeight + 2;
-  api.resizePanel(width, Math.max(240, Math.min(room, need)));
+  api.resizePanel(width, room);
+  await sleep(200);
+  const last = panel.querySelector(".view").getBoundingClientRect().bottom;
+  api.resizePanel(width, Math.min(room, Math.ceil(last - top) + 2));
   await sleep(300);
 }
 

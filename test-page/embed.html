@@ -499,7 +499,7 @@
       api.query(".view").lastElementChild === api.query(".native-hint"),
       "hints=" + api.queryAll(".native-hint").length);
     check("the hint wording is exact, count emphasised",
-      api.query(".native-hint").textContent === "1 native word in All words" &&
+      api.query(".native-hint").textContent === "1 more in All words" &&
       api.query(".native-hint b").textContent === "1",
       JSON.stringify(api.query(".native-hint").textContent));
 
@@ -526,7 +526,7 @@
     await embed.searchFor("하늘 사랑", { native: true, scope: "hanja" });
     await wait(TAIL);
     check("two native words pluralise the hint",
-      api.query(".native-hint").textContent === "2 native words in All words",
+      api.query(".native-hint").textContent === "2 more in All words",
       JSON.stringify(api.query(".native-hint").textContent));
 
     // A native-only query in hanja scope is a bare hint under the seal.
@@ -535,7 +535,7 @@
     check("a hint-only render stays on screen and reports count 0",
       ntvSkyHint.ok === true && ntvSkyHint.count === 0 && api.isVisible() &&
       api.cardCount() === 0 &&
-      api.query(".native-hint").textContent === "1 native word in All words",
+      api.query(".native-hint").textContent === "1 more in All words",
       JSON.stringify(ntvSkyHint) + " cards=" + api.cardCount());
 
     // --- All scope renders per the lead rule and counts native results ----
@@ -2539,7 +2539,7 @@
       "/" + anchor.getAttribute("data-skipped"));
 
     check("and the view says how many it left out",
-      document.querySelector(".saved-count").textContent === "1 left out: no longer in the dictionary",
+      document.querySelector(".saved-count").textContent === "1 left out: no longer in the dictionary.",
       document.querySelector(".saved-count").textContent);
     exportBtn.click();
     actsInline.querySelector(".saved-export-csv").click();
@@ -4040,21 +4040,21 @@
         nav.querySelector(".tab--search").textContent === "검색" &&
         nav.querySelector(".tab--saved").textContent === "단어장" &&
         nav.querySelector(".tab--settings").textContent === "설정" &&
-        nav.querySelector(".tab--settings").title === "저장 및 내보내기 설정" &&
+        nav.querySelector(".tab--settings").title === "설정" &&
         settingsGroups()[0].getAttribute("data-group") === "Language / 언어" &&
         settingsGroups()[0].querySelector(".settings-heading").textContent === "Language / 언어" &&
         byId("okp-set-language").value === "ko" &&
         brand.title === "玉篇 찾기" &&
-        input.getAttribute("aria-label") === "한자, 한자어, 또는 한 글자를 검색",
+        input.getAttribute("aria-label") === "한자, 단어, 음 검색",
         "applied=" + applied + " lang=" + i18n.language() + " tabs=" +
           Array.prototype.map.call(nav.querySelectorAll(".tab"), function (b) {
             return b.textContent;
           }).join(",") + " group=" + settingsGroups()[0].getAttribute("data-group"));
       check("the settings copy is Korean down to the about line",
         settingsBody.querySelector('.settings-row[data-key="nativeWords"] .settings-label')
-          .textContent === "고유어 검색" &&
+          .textContent === "고유어·외래어 검색" &&
         settingsGroups()[4].getAttribute("data-group") === "Anki 내보내기" &&
-        aboutText() === "Okpyeon. 자료: 영어 위키낱말사전, 우리말샘 (CC BY-SA). GitHub ↗",
+        aboutText() === "옥편. 자료: 영어 위키낱말사전, 우리말샘 (CC BY-SA). GitHub ↗",
         JSON.stringify(aboutText()));
       check("a storage change that says nothing about the language reads as English",
         (await sidebar.handleStorageChanged({ okpSaved: { newValue: 1 } }, "local")) === false &&
@@ -4130,10 +4130,10 @@
       shell = reinit({ nativeEnabled: true, scopeBox: document.getElementById("okp-scope") });
       await wait(TAIL);
       check("the empty-state line and the scope pills are Korean",
-        status.textContent === "한자, 한국어 단어, 또는 한 글자를 검색하세요." &&
+        status.textContent === "한자나 단어, 한자의 음을 입력하세요." &&
         Array.prototype.map.call(document.querySelectorAll(".scope-pill"), function (b) {
           return b.textContent + "/" + b.title;
-        }).join("|") === "전체 단어/고유어 포함|한자어만/고유어 제외",
+        }).join("|") === "전체 단어/한자가 없는 단어 포함|한자어만/한자가 없는 단어 제외",
         JSON.stringify(status.textContent));
       violations = violations.concat(sweep(app, "search empty"));
       // 하늘 is the fixture's no-match query with native words off.
@@ -4145,7 +4145,7 @@
       fake.__failLookup = true;
       await shell.search("국민");
       check("the failure line is Korean",
-        status.textContent === "검색에 실패했습니다. 다시 시도하세요.", JSON.stringify(status.textContent));
+        status.textContent === "검색하지 못했습니다. 다시 시도해 주세요.", JSON.stringify(status.textContent));
       fake.__failLookup = false;
       await shell.search("학생");
       await wait(TAIL);
@@ -4169,7 +4169,7 @@
       }
       check("KO: a shell without the flag sends no ko; the ko-less cards carry the marker and Wiktionary",
         fake.__lastKo === false &&
-        api.query(".word-body .glosses .ko-marker").textContent === "한국어 없음" &&
+        api.query(".word-body .glosses .ko-marker").textContent === "한국어 뜻풀이 없음" &&
         api.query(".word-body .wiki").textContent === "Wiktionary ↗",
         "last=" + fake.__lastKo + " " + api.query(".word-body .glosses").textContent);
       shell.setKoEnabled(true);
@@ -4201,7 +4201,7 @@
       shell.setKoEnabled(false);
       await wait(TAIL);
       check("KO: setKoEnabled(false) re-runs it unflagged again",
-        fake.__lastKo === false && api.query(".word-body .glosses .ko-marker").textContent === "한국어 없음",
+        fake.__lastKo === false && api.query(".word-body .glosses .ko-marker").textContent === "한국어 뜻풀이 없음",
         "last=" + fake.__lastKo);
       shell.setKoEnabled(true);
       await wait(TAIL);

@@ -899,21 +899,18 @@ real extension inject itself into a real page in a headless capture, and a
 headful capture cannot be scripted to a stable pixel.
 
 So `pipeline/screenshots/shots-page.html` and `shots-panel.html` stage the
-scenes instead. They are not mockups. Each one loads the **real** extension
-code — `extension/lookup.js`, `extension/saved.js`,
-`extension/content/content.js`, the sidepanel scripts, the shipped stylesheet,
-the shipped `extension/data/*.json` — behind `__hanjaHoverTestRuntime`, the
-message-transport stub those scripts already accept in place of
-`chrome.runtime` (the same hook `test-page/embed.html` uses). The panel page
-copies the sidepanel markup verbatim, ids and all, and seeds an in-memory saved
-store where `chrome.storage` would be. It also imports `extension/background.js`
-itself for the decomposition join, so the Made of rows and the Part of count are
-the worker's own output over the shipped `decomp.json` rather than a second
-implementation of them (every `chrome.*` touch in that file is already guarded,
-so importing it into a plain page is safe). Selections are real DOM ranges handed to
-the content script's own `handleSelection()`; the popup is sized by the
-product's own `resizePanel`, the code path a drag runs. Every pixel of UI in
-the output is the product rendering itself.
+scenes instead. They are not mockups. `stage.js` runs the shipped
+`extension/background.js` in a Web Worker (`worker.js`), with a `chrome` object
+that holds only file addresses, the message listener and a storage area in
+memory. The page then loads the shipped `content.js` and sidebar scripts, which
+send their messages to that worker through `__hanjaHoverTestRuntime`, the hook
+those scripts already accept in place of `chrome.runtime`. So the settings are
+the ones a new user has, plus whatever the scene turns on with `set=`, and every
+answer is the worker's own over the shipped data. The panel page copies the
+sidepanel markup verbatim, ids and all, and starts with a small list of saved
+words. Selections are real DOM ranges handed to the content script's own
+`handleSelection()`. A popup keeps its default size unless the scene gives a
+width; then the product's own `resizePanel` sizes it, the code path a drag runs.
 
 The script serves the repo root over http on a free port, because the staging
 pages use ES modules and `fetch`, neither of which works from `file://`. It

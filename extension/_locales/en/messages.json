@@ -207,7 +207,7 @@
     }
   },
   "hint_nativeInAll_one": {
-    "message": "$COUNT$ native word in All words",
+    "message": "$COUNT$ more in All words",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -215,7 +215,7 @@
     }
   },
   "hint_nativeInAll_other": {
-    "message": "$COUNT$ native words in All words",
+    "message": "$COUNT$ more in All words",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -328,7 +328,7 @@
     "message": "New folder…"
   },
   "bubble_createFailed": {
-    "message": "Could not create that folder"
+    "message": "Could not create that folder."
   },
   "tooltip_reading": {
     "message": "Characters read $SYLLABLE$",
@@ -494,7 +494,7 @@
     "message": "Saved words and characters"
   },
   "title_settings": {
-    "message": "Saving and export settings"
+    "message": "Settings"
   },
   "search_empty": {
     "message": "Search hanja, a Korean word, or a syllable."
@@ -517,10 +517,10 @@
     "message": "Hanja only"
   },
   "scope_all_title": {
-    "message": "Includes native Korean words"
+    "message": "Includes words without hanja"
   },
   "scope_hanja_title": {
-    "message": "Sino-Korean entries, as before"
+    "message": "Leaves out words without hanja"
   },
   "about": {
     "message": "$WORDMARK$ $VERSION$. Data from English Wiktionary and Urimalsaem, CC BY-SA. $GITHUB$",
@@ -640,7 +640,7 @@
     "message": "Move to…"
   },
   "saved_exportSkipped": {
-    "message": "$COUNT$ left out: no longer in the dictionary",
+    "message": "$COUNT$ left out: no longer in the dictionary.",
     "placeholders": {
       "count": {
         "content": "$1"

@@ -52,7 +52,8 @@ To search from the address bar, type `hj`, a space, and the word.
 - **Right-click.** "Look up in Okpyeon" in the browser's menu opens the
   selected text in the sidebar. It works in PDFs and text boxes, where the
   popup cannot open.
-- **Wiktionary links.** Every card links to its Wiktionary entry.
+- **Source links.** Every card links to its entry on Wiktionary or, in Korean,
+  on 우리말샘.
 - **Words without hanja.** Native Korean words and loanwords get their own
   cards, and All words in the sidebar searches both kinds. When a native word
   shares its sound with a rare hanja word (사랑 and 舍廊), the hanja word is
@@ -64,9 +65,9 @@ To search from the address bar, type `hj`, a space, and the word.
   word cards: 學 is 학 in Korean, ガク in Japanese, xué in Mandarin, and
   學校 (school) is がっこう and xuéxiào.
 - **Korean language mode.** One setting switches the whole extension
-  into Korean: menus, labels, and definitions. The definitions come from
+  into Korean: menus, labels, and definitions. Most definitions come from
   우리말샘, the open dictionary of the National Institute of Korean
-  Language, and each card links to its 우리말샘 entry. If Chrome is set
+  Language, and those cards link to their 우리말샘 entry. If Chrome is set
   to Korean, the extension starts in Korean.
 - **Private and offline.** The whole dictionary ships inside the extension.
   It makes no network requests and collects no data. Saved words stay on your
@@ -101,7 +102,11 @@ package to `dist/firefox/` and `okpyeon-firefox-<version>.zip`. To try it,
 run `npx web-ext run --source-dir dist/firefox`, or load
 `dist/firefox/manifest.json` from `about:debugging` as a temporary add-on.
 The source tree is shared; only the manifest differs (see `SPEC.md`,
-"Firefox and the English name").
+"Firefox and the English name"). The package is built on Windows 11 with
+Python 3.12 and needs only the standard library (`python3` on Linux or a Mac).
+It downloads nothing: the dictionary in
+`extension/data/` is committed, and `pipeline/build.py` is only needed to make
+a new one.
 
 ## Repository layout
 
@@ -120,11 +125,11 @@ SPEC.md        the internal spec the implementation follows
 python pipeline/build.py
 ```
 
-Downloads the source corpora into `pipeline/cache/` on first run (~1.8 GB:
+Downloads the source corpora into `pipeline/cache/` on first run (about 2.1 GB:
 kaikki.org Wiktionary extracts for Korean/Translingual/Japanese/Chinese, Unicode
 Unihan, a subtitle-derived frequency list, and the 우리말샘 XML, which is
 preprocessed once into a small intermediate file), then builds
-`extension/data/*.json` from a warm cache and verifies the output against a
+`extension/data/*.json` from the cache and verifies the output against a
 set of anchor entries. See `pipeline/README.md` for details.
 
 Tests:
@@ -150,8 +155,11 @@ pages answer through the real lookup modules, which browsers will not load from
 
 - **Code**: [GPL-3.0](LICENSE).
 - **Dictionary data** (`extension/data/*.json`): CC BY-SA, derived from
-  English Wiktionary (via kaikki.org), 우리말샘 (National Institute of Korean
-  Language, CC BY-SA 2.0 KR), the Unicode Unihan database, the jōyō kanji
-  table via Wikipedia, and the Korean Wikipedia curriculum table. See
+  English, Korean and Japanese Wiktionary (via kaikki.org), 우리말샘 (National
+  Institute of Korean Language, CC BY-SA 2.0 KR), JMdict (the property of the
+  Electronic Dictionary Research and Development Group, used in conformance with
+  its [licence](https://www.edrdg.org/edrdg/licence.html)), the Unicode Unihan
+  database, BabelStone IDS, the jōyō kanji table via Wikipedia, and the Korean
+  Wikipedia curriculum table. See
   [extension/data/DATA-LICENSE.md](extension/data/DATA-LICENSE.md) for full
   attribution.

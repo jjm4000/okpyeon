@@ -7526,13 +7526,13 @@ await testAsync("first run: the default folder takes the language's name from th
     stub("ko-KR", koArea);
     let res = await handleSavedToggle("char", "國");
     assert.equal(res.ok, true);
-    assert.deepEqual(res.folders, [{ id: "f0", name: "저장됨" }]);
-    assert.equal(koArea.store.okpSaved.folders[0].name, "저장됨");
+    assert.deepEqual(res.folders, [{ id: "f0", name: "내 단어장" }]);
+    assert.equal(koArea.store.okpSaved.folders[0].name, "내 단어장");
     assert.equal(koArea.store.okpSettings.language, "ko");
     // Data from then on: switching the language renames nothing.
     await handleSettingsSet({ language: "en" });
     res = await handleSavedToggle("char", "民");
-    assert.deepEqual(res.folders, [{ id: "f0", name: "저장됨" }]);
+    assert.deepEqual(res.folders, [{ id: "f0", name: "내 단어장" }]);
     // English browser: "Saved", as before.
     const enArea = fakeArea();
     stub("en-US", enArea);

@@ -3,7 +3,7 @@
     "message": "옥편: 한자 팝업 사전"
   },
   "appDesc": {
-    "message": "웹 페이지에서 한자나 한글 단어를 드래그하면 한자, 음훈, 뜻풀이가 팝업으로 나옵니다. 중국어 간체자와 일본 신자체도 찾을 수 있습니다."
+    "message": "웹 페이지에서 한자나 한글 단어를 드래그하면 한자, 음훈, 뜻풀이가 팝업으로 나옵니다. 중국 간체자와 일본 신자체도 찾을 수 있습니다."
   },
   "level_m": {
     "message": "중학"
@@ -69,7 +69,7 @@
     "message": "소리"
   },
   "marker_noKorean": {
-    "message": "한국어 없음"
+    "message": "한국어 뜻풀이 없음"
   },
   "section_compounds": {
     "message": "단어"
@@ -127,16 +127,16 @@
     }
   },
   "hedge_label": {
-    "message": "희귀 한자 동음어"
+    "message": "드물게 쓰는 한자어"
   },
   "hedge_note": {
-    "message": "고유어일 가능성이 높습니다. 이 한자 표기는 드뭅니다."
+    "message": "고유어일 가능성이 높습니다. 이 한자어는 거의 쓰이지 않습니다."
   },
   "hedge_lessCommon_label": {
-    "message": "덜 흔한 동음어"
+    "message": "소리가 같은 한자어"
   },
   "hedge_lessCommon_note": {
-    "message": "보통은 고유어입니다. 이 한자 표기는 동음어입니다."
+    "message": "보통은 고유어로 쓰는 말입니다. 아래는 소리가 같은 한자어입니다."
   },
   "form_note": {
     "message": "$LEMMA$의 활용형",
@@ -191,7 +191,7 @@
     }
   },
   "hint_nativeInAll": {
-    "message": "전체 단어에 고유어 $COUNT$개",
+    "message": "‘전체 단어’에서 $COUNT$개 더 보기",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -199,7 +199,7 @@
     }
   },
   "interp_keyboard": {
-    "message": "(키보드)"
+    "message": "(영타)"
   },
   "tooltip_phonetic": {
     "message": "이 글자의 소리를 나타내는 부분: $GLYPH$",
@@ -218,7 +218,7 @@
     }
   },
   "tooltip_lessCommon": {
-    "message": "$HANGUL$의 덜 흔한 뜻",
+    "message": "$HANGUL$: 덜 쓰이는 동음어",
     "placeholders": {
       "hangul": {
         "content": "$1"
@@ -235,7 +235,7 @@
     "message": "취소"
   },
   "bubble_remove": {
-    "message": "제거"
+    "message": "저장 취소"
   },
   "level_m_title": {
     "message": "교육부 지정 중학교용 기초 한자"
@@ -304,7 +304,7 @@
     "message": "새 폴더…"
   },
   "bubble_createFailed": {
-    "message": "폴더를 만들지 못했습니다"
+    "message": "폴더를 만들지 못했습니다."
   },
   "tooltip_reading": {
     "message": "음이 ‘$SYLLABLE$’인 한자",
@@ -448,10 +448,10 @@
     "message": "저장한 단어와 글자"
   },
   "title_settings": {
-    "message": "저장 및 내보내기 설정"
+    "message": "설정"
   },
   "search_empty": {
-    "message": "한자, 한국어 단어, 또는 한 글자를 검색하세요."
+    "message": "한자나 단어, 한자의 음을 입력하세요."
   },
   "search_none": {
     "message": "‘$QUERY$’ 항목이 없습니다.",
@@ -462,7 +462,7 @@
     }
   },
   "search_error": {
-    "message": "검색에 실패했습니다. 다시 시도하세요."
+    "message": "검색하지 못했습니다. 다시 시도해 주세요."
   },
   "scope_all": {
     "message": "전체 단어"
@@ -471,10 +471,10 @@
     "message": "한자어만"
   },
   "scope_all_title": {
-    "message": "고유어 포함"
+    "message": "한자가 없는 단어 포함"
   },
   "scope_hanja_title": {
-    "message": "고유어 제외"
+    "message": "한자가 없는 단어 제외"
   },
   "about": {
     "message": "$WORDMARK$ $VERSION$. 자료: 영어 위키낱말사전, 우리말샘 (CC BY-SA). $GITHUB$",
@@ -502,7 +502,7 @@
     }
   },
   "wordmark": {
-    "message": "Okpyeon"
+    "message": "옥편"
   },
   "link_github": {
     "message": "GitHub ↗"
@@ -517,19 +517,19 @@
     "message": "옥편: 玉篇 찾기"
   },
   "nav_aria": {
-    "message": "보기"
+    "message": "메뉴"
   },
   "input_placeholder": {
     "message": "한자, 단어, 음"
   },
   "input_aria": {
-    "message": "한자, 한자어, 또는 한 글자를 검색"
+    "message": "한자, 단어, 음 검색"
   },
   "scope_aria": {
     "message": "검색 범위"
   },
   "folder_default": {
-    "message": "저장됨"
+    "message": "내 단어장"
   },
   "omnibox_suggestion": {
     "message": "옥편에서 <match>%s</match> 검색"
@@ -582,7 +582,7 @@
     }
   },
   "saved_unavailable": {
-    "message": "이 브라우저 세션에서는 저장한 단어를 사용할 수 없습니다."
+    "message": "지금은 단어장을 쓸 수 없습니다."
   },
   "saved_emptyFolder": {
     "message": "이 폴더는 비어 있습니다."
@@ -594,7 +594,7 @@
     "message": "폴더로 이동…"
   },
   "saved_exportSkipped": {
-    "message": "사전에서 사라진 항목 $COUNT$개는 제외했습니다",
+    "message": "사전에서 사라진 항목 $COUNT$개는 제외했습니다.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -602,7 +602,7 @@
     }
   },
   "saved_moved": {
-    "message": "$COUNT$개를 ‘$FOLDER$’ 폴더로 이동",
+    "message": "$COUNT$개를 ‘$FOLDER$’ 폴더로 옮겼습니다.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -635,13 +635,13 @@
     "message": "Anki"
   },
   "anki_desc": {
-    "message": "Anki 탭 구분 가져오기 파일"
+    "message": "Anki에서 가져올 수 있는 텍스트 파일"
   },
   "saved_csv": {
     "message": "CSV"
   },
   "csv_desc": {
-    "message": "모든 항목이 들어간 스프레드시트"
+    "message": "음훈, 뜻풀이 등 모든 정보를 담은 표 파일"
   },
   "saved_exportUnavailable": {
     "message": "내보내기를 사용할 수 없습니다."
@@ -748,10 +748,10 @@
     "message": "검색"
   },
   "nativeWords_label": {
-    "message": "고유어 검색"
+    "message": "고유어·외래어 검색"
   },
   "nativeWords_sub": {
-    "message": "하늘처럼 한자가 없는 단어도 찾습니다."
+    "message": "‘하늘’처럼 한자가 없는 단어도 찾습니다."
   },
   "group_readings": {
     "message": "독음"
@@ -787,7 +787,7 @@
     "message": "백업 불러오기"
   },
   "backup_saved": {
-    "message": "파일에 저장한 항목: $COUNT$개.",
+    "message": "항목 $COUNT$개를 파일에 저장했습니다.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -795,7 +795,7 @@
     }
   },
   "backup_added": {
-    "message": "추가: $COUNT$개.",
+    "message": "$COUNT$개를 추가했습니다.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -803,7 +803,7 @@
     }
   },
   "backup_already": {
-    "message": "이미 있음: $COUNT$개.",
+    "message": "$COUNT$개는 이미 목록에 있습니다.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -868,7 +868,7 @@
     "message": "한국어"
   },
   "settings_unavailable": {
-    "message": "이 브라우저 세션에서는 설정을 사용할 수 없습니다."
+    "message": "지금은 설정을 쓸 수 없습니다."
   },
   "menu_more": {
     "message": "더 보기"
@@ -902,7 +902,7 @@
     "message": "팝업을 끈 사이트"
   },
   "sites_sub": {
-    "message": "이 사이트에서는 팝업이 뜨지 않습니다. 사이드바는 쓸 수 있습니다."
+    "message": "아래 사이트에서는 팝업이 뜨지 않습니다. 사이드바는 쓸 수 있습니다."
   },
   "sites_empty": {
     "message": "아직 없습니다. 팝업의 점 세 개 메뉴에서도 추가할 수 있습니다."
