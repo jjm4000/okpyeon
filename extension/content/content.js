@@ -82,13 +82,38 @@
   var IN_FRAME = !IS_EMBED && window.top !== null && window.top !== window;
 
   /* ------------------------------------------------------------------ *
+   * The reader's own input
+   *
+   * Only the reader opens the popup or acts in it. A page can make any event
+   * itself, and a popup it could drive would look words up in the reader's
+   * name: they land in Recent lookups. So every listener on the page's window
+   * and document is added here, and an event a script made is dropped. What is
+   * inside the closed shadow root is out of the page's reach. The test pages
+   * have no real input, so there a made event counts.
+   * ------------------------------------------------------------------ */
+
+  var realInputOnly = !IS_STUB;
+
+  // Returns the function that takes the listener off again.
+  function listen(target, type, handler, capture) {
+    function heard(ev) {
+      if (ev.isTrusted || !realInputOnly) handler(ev);
+    }
+    target.addEventListener(type, heard, capture === true);
+    return function () { target.removeEventListener(type, heard, capture === true); };
+  }
+
+  /* ------------------------------------------------------------------ *
    * Constants
    * ------------------------------------------------------------------ */
 
   var HAN_RE = /\p{Script=Han}/u;
   // A single syllable is enough: it triggers the homophone-browse reading match.
-  var HANGUL_RE = /[가-힣]/;
-  var RUN_RE = /\p{Script=Han}+|[가-힣]+/gu;
+  // A page may write one as separate letters (NFD, as macOS file names are), so
+  // those count as hangul too, and pageText() puts them together.
+  var HANGUL = "가-힣\\u1100-\\u11FF\\uA960-\\uA97F\\uD7B0-\\uD7FF";
+  var HANGUL_RE = new RegExp("[" + HANGUL + "]");
+  var RUN_RE = new RegExp("\\p{Script=Han}+|[" + HANGUL + "]+", "gu");
   var MAX_SELECTION_CHARS = 30;
   var MAX_COMPOUNDS = 5;
   var COMPOUND_PAGE = 5; // compounds revealed per press of "Show 5 more"
@@ -110,7 +135,8 @@
   var MIN_FRAME_H = 180;
   var MAX_PANEL_VW = 0.9;
   var MAX_PANEL_VH = 0.85;
-  var RESIZE_ZONE = 18;      // hit area of the native handle, bottom-right
+  var RESIZE_ZONE = 18;      // hit area of the resize corner, bottom-right
+  var DRAG_START = 3;        // a press that moves less than this is a click
   var RESIZE_DEBOUNCE = 120; // a drag has no end event; settle after a pause
   var FLASH_MS = 600;        // eumhun chip → component card orientation flash
   // Character level taxonomy: every char entry carries exactly one `lvl`, and
@@ -132,7 +158,7 @@
     "  --fg: #1b1b1f;",
     "  --fg-soft: #33333a;",
     "  --muted: #6b6b73;",
-    "  --faint: #86868f;",
+    "  --faint: #70707a;",
     "  --accent: #2f57c9;",
     "  --rule: rgba(0, 0, 0, 0.09);",
     "  --edge: rgba(0, 0, 0, 0.12);",
@@ -141,11 +167,10 @@
     "  --chip-edge: rgba(0, 0, 0, 0.06);",
     "  --rail: #c3d0ee;",
     "  --hedge-bg: #f6f6f9;",
-    "  --hedge-fg: #7b7b85;",
+    "  --hedge-fg: #70707a;",
     "  --hover: #eef1f8;",
     "  --shadow: 0 8px 28px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.12);",
     "  --scroll: rgba(0, 0, 0, 0.22);",
-    "  --grip: rgba(0, 0, 0, 0.3);",
     "  --flash: rgba(47, 87, 201, 0.16);",
     /* Level-chip tints. Quiet enough to sit at the end of an eumhun line
        without competing with the glyph, but the two SCHOOL zones carry more
@@ -155,7 +180,7 @@
     "  --lvl-m-bg: #e2f1e9; --lvl-m-fg: #1f6b4d; --lvl-m-edge: rgba(31, 107, 77, 0.26);",
     "  --lvl-h-bg: #e5ecfb; --lvl-h-fg: #2a4ea6; --lvl-h-edge: rgba(42, 78, 166, 0.26);",
     "  --lvl-a-bg: #fbf1de; --lvl-a-fg: #8a5810; --lvl-a-edge: rgba(138, 88, 16, 0.20);",
-    "  --lvl-r-bg: #f0f0f3; --lvl-r-fg: #74747e; --lvl-r-edge: rgba(0, 0, 0, 0.10);",
+    "  --lvl-r-bg: #f0f0f3; --lvl-r-fg: #6b6b73; --lvl-r-edge: rgba(0, 0, 0, 0.10);",
     /* Native-word family: the sidebar's brand/seal jade (#2e6b57), so the
        NATIVE marker and the scope hint read as one voice with the wordmark. */
     "  --native-bg: #e6f1ec; --native-fg: #2e6b57;",
@@ -164,24 +189,27 @@
     "  max-width: calc(100vw - 16px);",
     "  max-height: min(360px, calc(100vh - 16px));",
     "  overflow-y: auto;",
-    // The panel IS the scroll container, which is exactly what `resize` needs
-    // (it only applies when the computed overflow is not `visible`). The size
-    // bounds are NOT declared here: min-height would inflate every short card,
-    // and max-height is the 360px default cap until the user takes over. Both
-    // are applied inline the moment a drag starts — see beginUserResize.
-    "  resize: both;",
+    // The size bounds of a resize are NOT declared here: min-height would
+    // inflate every short card, and max-height is the 360px default cap until
+    // the user takes over. Both are applied inline the moment a drag starts —
+    // see beginUserResize.
     "  overscroll-behavior: contain;",
     "  -webkit-user-select: text;",
     "  user-select: text;",
     "  text-align: left;",
     "  direction: ltr;",
     "  color-scheme: light dark;",
-    "  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,",
-    "    'Helvetica Neue', Arial, 'Malgun Gothic', 'Apple SD Gothic Neo',",
-    "    'Noto Sans KR', 'Noto Sans CJK KR', sans-serif;",
+    // Only the browser's own names and the private ones of addFonts(). A page
+    // that defines a web font under a name in this list has its font files
+    // fetched for the popup's text, and this extension makes no requests.
+    "  font-family: system-ui, okpyeon-ko, sans-serif, okpyeon-han;",
     "  font-size: 13px;",
     "  line-height: 1.45;",
     "  font-weight: 400;",
+    // Korean has spaces and a line ends at one, not inside a word. What has
+    // none and is wider than the line (hanja, kana, a long word) breaks where
+    // the line is full.
+    "  word-break: keep-all; overflow-wrap: anywhere;",
     "  color: var(--fg);",
     "  background: var(--bg);",
     "  border: 1px solid var(--edge);",
@@ -195,7 +223,7 @@
     "    --fg: #e6e6ea;",
     "    --fg-soft: #d2d2d9;",
     "    --muted: #9a9aa4;",
-    "    --faint: #8b8b95;",
+    "    --faint: #93939e;",
     "    --accent: #96b4ff;",
     "    --rule: rgba(255, 255, 255, 0.12);",
     "    --edge: rgba(255, 255, 255, 0.14);",
@@ -208,7 +236,6 @@
     "    --hover: #2e2e38;",
     "    --shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);",
     "    --scroll: rgba(255, 255, 255, 0.24);",
-    "    --grip: rgba(255, 255, 255, 0.34);",
     "    --flash: rgba(150, 180, 255, 0.2);",
     /* Dark: the light tints go muddy on #23232a, so the fills become low-alpha
        washes of the same hue and the text carries the colour instead. */
@@ -218,7 +245,7 @@
     "    --lvl-h-edge: rgba(159, 188, 255, 0.30);",
     "    --lvl-a-bg: rgba(230, 170, 70, 0.13); --lvl-a-fg: #e0b271;",
     "    --lvl-a-edge: rgba(224, 178, 113, 0.24);",
-    "    --lvl-r-bg: rgba(255, 255, 255, 0.06); --lvl-r-fg: #9a9aa4;",
+    "    --lvl-r-bg: rgba(255, 255, 255, 0.06); --lvl-r-fg: #a6a6b0;",
     "    --lvl-r-edge: rgba(255, 255, 255, 0.13);",
     /* Same wash-plus-coloured-text move the level chips make; the hue is the
        sidebar's dark-mode jade. */
@@ -229,21 +256,21 @@
     /* ---- embed mode: in-flow, flat, and NOT a scroll container ----
      * The popup page's results area is the one and only scroller, so the
      * panel gives up overflow (no nested scrollbars) and its own size caps.
-     * `resize: none` is cosmetic here — installResize() is skipped in embed,
-     * so there is no drag gesture to suppress. The card chrome (border,
-     * radius, shadow) goes too: in-flow, it should read as part of the page,
-     * not as a floating card sitting on it. */
+     * There is no grip and no drag gesture either: the host page sizes it. The
+     * card chrome (border, radius, shadow) goes too: in-flow, it should read as
+     * part of the page, not as a floating card sitting on it. */
     ".panel.embed {",
     "  width: 100%;",
     "  max-width: none;",
     "  max-height: none;",
     "  height: auto;",
     "  overflow: visible;",
-    "  resize: none;",
     "  border: none;",
     "  box-shadow: none;",
     "  border-radius: 0;",
     "}",
+    // A page printed with the popup open: a fixed box would be on every sheet.
+    "@media print { .panel:not(.embed) { display: none; } }",
     /* ---- view container: the unit that swaps on navigation ---- */
     "@keyframes hh-view-in { from { opacity: 0; } to { opacity: 1; } }",
     ".view { animation: hh-view-in 120ms ease-out; }",
@@ -284,7 +311,8 @@
     "  color: var(--fg); text-align: left; cursor: pointer;",
     "  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
     "}",
-    ".menu-item:hover, .menu-item:focus-visible { background: var(--hover); outline: none; }",
+    ".menu-item:hover { background: var(--hover); }",
+    ".menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }",
     ".menu-item b { font-weight: 600; }",
     // A bubble or menu on a popup too short to hold it hangs out over the
     // page instead of turning the popup into a scroller (see openFloat).
@@ -308,20 +336,33 @@
     ".view > .card, .top-chars > .card { padding: 10px 12px 11px; }",
     ".view > .card + .card, .top-chars > .card + .card,",
     ".view > .card ~ .top-chars { border-top: 1px solid var(--rule); }",
-    // `position: relative` exists for one reason: the save bubble anchors to
-    // the star, and the star lives here.
-    ".head { display: flex; align-items: baseline; gap: 9px; position: relative; }",
+    // A head has two parts: what the word is (its spelling, big, and beside it
+    // the reading, the mixed spelling, the tags) and the actions in the corner.
+    // Each part asks for the room its longest word needs. Beside a spelling
+    // that leaves less, the rest goes on a line below it, and where even the
+    // spelling needs the whole width, the actions do. A word breaks only when
+    // it is wider than the popup.
+    ".head { display: flex; flex-wrap: wrap; gap: 2px 9px; }",
+    ".headword {",
+    "  flex: 1 1 0; max-width: 100%;",
+    "  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px;",
+    "  overflow-wrap: break-word;",
+    "}",
     ".surface {",
     "  font-size: 26px;",
     "  line-height: 1.15;",
     "  font-weight: 600;",
     "  letter-spacing: 0.02em;",
-    "  flex: 0 0 auto;",
-    "  max-width: 190px;",
-    "  overflow-wrap: anywhere;",
+    "  flex: 0 1 auto;",
+    "  max-width: 100%;",
     "}",
-    ".headmeta { min-width: 0; flex: 1 1 auto; }",
-    ".hangul, .eumhun { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }",
+    ".headmeta { flex: 1 1 0; max-width: 100%; }",
+    // The save bubble hangs from the actions, hence `position`.
+    ".headacts {",
+    "  flex: 0 0 auto; margin-left: auto; position: relative;",
+    "  display: flex; align-items: flex-start; gap: 9px;",
+    "}",
+    ".hangul, .eumhun { font-size: 15px; font-weight: 600; }",
     ".readings { font-size: 14px; font-weight: 600; }",
     /* ---- navigating readings: eum syllables, and a word head's hangul ---- */
     // ONE colour rule on a head: what is clickable carries the link colour and
@@ -347,11 +388,14 @@
     ".clampwrap > .clamp { flex: 1 1 auto; min-width: 0; }",
     ".clamp {",
     "  display: -webkit-box; -webkit-box-orient: vertical;",
-    "  overflow: hidden; overflow-wrap: anywhere;",
+    "  overflow: hidden;",
     "}",
-    ".clamp-1 { -webkit-line-clamp: 1; }",
+    // A single line is cut where it is full, so there it may be inside a word.
+    ".clamp-1 { -webkit-line-clamp: 1; word-break: normal; }",
     ".clamp-2 { -webkit-line-clamp: 2; }",
-    ".clamp.expanded { display: block; -webkit-line-clamp: none; overflow: visible; }",
+    ".clamp.expanded {",
+    "  display: block; -webkit-line-clamp: none; overflow: visible; word-break: keep-all;",
+    "}",
     ".more {",
     "  flex: 0 0 auto; font: inherit; font-size: 11px; font-weight: 600;",
     "  line-height: 1.35; margin: 0; padding: 0 3px; border: 0; border-radius: 4px;",
@@ -361,12 +405,8 @@
     ".more:hover { background: var(--hover); }",
     ".more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }",
     /* ---- Wiktionary link: top-right corner of every word / char card ---- */
-    // Lives as the last child of .head so it can never collide with the hedge
-    // label or a homograph chip row above it, nor with the hangul beside the
-    // glyph: the head is a flex row and the link is its trailing item.
     ".wiki {",
-    "  flex: 0 0 auto; align-self: flex-start; margin-left: auto;",
-    "  padding-left: 8px; font-size: 11px; line-height: 1.6; font-weight: 500;",
+    "  font-size: 11px; line-height: 1.6; font-weight: 500;",
     "  color: var(--muted); text-decoration: none; white-space: nowrap;",
     "}",
     ".wiki:hover { color: var(--accent); text-decoration: underline; }",
@@ -377,19 +417,18 @@
     // A step smaller inside a nested component card, matching its 22px glyph.
     ".card.component .wiki { font-size: 10px; }",
     /* ---- save star: the card action that sits beside the Wiktionary link ---- */
-    // Both trailing items carry `margin-left: auto`; the star absorbs the free
-    // space, so the pair ends up flush right with the head's own gap between
-    // them (the link drops its own padding once a star precedes it).
     ".save {",
-    "  flex: 0 0 auto; align-self: flex-start; margin-left: auto;",
-    "  font: inherit; font-size: 15px; line-height: 1.35;",
-    "  padding: 0 3px; margin-top: -1px; border: 0; border-radius: 4px;",
+    "  padding: 3px; margin: -1px 0 0; border: 0; border-radius: 4px;",
     "  background: transparent; color: var(--muted); cursor: pointer;",
     "}",
-    ".save + .wiki { margin-left: 0; padding-left: 0; }",
+    ".save svg {",
+    "  display: block; width: 15px; height: 15px;",
+    "  fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round;",
+    "}",
     ".save:hover { background: var(--hover); color: var(--accent); }",
     ".save:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }",
     ".save--on { color: var(--accent); }",
+    ".save--on svg { fill: currentColor; }",
     // Until a savedCheck answers, the star has no state to show — and a star
     // that guesses would either lie or flip under the reader on every render.
     // It keeps its BOX, though, hiding with visibility rather than display:
@@ -398,11 +437,13 @@
     // offset (crumb-back into a scrolled parent) Chrome's scroll anchoring
     // then slides the reader to a position they never scrolled to.
     ".save--unknown { visibility: hidden; }",
-    ".card.component .save { font-size: 13px; }",
+    ".card.component .save svg { width: 13px; height: 13px; }",
     /* ---- save bubble: the confirmation anchored to a star that just saved ---- */
     ".savebubble {",
     "  position: absolute; top: 100%; right: 0; z-index: 3;",
-    "  margin-top: 3px; padding: 8px 10px 9px; min-width: 168px;",
+    // One width whatever the folders are called: the page can find the edges
+    // of a bubble that hangs out over it.
+    "  margin-top: 3px; padding: 8px 10px 9px; width: 168px;",
     "  background: var(--bg); border: 1px solid var(--edge); border-radius: 8px;",
     "  box-shadow: var(--shadow);",
     "  font-size: 12px; line-height: 1.4; color: var(--fg); text-align: left;",
@@ -416,6 +457,9 @@
     "  background: var(--bg); border: 1px solid var(--edge); border-radius: 5px;",
     "  padding: 2px 4px;",
     "}",
+    // The names of the reader's folders, in no font a page could have taken
+    // over: not even in the private ones, whose names it can find out.
+    ".savebubble-folder, .savebubble-name { font-family: system-ui, sans-serif; }",
     ".savebubble-controls { display: flex; gap: 6px; margin-top: 6px; }",
     ".savebubble-create, .savebubble-cancel {",
     "  flex: 0 0 auto; font: inherit; font-size: 11px; font-weight: 600;",
@@ -491,7 +535,6 @@
     ".entry-row > .clampwrap { flex: 1 1 auto; min-width: 0; }",
     // Hangul-only compounds have nothing to look up: no pointer, no chevron.
     ".entry-row.nav { cursor: pointer; }",
-    ".compound { overflow-wrap: anywhere; }",
     ".cpd-hangul { font-weight: 600; color: var(--fg); }",
     ".cpd-hanja { color: var(--muted); }",
     ".cpd-gloss { color: var(--fg-soft); }",
@@ -547,14 +590,18 @@
     "  color: var(--chip-fg); background: var(--chip-bg);",
     "  border: 1px solid var(--chip-edge);",
     "}",
-    // The two labels stack beside a long word (크리스마스), clear of the star.
-    ".native-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; margin-top: 3px; }",
+    // The tags stay together on one line. On a head's second line they follow
+    // the mixed spelling where there is room.
+    ".card.native > .head .headmeta {",
+    "  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px;",
+    "}",
+    ".native-meta { display: flex; gap: 6px; }",
     // Hybrid parts ADDENDUM: the mixed-script spelling beside the hangul head
     // (加工되다), the 한자 병기 form. The hanja part is a nav chip (.rnav
     // carries the accent, as on every head: accent-coloured text navigates),
     // the hangul part is muted and inert. The chip is inline with no padding
     // of its own, so 加工되다 reads as one word.
-    ".hybrid-spelling { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }",
+    ".hybrid-spelling { font-size: 15px; font-weight: 600; max-width: 100%; }",
     ".hybrid-spelling .hybrid-hanja { padding: 0; }",
     ".hybrid-hangul { color: var(--muted); }",
     // The part rows reuse the component-word row. A hangul part the native
@@ -575,7 +622,6 @@
     ".card.component .card.component .hangul,",
     ".card.component .card.component .eumhun { font-size: 13px; }",
     ".card.component .card.component .wiki { font-size: 10px; }",
-    ".card.component .native-meta { margin-top: 2px; }",
     // One block per part of speech when a headword has several.
     ".native-pos { margin-top: 8px; }",
     ".native-pos .glosses { margin-top: 4px; }",
@@ -608,11 +654,9 @@
     // Word-level sibling readings ADDENDUM: the Sino reading after an
     // everyday Japanese one (あした (みょうにち)).
     ".sino-alt { color: var(--faint); margin-left: 4px; }",
-    // Korean fonts set kana wide and thin.
-    ".kana {",
-    "  font-family: 'Hiragino Sans', 'Noto Sans JP', 'Noto Sans CJK JP', Meiryo,",
-    "    'Yu Gothic UI', sans-serif;",
-    "}",
+    // Korean fonts set kana wide and thin. The text is marked as Japanese, for
+    // which this is the browser's Japanese font.
+    ".kana { font-family: sans-serif; }",
     // A step smaller inside a nested component card, the house pattern.
     ".card.component .sino-line { font-size: 11px; }",
     /* ---- decomposition: the collapsed "Made of" row and its part rows ---- */
@@ -684,7 +728,6 @@
     "}",
     ".p-hanja { flex: 0 0 auto; font-size: 16px; font-weight: 600; color: var(--fg); }",
     ".part-row > .clampwrap { flex: 1 1 auto; min-width: 0; }",
-    ".p-text { overflow-wrap: anywhere; }",
     ".p-hangul { font-weight: 600; color: var(--accent); }",
     ".p-gloss { color: var(--muted); }",
     /* ---- hedged card: a hangul span that only matches a rare spelling ---- */
@@ -716,14 +759,14 @@
     "  background: var(--chip-bg); border: 1px solid var(--chip-edge);",
     "  color: var(--muted); white-space: nowrap;",
     "}",
+    // A rare spelling is an outline in the faint grey.
+    ".spell-chip.rare { background: transparent; color: var(--hedge-fg); }",
     ".spell-chip:hover { background: var(--hover); color: var(--fg); }",
     ".spell-chip.sel {",
     "  background: var(--accent); border-color: var(--accent); color: #ffffff;",
     "}",
     "@media (prefers-color-scheme: dark) { .spell-chip.sel { color: #16161b; } }",
     ".spell-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }",
-    ".spell-chip.rare { color: var(--hedge-fg); opacity: 0.75; }",
-    ".spell-chip.rare.sel { opacity: 1; }",
     // Curriculum badge: same quiet register as the rare marker. It rides at
     // the end of the eumhun line, so it can never crowd the Wiktionary link
     // (a separate flex item) or the variant note (the line below).
@@ -732,7 +775,7 @@
     "  border-radius: 4px; vertical-align: 2px;",
     "  font-size: 9px; font-weight: 700; letter-spacing: 0.04em;",
     "  line-height: 1.6; white-space: nowrap;",
-    "  color: var(--faint); background: var(--chip-bg);",
+    "  color: var(--muted); background: var(--chip-bg);",
     "  border: 1px solid var(--chip-edge);",
     "}",
     ".card.component .edu-badge { font-size: 8px; margin-left: 5px; }",
@@ -772,7 +815,7 @@
     "  padding: 5px 12px; cursor: pointer;",
     "}",
     ".r-glyph { flex: 0 0 auto; min-width: 1.3em; font-size: 19px; font-weight: 600; color: var(--fg); }",
-    ".r-text { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }",
+    ".r-text { min-width: 0; flex: 1 1 auto; }",
     ".r-eumhun { font-weight: 600; color: var(--accent); }",
     ".r-gloss { color: var(--muted); }",
     /* ---- a word's characters in the popup, one row each ---- */
@@ -796,8 +839,9 @@
     "}",
     ".reading-more b { font-weight: 700; }",
     /* ---- shared affordance for navigable rows ---- */
+    // The two faint greys are too weak on the hover color.
     ".reading-row:hover, .part-row:hover, .entry-row.nav:hover {",
-    "  background: var(--hover);",
+    "  background: var(--hover); --faint: var(--muted); --hedge-fg: var(--muted);",
     "}",
     ".reading-row:focus-visible, .part-row:focus-visible,",
     ".entry-row.nav:focus-visible {",
@@ -845,26 +889,44 @@
     ".crumb-gap:hover { background: var(--hover); color: var(--fg-soft); }",
     ".crumb-gap:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }",
     ".crumbs.expanded { flex-wrap: wrap; row-gap: 1px; }",
+    /* ---- high contrast ---- */
+    // The browser puts its own colors in place of all of these, so a chosen
+    // chip asks for the system's color for a chosen thing. Focus is an outline
+    // everywhere and shows by itself.
+    "@media (forced-colors: active) {",
+    "  .spell-chip.sel {",
+    "    forced-color-adjust: none;",
+    "    background: Highlight; border-color: Highlight; color: HighlightText;",
+    "  }",
+    "}",
     /* ---- scrollbar ---- */
+    // The bar ends above the resize corner.
     ".panel::-webkit-scrollbar { width: 10px; }",
+    ".panel::-webkit-scrollbar-track { margin-bottom: 14px; }",
     ".panel::-webkit-scrollbar-thumb {",
     "  background: var(--scroll); border-radius: 999px;",
     "  border: 3px solid transparent; background-clip: content-box;",
     "}",
     /* ---- resize grip ---- */
-    // Where the vertical scrollbar meets the resizer Chrome paints an opaque
-    // corner, which reads as a white block on a dark panel. Clear it so only
-    // the grip below shows.
-    ".panel::-webkit-scrollbar-corner { background: transparent; }",
-    // Chrome paints a nearly invisible default resizer, and it is invisible
-    // outright on dark backgrounds. Two diagonal strokes in a theme token make
-    // the affordance discoverable without shouting.
-    ".panel::-webkit-resizer {",
-    "  background-color: transparent;",
-    "  background-image: linear-gradient(135deg,",
+    // Two diagonal strokes in the panel's corner, over the content and beside
+    // it in the tree, so they stay put while the cards scroll. They take no
+    // clicks: a press there goes to the panel, which tells a drag from a click.
+    // Only over the scrollbar, which would keep the press, they do.
+    ".grip {",
+    "  --grip: rgba(0, 0, 0, 0.3);",
+    "  position: absolute; right: 1px; bottom: 1px;",
+    "  width: " + RESIZE_ZONE + "px; height: " + RESIZE_ZONE + "px;",
+    "  pointer-events: none; border-bottom-right-radius: 9px;",
+    "  background: linear-gradient(135deg,",
     "    transparent 0 30%, var(--grip) 30% 42%,",
-    "    transparent 42% 58%, var(--grip) 58% 70%, transparent 70% 100%);",
-    "}"
+    "    transparent 42% 58%, var(--grip) 58% 70%, transparent 70% 100%)",
+    "    right bottom / 15px 15px no-repeat;",
+    "}",
+    ".grip.over-bar { pointer-events: auto; cursor: nwse-resize; }",
+    "@media (prefers-color-scheme: dark) { .grip { --grip: rgba(255, 255, 255, 0.34); } }",
+    "@media (forced-colors: active) { .grip { --grip: CanvasText; } }",
+    "@media print { .grip { display: none; } }",
+    ".panel.corner, .panel.corner * { cursor: nwse-resize; }"
   ].join("\n");
 
   // Inline and !important, so a page rule on `div` or `*` loses. `all` goes
@@ -962,7 +1024,7 @@
   // --- resize state (survives the popup session; only a reload resets it) ---
   var userSized = false;      // the user has taken control of the dimensions
   var resizing = false;       // a handle drag is in progress
-  var dragState = null;       // {x, y, w, h} captured when the drag started
+  var dragState = null;       // a press in the corner: {x, y, moved, w, h}
   var dragScrollTop = null;   // scroll offset pinned for the whole gesture
   var resizeTimer = null;
   var lastPanelW = 0;         // last size the observer acted on (loop guard)
@@ -1003,31 +1065,58 @@
   // Helper verbs ADDENDUM: the forms whose one note this render has drawn.
   var helperNotesDrawn = Object.create(null);
 
+  // The popup's own elements. createElement() makes HTML ones in an HTML page
+  // only: in an SVG or XML document they would be unknown elements.
+  function newElement(tag) {
+    return document.createElementNS("http://www.w3.org/1999/xhtml", tag);
+  }
+
+  // Fonts of the reader's own system under names no page uses, so that a page's
+  // web font cannot stand in for them (see the font-family of .panel). They
+  // are for what the browser's own choice gets wrong on Windows: hangul and
+  // hanja in the interface's Korean font, and the 1,500 rare hanja it lacks in
+  // a sans-serif one, where the browser takes SimSun. Elsewhere the Korean
+  // sans-serif font comes next in the list.
+  function addFonts() {
+    if (typeof FontFace !== "function" || !document.fonts) return;
+    [
+      ["okpyeon-ko", "100 500", "local('Malgun Gothic')"],
+      ["okpyeon-ko", "600 900", "local('Malgun Gothic Bold')"],
+      ["okpyeon-han", "100 500", "local('Microsoft YaHei')"],
+      ["okpyeon-han", "600 900", "local('Microsoft YaHei Bold')"]
+    ].forEach(function (font) {
+      try {
+        document.fonts.add(new FontFace(font[0], font[2], { weight: font[1] }));
+      } catch (e) { /* the list goes on without it */ }
+    });
+  }
+
   function ensureHost() {
     if (host && host.isConnected) return;
     if (!host) {
-      host = document.createElement("div");
+      host = newElement("div");
       host.setAttribute("data-hanja-hover", "");
-      var hostStyle = IS_EMBED ? EMBED_HOST_STYLE : HOST_STYLE;
-      for (var prop in hostStyle) {
-        if (Object.prototype.hasOwnProperty.call(hostStyle, prop)) {
-          host.style.setProperty(prop, hostStyle[prop], "important");
-        }
-      }
+      if (!IS_EMBED) host.setAttribute("popover", "manual");
+      addFonts();
+      dressHost();
       shadow = host.attachShadow({ mode: "closed" });
-      var style = document.createElement("style");
+      var style = newElement("style");
       // Static stylesheet string only — never page or dictionary data.
       style.textContent = CSS;
       shadow.appendChild(style);
-      panel = document.createElement("div");
+      panel = newElement("div");
       panel.className = "panel";
       // Flat, full-width, non-scrolling variant (see the .panel.embed rule).
       if (IS_EMBED) panel.classList.add("embed");
       shadow.appendChild(panel);
-      // The resize gesture is deliberately NOT installed in embed: its corner
-      // hit-test is geometric, so `resize: none` alone would leave an
-      // invisible drag trap in the bottom-right of the results area.
-      if (!IS_EMBED) installResize();
+      // The resize gesture is deliberately NOT installed in embed, where the
+      // page around the results sizes them.
+      if (!IS_EMBED) {
+        shadow.appendChild(el("div", "grip"));
+        // Heard on the host only when the focus comes from outside.
+        listen(host, "focusin", function (ev) { focusBefore = ev.relatedTarget; });
+        installResize();
+      }
     }
     if (IS_EMBED) {
       // No container yet means mount() has not run; the host simply stays
@@ -1038,18 +1127,79 @@
     (document.documentElement || document.body).appendChild(host);
   }
 
-  // Where the popup must sit to be seen: an open modal dialog and a full
-  // screen element are drawn above the whole page, whatever its z-index, so
-  // for a selection inside one the host moves into it.
+  /* ---- The host on someone else's page ---------------------------------- *
+   * The page can reach the host element, though nothing in it. Moved and made
+   * invisible, it would catch clicks the reader meant for the page, and the
+   * star or a link would take them. So the host is dressed anew each time it
+   * is shown, and while it is up a look that is not the one set here, or a
+   * place it was not put in, takes the popup off the screen. Custom properties
+   * are let be: dark mode extensions put them on every element, and they
+   * change nothing here.
+   * -------------------------------------------------------------------- */
+
+  var hostLook = "";      // the host's style attribute as this script left it
+  var hostWatch = null;
+
+  function styleHost(prop, value) {
+    host.style.setProperty(prop, value, "important");
+    hostLook = readHostLook();
+  }
+
+  function dressHost() {
+    var look = IS_EMBED ? EMBED_HOST_STYLE : HOST_STYLE;
+    host.style.cssText = Object.keys(look).map(function (prop) {
+      return prop + ": " + look[prop] + " !important";
+    }).join("; ");
+    hostLook = readHostLook();
+  }
+
+  function readHostLook() {
+    return host.style.cssText.replace(/--[^:;]+:[^;]*;\s*/g, "").trim();
+  }
+
+  function watchHost() {
+    if (IS_EMBED || typeof MutationObserver !== "function") return;
+    if (!hostWatch) {
+      hostWatch = new MutationObserver(function () {
+        if (visible && (host.parentNode !== hostHome || readHostLook() !== hostLook)) hide();
+      });
+    }
+    hostWatch.observe(host, { attributes: true });
+    hostWatch.observe(hostHome, { childList: true });
+  }
+
+  // The popup is shown in the browser's top layer, above the page's dialogs,
+  // full screen elements and popovers, and no transform, filter or zoom of
+  // the page moves or clips it there. What it cannot do from outside is take
+  // a click: an open modal dialog makes the rest of the page inert, and a
+  // press outside the page's own popover closes that. So for a selection in
+  // either, the host stands in it.
+  var hostHome = null;
+
+  // What had the focus when it came into the popup. Escape gives it back.
+  var focusBefore = null;
+
   function placeHost() {
-    if (IS_EMBED || !host) return;
-    var home = document.documentElement || document.body;
+    if (IS_EMBED) return;
     var node = selectionNode();
-    var dialog = node && node.closest ? node.closest("dialog[open]") : null;
-    var full = document.fullscreenElement;
-    if (dialog && dialog.matches(":modal")) home = dialog;
-    else if (full && node && full.contains(node)) home = full;
-    if (host.parentNode !== home) home.appendChild(host);
+    hostHome = (node && node.closest && node.closest(":is(:modal, :popover-open)")) ||
+      document.documentElement || document.body;
+    if (host.parentNode !== hostHome) hostHome.appendChild(host);
+  }
+
+  // Up again each time, since the last one raised is on top. A browser too
+  // old for popovers leaves the host where its z-index puts it.
+  function raiseHost() {
+    if (IS_EMBED) return;
+    lowerHost();
+    try { host.showPopover(); } catch (e) { /* no top layer here */ }
+    // The page's own zoom would scale the popup and its coordinates.
+    var zoom = host.currentCSSZoom;
+    if (zoom > 0 && zoom !== 1) styleHost("zoom", String(1 / zoom));
+  }
+
+  function lowerHost() {
+    try { host.hidePopover(); } catch (e) { /* not up, or no top layer */ }
   }
 
   // The element an Alt+click looked up a word in, until the next lookup.
@@ -1067,15 +1217,13 @@
   /* ------------------------------------------------------------------ *
    * Resizing (a size lasts for the page visit)
    *
-   * The panel carries `resize: both`. Its bounds are applied inline at the
-   * start of the first drag rather than in the stylesheet, because the
-   * stylesheet values do double duty: `max-height: 360px` is the DEFAULT
-   * content cap (height is auto, so short cards stay short), and a
+   * The panel's bounds are applied inline at the start of the first drag
+   * rather than in the stylesheet, because the stylesheet values do double
+   * duty: `max-height: 360px` is the DEFAULT content cap (height is auto, so short cards stay short), and a
    * `min-height` in the base rule would inflate every small popup. Once the
    * user takes over, the panel is explicitly sized and the bounds become the
-   * real min/max. Chrome does honour min-/max-width/height while dragging,
-   * but the JS clamp below is authoritative — it also covers viewport changes
-   * and programmatic sizing.
+   * real min/max. The JS clamp below is authoritative — it also covers
+   * viewport changes and programmatic sizing.
    * ------------------------------------------------------------------ */
 
   function viewportSize() {
@@ -1090,7 +1238,8 @@
   }
 
   // Freeze the current dimensions and hand the panel over to the user. Called
-  // on mousedown in the handle's corner, before the browser starts dragging.
+  // when a press in the corner has moved, not on the press: a plain click there
+  // is for the row under it, and must not fix the popup's size for good.
   function beginUserResize() {
     if (userSized) return;
     var box = panel.getBoundingClientRect();
@@ -1145,39 +1294,52 @@
   }
 
   // The panel's scroll offset must not move because the user resized it. The
-  // browser clamps scrollTop whenever the visible area grows, and the vertical
-  // scrollbar ends right where the handle begins, so a drag that starts a few
-  // pixels high used to grab the thumb and scroll the content instead. Pin the
-  // offset for the whole gesture and put it back on every tick.
+  // browser clamps scrollTop whenever the visible area grows. Pin the offset
+  // for the whole gesture and put it back on every tick.
   function holdDragScroll() {
     if (dragScrollTop === null) return;
     if (panel.scrollTop !== dragScrollTop) panel.scrollTop = dragScrollTop;
   }
 
   function installResize() {
-    // We drive the resize ourselves rather than leaving it to the native
-    // resizer: its hit area is a handful of pixels that overlap the scrollbar,
-    // which made drags scroll the content or do nothing at all. Taking the
-    // gesture means a predictable RESIZE_ZONE target, no text selection, and
-    // exact control over the scroll offset. `resize: both` stays in the
-    // stylesheet purely so Chrome paints the grip.
-    panel.addEventListener("mousedown", function (ev) {
-      if (ev.button !== 0 || !inResizeCorner(ev)) return;
-      if (saveBubble && saveBubble.node.contains(ev.target)) return;
-      ev.preventDefault();   // no native resize, no drag-select
-      ev.stopPropagation();  // no row underneath sees the press
-      beginUserResize();
-      var box = panel.getBoundingClientRect();
-      dragState = {
-        x: ev.clientX, y: ev.clientY,
-        w: box.width, h: box.height
-      };
-      dragScrollTop = panel.scrollTop;
-      resizing = true;
-    }, true);
+    // We drive the resize ourselves rather than leaving it to `resize: both`:
+    // the native hit area is a handful of pixels, it scrolls the content when
+    // missed, and it takes a plain click away from the row under it. The grip
+    // is a picture that lets everything through (see .grip).
+    var grip = shadow.querySelector(".grip");
+    [panel, grip].forEach(function (node) {
+      node.addEventListener("mousedown", function (ev) {
+        if (ev.button !== 0 || !inResizeCorner(ev)) return;
+        if (saveBubble && saveBubble.node.contains(ev.target)) return;
+        ev.preventDefault();   // no drag-select
+        dragState = { x: ev.clientX, y: ev.clientY, moved: false, w: 0, h: 0 };
+      }, true);
 
-    window.addEventListener("mousemove", function (ev) {
+      // The cursor says what a drag from here does.
+      node.addEventListener("mousemove", function (ev) {
+        var corner = inResizeCorner(ev);
+        var bar = panel.getBoundingClientRect().left + panel.clientLeft + panel.clientWidth;
+        panel.classList.toggle("corner", !!dragState || corner);
+        grip.classList.toggle("over-bar", corner && ev.clientX >= bar);
+      });
+    });
+
+    listen(window, "mousemove", function (ev) {
       if (!dragState) return;
+      if (!(ev.buttons & 1)) {   // the release was never heard here
+        endDrag();
+        return;
+      }
+      if (!dragState.moved) {
+        if (Math.abs(ev.clientX - dragState.x) + Math.abs(ev.clientY - dragState.y) < DRAG_START) return;
+        beginUserResize();
+        var box = panel.getBoundingClientRect();
+        dragState.moved = true;
+        dragState.w = box.width;
+        dragState.h = box.height;
+        dragScrollTop = panel.scrollTop;
+        resizing = true;
+      }
       ev.preventDefault();
       var vp = viewportSize();
       var maxW = Math.max(MIN_PANEL_W, Math.round(vp.w * MAX_PANEL_VW));
@@ -1193,9 +1355,12 @@
       holdDragScroll();
     }, true);
 
-    window.addEventListener("mouseup", function () {
-      if (!dragState) return;
+    listen(window, "mouseup", endDrag, true);
+
+    function endDrag() {
+      var moved = dragState && dragState.moved;
       dragState = null;
+      if (!moved) return;
       holdDragScroll();
       // A width change alters how many lines a gloss takes, which changes the
       // content height — measure, then hold the offset again.
@@ -1204,7 +1369,7 @@
       reposition();
       dragScrollTop = null;
       setTimeout(function () { resizing = false; }, 0);
-    }, true);
+    }
 
     // Capture phase: swallow the click that ends the drag before any row sees it.
     panel.addEventListener("click", function (ev) {
@@ -1277,8 +1442,12 @@
     // Reset the scroll container while it still has layout, so the next
     // selection cannot inherit this popup's scroll position.
     if (panel) panel.scrollTop = 0;
-    host.style.setProperty("display", "none", "important");
+    if (hostWatch) hostWatch.disconnect();
+    if (!IS_EMBED) followStorage(false);
+    if (!IS_EMBED) lowerHost();
+    styleHost("display", "none");
     visible = false;
+    focusBefore = null;
   }
 
   /* ------------------------------------------------------------------ *
@@ -1286,9 +1455,50 @@
    * ------------------------------------------------------------------ */
 
   function el(tag, className, text) {
-    var node = document.createElement(tag);
+    var node = newElement(tag);
     if (className) node.className = className;
-    if (text !== undefined && text !== null && text !== "") node.textContent = String(text);
+    if (text !== undefined && text !== null && text !== "") setText(node, String(text));
+    return node;
+  }
+
+  /* ---- The language of a text -------------------------------------------- *
+   * Korean and English stand side by side on every card. Each text says which
+   * it is, so a screen reader reads it in the right voice and a font with
+   * Korean forms is chosen for the hanja. The letters decide: a text with
+   * both is in the language of most of them, and hangul or hanja quoted in
+   * English say so for themselves. Kana and pinyin are marked where they are
+   * drawn. A text of neither has the interface's language, from the panel.
+   * -------------------------------------------------------------------- */
+
+  var KOREAN_RUNS = /[\p{Script=Hangul}\p{Script=Han}]+/gu;
+  var LATIN_RUNS = /\p{Script=Latin}+/gu;
+
+  function letterCount(text, runs) {
+    return (text.match(runs) || []).join("").length;
+  }
+
+  function setText(node, text) {
+    var korean = letterCount(text, KOREAN_RUNS);
+    var latin = letterCount(text, LATIN_RUNS);
+    if (korean || latin) node.lang = korean >= latin ? "ko" : "en";
+    if (!korean || korean >= latin) {
+      node.textContent = text;
+      return;
+    }
+    var done = 0;
+    for (var run of text.matchAll(KOREAN_RUNS)) {
+      if (run.index > done) node.appendChild(document.createTextNode(text.slice(done, run.index)));
+      var quoted = newElement("span");
+      quoted.lang = "ko";
+      quoted.textContent = run[0];
+      node.appendChild(quoted);
+      done = run.index + run[0].length;
+    }
+    if (done < text.length) node.appendChild(document.createTextNode(text.slice(done)));
+  }
+
+  function inLanguage(lang, node) {
+    node.lang = lang;
     return node;
   }
 
@@ -1342,6 +1552,54 @@
     return parts.join(" · ");
   }
 
+  /* ---- A character inside a word ------------------------------------------ *
+   * 龜 is 거북 귀, 땅 이름 구 and 터질 균, and in 균열 (龜裂) it is the third.
+   * Beside a word a character leads with the name whose reading the word uses.
+   * Its definitions do not say which name each belongs to, but the first is
+   * the first name's, so beside another name it is left out.
+   * The character's own card shows everything in the usual order.
+   * -------------------------------------------------------------------- */
+
+  // The form a syllable takes at the start of a word (두음법칙): 녀 is 여, 렬
+  // is 열, 로 is 노.
+  function wordInitialForm(syllable) {
+    var code = syllable.charCodeAt(0) - 0xAC00;
+    if (syllable.length !== 1 || !(code >= 0 && code < 11172)) return syllable;
+    var lead = Math.floor(code / 588);
+    var rest = code % 588;
+    var beforeY = [2, 3, 6, 7, 12, 17, 20].indexOf(Math.floor(rest / 28)) >= 0;  // ㅑㅒㅕㅖㅛㅠㅣ
+    if (lead !== 5 && !(lead === 2 && beforeY)) return syllable;   // ㄹ, or ㄴ before ㅣ or y
+    return String.fromCharCode(0xAC00 + (beforeY ? 11 : 2) * 588 + rest);
+  }
+
+  // `info` as it stands beside the word `m`: the names and readings the word
+  // uses first, and no definition if that puts another meaning in front.
+  function charInWord(info, ch, m) {
+    var spelling = Array.from(spellingKey(m));
+    var sounds = Array.from(nonEmptyString(m.hangul)).filter(function (syllable, i, all) {
+      return all.length === spelling.length && spelling[i] === ch;
+    });
+    function used(reading) {
+      return sounds.indexOf(reading) >= 0 || sounds.indexOf(wordInitialForm(reading)) >= 0;
+    }
+    function usedFirst(list, readingOf) {
+      return list.filter(function (x) { return used(readingOf(x)); })
+        .concat(list.filter(function (x) { return !used(readingOf(x)); }));
+    }
+    var names = asArray(info.eumhun).filter(function (x) { return x && typeof x === "object"; });
+    var ordered = usedFirst(names, function (x) { return nonEmptyString(x.eum); });
+    var inWord = Object.assign({}, info, {
+      eumhun: ordered,
+      readings: usedFirst(asArray(info.readings).map(nonEmptyString).filter(Boolean),
+        function (reading) { return reading; })
+    });
+    if (names.length && ordered[0].hun !== names[0].hun) {
+      inWord.glosses = [];
+      inWord.ko = null;
+    }
+    return inWord;
+  }
+
   // Display-time capitalization: uppercase the first letter character we meet,
   // so "(historical) a kind of hat" → "(Historical) a kind of hat". The
   // underlying data string is never modified.
@@ -1371,10 +1629,10 @@
 
   /* ---- Card sections ---------------------------------------------------- *
    * Settings reach every section's enabled-predicate through this one
-   * accessor. It hands back the last okpSettings record seen (loaded once at
-   * startup, kept fresh by the storage listener), or null before the load
-   * answers. The always-on predicates ignore it; nativeEnabled is the first
-   * that reads it, and it reads null as OFF, per its SPEC default.
+   * accessor. It hands back the last okpSettings record seen (see "Stored
+   * settings" near the end), or null when there is none. The always-on
+   * predicates ignore it; nativeEnabled is the first that reads it, and it
+   * reads null as OFF, per its SPEC default.
    * -------------------------------------------------------------------- */
 
   // The raw okpSettings record. The worker is the single writer and always
@@ -1386,10 +1644,9 @@
   }
 
   /* ---- Language (SPEC "Korean language mode") --------------------------- *
-   * The language rides the settings record like every toggle: read at boot,
-   * kept fresh by the storage listener. Switching to Korean costs one worker
-   * round trip for the table, so the re-render waits for the loader's own
-   * change event rather than the storage event.
+   * The language rides the settings record like every toggle. Switching to
+   * Korean costs one worker round trip for the table, so the re-render waits
+   * for the loader's own change event rather than the storage event.
    * -------------------------------------------------------------------- */
 
   var languageWanted = IS_EMBED || IS_STUB;
@@ -1569,15 +1826,14 @@
   }
 
   function popupOffHere() {
-    if (IS_EMBED) return false;
     var settings = sectionSettings();
     return !!settings && siteIsOff(settings.offSites, pageHost());
   }
 
-  // The worker answers siteSet with the stored record; taking it at once
-  // means the gate holds before the storage event arrives.
   function adoptSettings(record) {
-    if (record && typeof record === "object") settingsCache = record;
+    if (!record || typeof record !== "object") return;
+    settingsCache = record;
+    applyLanguage(record);
   }
 
   // Popup menu ADDENDUM: the "..." button at the popup's top right, holding
@@ -1592,7 +1848,9 @@
     button.title = t("menu.more");
     button.setAttribute("aria-label", t("menu.more"));
     button.setAttribute("aria-expanded", "false");
-    button.appendChild(dotsIcon());
+    button.appendChild(svgIcon(14, 4, [2, 7, 12].map(function (x) {
+      return ["circle", { cx: x, cy: 2, r: 1.6, fill: "currentColor" }];
+    })));
     // Its own press would close the open menu, and the click reopen it.
     button.addEventListener("mousedown", function (ev) { ev.stopPropagation(); });
     button.addEventListener("click", function (ev) {
@@ -1636,20 +1894,19 @@
     button.setAttribute("aria-expanded", "true");
   }
 
-  function dotsIcon() {
-    var ns = "http://www.w3.org/2000/svg";
-    var svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("width", "14");
-    svg.setAttribute("height", "4");
-    svg.setAttribute("viewBox", "0 0 14 4");
+  var SVG_NS = "http://www.w3.org/2000/svg";
+
+  // A small drawing: `shapes` lists each shape's tag and attributes.
+  function svgIcon(width, height, shapes) {
+    var svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("width", width);
+    svg.setAttribute("height", height);
+    svg.setAttribute("viewBox", "0 0 " + width + " " + height);
     svg.setAttribute("aria-hidden", "true");
-    [2, 7, 12].forEach(function (x) {
-      var dot = document.createElementNS(ns, "circle");
-      dot.setAttribute("cx", x);
-      dot.setAttribute("cy", "2");
-      dot.setAttribute("r", "1.6");
-      dot.setAttribute("fill", "currentColor");
-      svg.appendChild(dot);
+    shapes.forEach(function (shape) {
+      var node = document.createElementNS(SVG_NS, shape[0]);
+      for (var name in shape[1]) node.setAttribute(name, shape[1][name]);
+      svg.appendChild(node);
     });
     return svg;
   }
@@ -2158,10 +2415,10 @@
 
   // Appends the small top-right link to a card head. Clicks are isolated from
   // the popup's own click handling the same way the "more" expander does it.
-  function appendWikiLink(head, title) {
+  function appendWikiLink(acts, title) {
     var url = wiktionaryUrl(title);
     if (!url) return null;
-    return appendSourceLink(head, url, "link.wiktionary", "tooltip.wiktionary", title);
+    return appendSourceLink(acts, url, "link.wiktionary", "tooltip.wiktionary", title);
   }
 
   // Korean definitions (SPEC "SOURCE LINK"): a word or native card showing a
@@ -2171,9 +2428,9 @@
   // background-tab path; the worker validates this prefix too.
   var URIMALSAEM_BASE = "https://opendict.korean.go.kr/dictionary/view?sense_no=";
 
-  function appendUrimalsaemLink(head, senseCode, word) {
+  function appendUrimalsaemLink(acts, senseCode, word) {
     if (!senseCode) return null;
-    var link = appendSourceLink(head, URIMALSAEM_BASE + senseCode,
+    var link = appendSourceLink(acts, URIMALSAEM_BASE + senseCode,
       "link.urimalsaem", "tooltip.urimalsaem", word);
     if (link) link.classList.add("urimalsaem");
     return link;
@@ -2183,15 +2440,15 @@
   // Urimalsaem under 한국어 when the match carries a Korean entry with a
   // sense code, Wiktionary otherwise. Char cards follow the same rule
   // (user-corrected): a hun-only or English-fallback char keeps Wiktionary.
-  function appendSourceLinkFor(head, m, wikiTitle, word) {
+  function appendSourceLinkFor(acts, m, wikiTitle, word) {
     if (koRenderOn()) {
       var entry = koEntryOf(m);
-      if (entry && entry.s) return appendUrimalsaemLink(head, entry.s, word);
+      if (entry && entry.s) return appendUrimalsaemLink(acts, entry.s, word);
     }
-    return appendWikiLink(head, wikiTitle);
+    return appendWikiLink(acts, wikiTitle);
   }
 
-  function appendSourceLink(head, url, labelKey, tooltipKey, word) {
+  function appendSourceLink(acts, url, labelKey, tooltipKey, word) {
     var link = el("a", "wiki", t(labelKey));
     // The href/target/rel stay real: a MODIFIED click is still handled by the
     // browser, and the link must remain a link for middle-click-paste, "copy
@@ -2250,7 +2507,7 @@
       if (ev.button === 1) intercept(ev);
     });
 
-    head.appendChild(link);
+    acts.appendChild(link);
     return link;
   }
 
@@ -2261,9 +2518,6 @@
    * renderer below is the only action-drawing code. Adding an action is one
    * more entry here and nothing else. First (and so far only) entry: "save".
    * -------------------------------------------------------------------- */
-
-  var STAR_OFF = "☆";
-  var STAR_ON = "★";
 
   // The saved identity of a match: the canonical glyph for a char, the
   // canonical spelling for a word, the hangul for a native word (native star
@@ -2297,8 +2551,8 @@
 
   // The one action renderer, in registry order. Every card head that carries
   // actions calls this immediately before appending its Wiktionary link.
-  function appendCardActions(head, m) {
-    if (!head || !m || typeof m !== "object") return 0;
+  function appendCardActions(acts, m) {
+    if (!acts || !m || typeof m !== "object") return 0;
     var count = 0;
     CARD_ACTIONS.forEach(function (spec) {
       var applies;
@@ -2315,7 +2569,7 @@
         node = null;
       }
       if (!node) return;
-      head.appendChild(node);
+      acts.appendChild(node);
       count++;
     });
     return count;
@@ -2326,6 +2580,12 @@
    * pass. A star that has not been answered for shows nothing at all: on an
    * older worker, or with no chrome.storage, or in a bare harness runtime, the
    * feature is simply absent rather than wrong.
+   *
+   * The page must not learn which words are saved, and a closed shadow root
+   * does not hide text from it: window.find() searches in there, and a font
+   * the page defined for one character is fetched when that character is
+   * drawn. So the star is a drawing. Hollow and filled, it is the same
+   * elements at the same size.
    * -------------------------------------------------------------------- */
 
   var pendingStars = [];          // stars awaiting the current pass's answer
@@ -2345,10 +2605,7 @@
     var saved = on === true;
     star.classList.remove("save--unknown");
     star.classList.toggle("save--on", saved);
-    star.textContent = saved ? STAR_ON : STAR_OFF;
     star.setAttribute("aria-pressed", saved ? "true" : "false");
-    star.setAttribute("aria-label",
-      t(saved ? "star.remove" : "star.save", { WORD: star.hhSaveKey }));
     star.title = t(saved ? "star.title.saved" : "star.title.save");
   }
 
@@ -2399,7 +2656,7 @@
   /* ---- Cross-surface sync ---------------------------------------------- *
    * A save made anywhere else — the sidebar's saved view, the popup on
    * another tab — reaches this one as a storage change. A stale star is not
-   * merely wrong-looking: it INVERTS the next click, so ☆ on an
+   * merely wrong-looking: it INVERTS the next click, so a hollow star on an
    * already-saved word unsaves it, and re-saving drops it back in the default
    * folder, losing wherever the reader had filed it.
    *
@@ -2435,10 +2692,14 @@
     // Native <button>, so Enter and Space activate it for free — the same
     // idiom makeMoreButton uses. The listeners below are its own, and both
     // stop propagation so a star inside a clickable row never navigates.
-    var star = el("button", "save save--unknown", STAR_OFF);
+    var star = el("button", "save save--unknown");
     star.type = "button";
+    star.appendChild(svgIcon(24, 24, [["path", {
+      d: "M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5L2.5 9.4l6.6-.9z"
+    }]]));
     star.hhSaveKind = identity.kind;
     star.hhSaveKey = identity.key;
+    // The name says what the button is for, and aria-pressed whether it is on.
     star.setAttribute("aria-pressed", "false");
     star.setAttribute("aria-label", t("star.save", { WORD: identity.key }));
     star.title = t("star.title.save");
@@ -2490,7 +2751,7 @@
 
   // One at a time: the save bubble, or the popup's menu (whose `star` is its
   // button). Everything that closes or guards the bubble covers both.
-  var saveBubble = null;   // { node, star }
+  var saveBubble = null;   // { node, star, stop: its window listeners }
 
   // Sentinel value of the select's trailing option. Real folder ids are
   // "f<n>", so this can never collide with one.
@@ -2501,13 +2762,13 @@
   function closeSaveBubble() {
     if (!saveBubble) return;
     var node = saveBubble.node;
+    var stop = saveBubble.stop;
     if (saveBubble.star.classList.contains("menu-button")) {
       saveBubble.star.setAttribute("aria-expanded", "false");
     }
     saveBubble = null;
     panel.classList.remove("spill");
-    window.removeEventListener("mousedown", onBubbleOutsideMouseDown, false);
-    window.removeEventListener("keydown", onBubbleKeyDown, true);
+    stop.forEach(function (off) { off(); });
     if (node && node.parentNode) node.parentNode.removeChild(node);
   }
 
@@ -2531,8 +2792,8 @@
 
   function openSaveBubble(star, response) {
     closeSaveBubble();
-    var head = star.parentNode;
-    if (!head) return;
+    var acts = star.parentNode;
+    if (!acts) return;
     var item = response.item && typeof response.item === "object" ? response.item : null;
     var folders = asArray(response.folders).filter(function (folder) {
       return folder && typeof folder === "object" && nonEmptyString(folder.id);
@@ -2596,15 +2857,18 @@
 
       function create() {
         if (busy) return;
+        if (!input.value.trim()) {
+          error.textContent = t("saved.nameNeeded");
+          input.focus({ preventScroll: true });
+          return;
+        }
         busy = true;
         error.textContent = "";
         sendToWorker({ type: "folderCreate", name: input.value }).then(function (result) {
           busy = false;
           if (!result || result.ok !== true || !result.folder) {
-            // What counts as a usable name is the worker's rule, not ours, so
-            // its complaint is what the reader sees and the input stays put.
-            error.textContent = (result && nonEmptyString(result.error)) ||
-              t("bubble.createFailed");
+            // The worker's own complaint is English for the console.
+            error.textContent = t("bubble.createFailed");
             input.focus({ preventScroll: true });
             return;
           }
@@ -2632,12 +2896,14 @@
         ev.stopPropagation();
         renderFolderSelect();   // currentId never moved, so this restores it
       });
-      // Typing must not reach the page underneath. Escape is unaffected: the
-      // window listener that closes the bubble runs in the CAPTURE phase, so
-      // it has already fired by the time this one is reached.
-      // keypress and keyup too, since pages bind single-letter shortcuts to
-      // either. An Enter that ends a Korean composition commits the syllable
-      // and is not the reader's Enter.
+      // Typing here must not set off the page's single-letter shortcuts, which
+      // listen on the way up, to any of the three key events. This does not
+      // hide the keys from the page: a listener on the way down (capture) sees
+      // each of them before it gets here, and no script added after the page's
+      // own can prevent that. Escape is unaffected: the window listener that
+      // closes the bubble runs in the CAPTURE phase, so it has already fired
+      // by the time this one is reached. An Enter that ends a Korean
+      // composition commits the syllable and is not the reader's Enter.
       input.addEventListener("keydown", function (ev) {
         ev.stopPropagation();
         if (ev.key !== "Enter" || ev.isComposing) return;
@@ -2678,7 +2944,7 @@
     });
     node.appendChild(remove);
 
-    openFloat(node, head, star);
+    openFloat(node, acts, star);
   }
 
   // Puts a bubble or menu under its control. On a popup short enough not to
@@ -2698,9 +2964,13 @@
       var over = node.getBoundingClientRect().bottom - bottom;
       if (short && over > 0) node.style.transform = "translateY(" + -Math.ceil(over) + "px)";
     }
-    saveBubble = { node: node, star: control };
-    window.addEventListener("mousedown", onBubbleOutsideMouseDown, false);
-    window.addEventListener("keydown", onBubbleKeyDown, true);
+    saveBubble = {
+      node: node, star: control,
+      stop: [
+        listen(window, "mousedown", onBubbleOutsideMouseDown),
+        listen(window, "keydown", onBubbleKeyDown, true)
+      ]
+    };
   }
 
   // Wires a div as a keyboard-accessible navigation row. `target` is either the
@@ -2741,7 +3011,9 @@
    * -------------------------------------------------------------------- */
 
   function navChip(text, hint, target) {
-    var chip = el("span", "rnav", text);
+    // The hint is in the interface's language, the text on the chip in its own.
+    var chip = el("span", "rnav");
+    chip.appendChild(el("span", null, text));
     if (hint) {
       chip.title = hint;
       chip.setAttribute("aria-label", hint);
@@ -2797,6 +3069,18 @@
    * Card builders
    * ------------------------------------------------------------------ */
 
+  // An empty card head and its two parts: `word` takes the big spelling and
+  // what stands beside it, `acts` the star and the link.
+  function newHead(big) {
+    var head = el("div", "head");
+    var word = el("div", "headword");
+    var acts = el("div", "headacts");
+    word.appendChild(el("div", "surface", big));
+    head.appendChild(word);
+    head.appendChild(acts);
+    return { node: head, word: word, acts: acts };
+  }
+
   function wordHeadEnabled(settings) {
     return true;
   }
@@ -2805,14 +3089,13 @@
   // link. Rebuilt with the body, so a spelling swap re-points all of it.
   function appendWordHead(body, m) {
     if (!wordHeadEnabled(sectionSettings())) return;
-    var head = el("div", "head");
     // The hanja spelling is always the big text; `surface` may be either script
     // depending on what the user highlighted.
     var surface = nonEmptyString(m.surface);
     var canonical = nonEmptyString(m.canonical);
     var hangul = nonEmptyString(m.hangul);
     var big = canonical || surface;
-    head.appendChild(el("div", "surface", big));
+    var head = newHead(big);
 
     var meta = el("div", "headmeta");
     // The hangul names this word's own lookup — the spelling selector when
@@ -2831,17 +3114,17 @@
     if (surface && surface !== big && surface !== hangul && noteApplies(surface)) {
       meta.appendChild(el("div", "canonical", surface + " → " + big));
     }
-    head.appendChild(meta);
+    if (meta.firstChild) head.word.appendChild(meta);
     // Card actions come first so the star lands beside the link rather than
     // after it. The identity saved is the ACTIVE spelling's, which is exactly
     // the `m` this body was filled from.
-    appendCardActions(head, m);
+    appendCardActions(head.acts, m);
     // Korean word entries usually live at the hangul title; hp-flagged
     // matches were harvested from the hanja-spelling page (大韓民國), which
     // also hosts the Chinese/Japanese entries, so link there instead.
     // Rebuilt with the rest of the body, so a chip swap re-points it too.
-    appendSourceLinkFor(head, m, m.hp === true ? (big || hangul) : (hangul || big), hangul || big);
-    body.appendChild(head);
+    appendSourceLinkFor(head.acts, m, m.hp === true ? (big || hangul) : (hangul || big), hangul || big);
+    body.appendChild(head.node);
   }
 
   function charChipsEnabled(settings) {
@@ -2859,8 +3142,8 @@
   function appendCharRows(body, m) {
     var rows = el("div", "char-rows");
     uniqStrings(asArray(m.chars)).forEach(function (ch) {
-      var info = charDataIndex[ch];
-      if (!info) return;
+      if (!charDataIndex[ch]) return;
+      var info = charInWord(charDataIndex[ch], ch, m);
       var row = el("div", "reading-row");
       row.appendChild(el("span", "r-glyph", ch));
       var text = el("span", "r-text");
@@ -2885,8 +3168,8 @@
     var chips = el("div", "chips");
     var chipCount = 0;
     for (var i = 0; i < chars.length; i++) {
-      var info = charDataIndex[chars[i]];
-      if (!info) continue;
+      if (!charDataIndex[chars[i]]) continue;
+      var info = charInWord(charDataIndex[chars[i]], chars[i], m);
       var line = formatEumhun(info.eumhun) ||
         asArray(info.readings).map(nonEmptyString).filter(Boolean).join(", ");
       if (!line) continue;
@@ -2945,8 +3228,10 @@
       var gloss = rowGloss(entry, asArray(entry.glosses).map(nonEmptyString).filter(Boolean)[0] || "");
       if (gloss) text.appendChild(el("span", "cpd-gloss", ": " + gloss));
       row.appendChild(clampWrap(text, 1));
-      row.setAttribute("aria-label",
-        t("aria.nativeWord", { WORD: word }) + (gloss ? ": " + gloss : ""));
+      // The origin the entry has: 간장 is a hybrid, 버스 a loanword.
+      var origin = nativeOriginOf(entry);
+      row.setAttribute("aria-label", word +
+        (origin ? ", " + t(ORIGIN_MARKER_KEYS[origin]) : "") + (gloss ? ": " + gloss : ""));
       // A push, never an in-place swap: the native card is its own view.
       makeNavRow(row, function () { pushNativeView(word); });
       box.appendChild(row);
@@ -3283,8 +3568,7 @@
 
     appendFormNote(card, word, entries);
 
-    var head = el("div", "head");
-    head.appendChild(el("div", "surface", word));
+    var head = newHead(word);
     var meta = el("div", "headmeta");
     // Hybrid parts ADDENDUM: the parts belong to the headword, so the first
     // entry carrying them names the card's mixed spelling and its chips.
@@ -3297,16 +3581,16 @@
     // One marker per card: the first entry that declares an origin names it
     // (the class belongs to the headword, so the entries agree when set).
     appendOriginTag(line, entries.filter(nativeOriginOf)[0]);
-    meta.appendChild(line);
-    head.appendChild(meta);
+    if (line.firstChild) meta.appendChild(line);
+    if (meta.firstChild) head.word.appendChild(meta);
     // Korean native entries live at the hangul title, which is exactly what
     // appendWikiLink builds: /wiki/<hangul>#Korean. One link per card: with
     // several POS entries, the first one carrying a Korean entry names the
     // Urimalsaem sense.
     var linkEntry = entries.filter(koEntryOf)[0] || entries[0];
-    appendCardActions(head, { kind: "native", word: word });
-    appendSourceLinkFor(head, linkEntry, word, word);
-    card.appendChild(head);
+    appendCardActions(head.acts, { kind: "native", word: word });
+    appendSourceLinkFor(head.acts, linkEntry, word, word);
+    card.appendChild(head.node);
     appendFullWord(card, entries);
 
     if (entries.length === 1) {
@@ -3841,14 +4125,13 @@
   // Returns the meta box, because the variant note below renders inside it.
   function appendCharHead(card, m) {
     if (!charHeadEnabled(sectionSettings())) return null;
-    var head = el("div", "head");
     // The canonical hanja is always the big glyph, mirroring word cards: the
     // entry IS the canonical character, and a simplified/shinjitai surface
     // (highlighting 国) belongs in the variant note, not the headline.
     var surface = nonEmptyString(m.surface);
     var canonical = nonEmptyString(m.canonical);
     var big = canonical || surface;
-    head.appendChild(el("div", "surface", big));
+    var head = newHead(big);
 
     var meta = el("div", "headmeta");
     var readingLine = null;
@@ -3866,12 +4149,12 @@
     }
     // Classification badges, tucked onto the end of the reading line.
     appendBadges(readingLine || meta, m);
-    head.appendChild(meta);
-    appendCardActions(head, m);
+    head.word.appendChild(meta);
+    appendCardActions(head.acts, m);
     // The entry IS the canonical character, so that is the Wiktionary page;
     // under 한국어 a char with a Korean gloss links its Urimalsaem sense.
-    appendSourceLinkFor(head, m, big, big);
-    card.appendChild(head);
+    appendSourceLinkFor(head.acts, m, big, big);
+    card.appendChild(head.node);
     return meta;
   }
 
@@ -3950,6 +4233,14 @@
     return out;
   }
 
+  function kanaText(className, text) {
+    return inLanguage("ja", el("span", className + " kana", text));
+  }
+
+  function pinyinText(text) {
+    return inLanguage("zh-Latn", el("span", "sino-reading", text));
+  }
+
   // The readings line (mockup variant A): a muted sub-line directly under the
   // card head, before the glosses: marker JP then the ja readings, a
   // separator, marker CN then the zh readings, fixed order. Only enabled
@@ -3992,7 +4283,7 @@
       line.appendChild(el("span", "sino-marker", marker));
       pairs.forEach(function (pair, i) {
         if (i) line.appendChild(el("span", "sino-dot", "·"));
-        var span = el("span", isJa ? "sino-reading kana" : "sino-reading", pair.reading);
+        var span = isJa ? kanaText("sino-reading", pair.reading) : pinyinText(pair.reading);
         if (pair.eum) {
           var other = eumMatch(isJa ? zh : ja, pair.eum);
           var jaReading = isJa ? pair.reading : other;
@@ -4030,13 +4321,13 @@
     var line = el("div", "sino-line word-sino");
     if (showJa) {
       line.appendChild(el("span", "sino-marker", t("marker.ja")));
-      line.appendChild(el("span", "sino-reading kana", jn || ja));
-      if (jn && ja) line.appendChild(el("span", "sino-alt kana", "(" + ja + ")"));
+      line.appendChild(kanaText("sino-reading", jn || ja));
+      if (jn && ja) line.appendChild(kanaText("sino-alt", "(" + ja + ")"));
     }
     if (showJa && showZh) line.appendChild(el("span", "sino-sep", "·"));
     if (showZh) {
       line.appendChild(el("span", "sino-marker", t("marker.zh")));
-      line.appendChild(el("span", "sino-reading", zh));
+      line.appendChild(pinyinText(zh));
     }
     body.appendChild(line);
   }
@@ -5127,6 +5418,7 @@
     // Scope for the variant notes drawn while this view renders.
     currentSrcText = view.srcText || "";
     clearNode(panel);
+    panel.lang = I18N ? I18N.language() : "en";
     panel.scrollTop = 0;
     viewRoot = el("div", "view");
     // Popup menu ADDENDUM: before the view, whose first row makes room for it.
@@ -5513,8 +5805,8 @@
     if (left + w > maxRight) left = maxRight - w;
     if (left < minLeft) left = minLeft;
 
-    host.style.setProperty("left", Math.round(left) + "px", "important");
-    host.style.setProperty("top", Math.round(top) + "px", "important");
+    styleHost("left", Math.round(left) + "px");
+    styleHost("top", Math.round(top) + "px");
   }
 
   // Re-anchor after the content (and therefore the height) changed in place —
@@ -5594,18 +5886,20 @@
     anchorRect = rect;
     placeHost();
     // Make it measurable but not visible, measure, place, then reveal.
-    host.style.setProperty("visibility", "hidden", "important");
-    host.style.setProperty("display", "block", "important");
-    host.style.setProperty("left", "0px", "important");
-    host.style.setProperty("top", "0px", "important");
+    dressHost();
+    styleHost("visibility", "hidden");
+    styleHost("display", "block");
+    raiseHost();
     // Trail width, clamp overflow and scrollTop all need the popup to have
     // layout, which is what the measurable-but-invisible step above buys.
     fitCrumbs();
     syncClamps();
     applyPendingScroll();
     if (!IS_EMBED) positionAt(rect);
-    host.style.setProperty("visibility", "visible", "important");
+    styleHost("visibility", "visible");
     visible = true;
+    watchHost();
+    followStorage(true);
     // Recent lookups ADDENDUM: the root view's first card.
     recordRecent(viewStack[0]);
     return true;
@@ -5636,6 +5930,12 @@
     return null;
   }
 
+  // Text taken from the page, in composed form, the one the dictionary has.
+  // Every text the popup looks up comes through here.
+  function pageText(raw) {
+    return String(raw).normalize("NFC");
+  }
+
   function readSelection() {
     var sel;
     try {
@@ -5644,7 +5944,7 @@
       return null;
     }
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
-    var text = String(sel.toString()).trim();
+    var text = pageText(sel.toString()).trim();
     if (!text) return null;
     if (text.length > MAX_SELECTION_CHARS) return null;
     if (!HAN_RE.test(text) && !HANGUL_RE.test(text)) return null;
@@ -5796,11 +6096,8 @@
     return !!a && !!b && a.every(function (part, i) { return part === b[i]; });
   }
 
-  function popupAllowed() {
-    // Popup off per site ADDENDUM: on a site the reader turned off, selecting
-    // text does nothing at all, not even a lookup.
-    if (popupOffHere()) return false;
-    // Frames ADDENDUM: no room for a card in a button or a banner.
+  // Frames ADDENDUM: no room for a card in a button or a banner.
+  function roomForPopup() {
     if (!IN_FRAME) return true;
     var room = viewportSize();
     return room.w >= MIN_FRAME_W && room.h >= MIN_FRAME_H;
@@ -5837,7 +6134,7 @@
       var into = from - start - run.index;
       if (into < 0 || into >= run[0].length) continue;
       return {
-        text: run[0],
+        text: pageText(run[0]),
         at: HAN_RE.test(run[0]) ? Array.from(run[0].slice(0, into + 1)).length - 1 : null,
         rect: boxOf(node, start + run.index, start + run.index + run[0].length),
         node: el
@@ -5847,7 +6144,7 @@
   }
 
   function handleSelection() {
-    if (!popupAllowed()) return;
+    if (!roomForPopup()) return;
     var sel = readSelection();
     if (!sel) {
       hide();
@@ -5863,8 +6160,17 @@
   // readSelection or runAtPoint returned.
   function lookUp(found) {
     clickedNode = found.node || null;
-    wantLanguage();
     var seq = ++requestSeq;
+    withSettings(function () {
+      // Popup off per site ADDENDUM: on a site the reader turned off,
+      // selecting text does nothing at all, not even a lookup.
+      if (seq !== requestSeq || popupOffHere()) return;
+      wantLanguage();
+      requestCards(found, seq);
+    });
+  }
+
+  function requestCards(found, seq) {
     Promise.all([sendLookup(found.text, false, found.at), measureInView()]).then(function (answers) {
       var response = answers[0];
       if (seq !== requestSeq) return; // superseded by a newer selection
@@ -5896,7 +6202,8 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * Events (all capture-phase so page handlers can't suppress them)
+   * Events (all capture-phase so page handlers can't suppress them, and all
+   * through listen(), so a page cannot make them)
    * ------------------------------------------------------------------ */
 
   var SELECTION_KEYS = {
@@ -5917,23 +6224,32 @@
     var altPress = null;
     var altClicked = false;
 
-    document.addEventListener("selectionchange", function () {
+    listen(document, "selectionchange", function () {
       answeredSelection = null;
     }, true);
 
-    window.addEventListener("mousedown", function (e) {
+    // The first sign of the reader in this frame. An Alt+click is decided on
+    // the spot, so the settings are read ahead of it.
+    var firstSign = listen(window, "mouseover", function () {
+      firstSign();
+      readStoredSettings();
+    }, true);
+
+    listen(window, "mousedown", function (e) {
       pressedInside = eventInsidePopup(e);
       altPress = null;
       altClicked = false;
       if (pressedInside) return; // clicks inside must not dismiss
       if (visible) hide();
-      if (e.altKey && e.button === 0 && popupAllowed()) {
+      // The page keeps the click where the popup is off, and while nobody
+      // knows yet whether it is.
+      if (e.altKey && e.button === 0 && roomForPopup() && settingsKnown && !popupOffHere()) {
         altPress = runAtPoint(e.clientX, e.clientY);
         lastPointer = { x: e.clientX, y: e.clientY };
       }
     }, true);
 
-    window.addEventListener("mouseup", function (e) {
+    listen(window, "mouseup", function (e) {
       var fromInside = pressedInside;
       pressedInside = false;
       if (fromInside || eventInsidePopup(e)) return;
@@ -5949,14 +6265,14 @@
       setTimeout(handleSelection, 0);
     }, true);
 
-    window.addEventListener("click", function (e) {
+    listen(window, "click", function (e) {
       if (!altClicked) return;
       altClicked = false;
       e.preventDefault();
       e.stopImmediatePropagation();
     }, true);
 
-    window.addEventListener("keyup", function (e) {
+    listen(window, "keyup", function (e) {
       if (eventInsidePopup(e)) return;
       var isSelectAll = (e.key === "a" || e.key === "A") && (e.ctrlKey || e.metaKey);
       // Escape is handled on keydown; ignoring it here stops the popup from
@@ -5965,7 +6281,7 @@
       setTimeout(handleSelection, 0);
     }, true);
 
-    window.addEventListener("keydown", function (e) {
+    listen(window, "keydown", function (e) {
       if (e.key !== "Escape" && e.key !== "Esc") return;
       // A save bubble owns Escape while it is open: the key closes the bubble
       // and NOTHING else, so the popup behind it survives. A second Escape,
@@ -5976,15 +6292,20 @@
         return;
       }
       if (!visible) return;
-      // The key closed the popup; a page's own lightbox stays open.
+      // The key closed the popup; a page's own lightbox or dialog stays open.
+      e.preventDefault();
       e.stopPropagation();
+      var before = focusBefore;
+      var active = document.activeElement;
+      var back = !active || active === host || active === document.body;
       hide();
+      if (before && back && before.isConnected) before.focus({ preventScroll: true });
     }, true);
 
     // Capture phase catches scrolls in any scroller, not just the document.
     // Only one that moves the selected text dismisses: a chat log or a
     // carousel scrolling by itself elsewhere on the page does not.
-    window.addEventListener("scroll", function (e) {
+    listen(window, "scroll", function (e) {
       if (!visible) return;
       if (eventInsidePopup(e)) return; // scrolling the popup's own list is fine
       var node = selectionNode();
@@ -5992,17 +6313,17 @@
       hide();
     }, true);
 
-    window.addEventListener("resize", function () {
+    listen(window, "resize", function () {
       if (visible) hide();
     }, true);
 
-    window.addEventListener("pagehide", hide, true);
+    listen(window, "pagehide", hide, true);
 
     // Frames ADDENDUM: a click in another frame of the page dismisses the
     // popup, as a click anywhere else on the page does, but its mousedown
     // stays in that frame. Here it shows as the window losing focus. Leaving
     // for another window or the sidebar keeps the popup.
-    window.addEventListener("blur", function (e) {
+    listen(window, "blur", function (e) {
       if (!visible || e.target !== window) return;
       setTimeout(function () {
         if (visible && focusWentToAnotherFrame()) hide();
@@ -6022,60 +6343,79 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * Storage sync — installed on BOTH surfaces, since the sidebar's cards
-   * come from this same renderer. Guarded all the way down: a bare harness
-   * page, or any host without the extension's storage permission, simply
-   * has nothing to listen to and keeps render-time state.
+   * Stored settings, and changes to what is stored
+   *
+   * This script is in every frame of every page, and the browser hands each
+   * storage listener the whole record that changed: with a long list of saved
+   * words and 40 frames, one press of a star froze the page for 0.2 s. So a
+   * page frame reads the settings when the reader selects something, which is
+   * always the current record, and listens only while its popup is up. The
+   * sidebar is one page and listens from the start.
+   *
+   * Guarded all the way down: a bare harness page, or any host without the
+   * extension's storage permission, has nothing to read or listen to.
    * ------------------------------------------------------------------ */
 
-  if (typeof chrome !== "undefined" && chrome && chrome.storage &&
-      chrome.storage.onChanged &&
-      typeof chrome.storage.onChanged.addListener === "function") {
-    chrome.storage.onChanged.addListener(function (changes, area) {
-      // Only the records we consume, only the area the worker writes to.
-      if (area !== "local" || !changes) return;
-      // Settings ride the change itself: the worker is the single writer and
-      // writes whole normalized records, so no re-read is needed.
-      if (changes.okpSettings) {
-        var next = changes.okpSettings.newValue;
-        settingsCache = next && typeof next === "object" ? next : null;
-        applyLanguage(settingsCache);
+  var STORAGE = typeof chrome !== "undefined" && chrome && chrome.storage &&
+    chrome.storage.local && typeof chrome.storage.local.get === "function" &&
+    chrome.storage.onChanged &&
+    typeof chrome.storage.onChanged.addListener === "function" ? chrome.storage : null;
+  var settingsKnown = !STORAGE;   // false until the first read has answered
+
+  function onStorageChange(changes, area) {
+    // Only the records we consume, only the area the worker writes to.
+    if (area !== "local" || !changes) return;
+    // The worker is the single writer and writes whole normalized records, so
+    // the change itself is the record and no re-read is needed.
+    if (changes.okpSettings) adoptSettings(changes.okpSettings.newValue);
+    // The saved record is a star's business; settings are not.
+    if (changes.okpSaved) applySavedChange();
+  }
+
+  function followStorage(on) {
+    if (!STORAGE) return;
+    try {
+      // Adding a listener twice adds it once.
+      if (on) STORAGE.onChanged.addListener(onStorageChange);
+      else STORAGE.onChanged.removeListener(onStorageChange);
+    } catch (e) { /* the extension was reloaded under this page */ }
+  }
+
+  // Takes in the stored record and resolves to it, or to null: there is none,
+  // or no answer. Local storage only, so it never wakes the worker.
+  function readStoredSettings() {
+    return new Promise(function (resolve) {
+      if (!STORAGE) return resolve(null);
+      try {
+        STORAGE.local.get("okpSettings", function (got) {
+          var failed = chrome.runtime && chrome.runtime.lastError;
+          var record = !failed && got ? got.okpSettings : null;
+          settingsKnown = true;
+          adoptSettings(record);
+          resolve(record || null);
+        });
+      } catch (e) {
+        resolve(null);
       }
-      // The saved record is a star's business; settings are not.
-      if (!changes.okpSaved) return;
-      applySavedChange();
     });
   }
 
-  // One settings read at startup fills the cache the section predicates
-  // consult. Local storage only, so no service worker is woken on page load
-  // except on a fresh install (below). A selection made before this answers
-  // renders as if the toggle were off, which is the safe direction: requests
-  // stay byte-identical to today's.
-  if (typeof chrome !== "undefined" && chrome && chrome.storage &&
-      chrome.storage.local &&
-      typeof chrome.storage.local.get === "function") {
-    try {
-      chrome.storage.local.get("okpSettings", function (got) {
-        if (HAS_CHROME_RUNTIME && globalThis.chrome.runtime.lastError) return;
-        var record = got && typeof got === "object" ? got.okpSettings : null;
-        if (record && typeof record === "object" && settingsCache === null) {
-          settingsCache = record;
-        }
-        if (record && typeof record === "object") {
-          applyLanguage(record);
-          return;
-        }
-        // No record yet: the worker derives the first-run language from the
-        // browser and persists it (SPEC), so ask it once. The storage
-        // listener above picks up the record it writes.
-        sendToWorker({ type: "settingsGet" }).then(function (response) {
-          if (response && response.ok === true && response.settings) {
-            applyLanguage(response.settings);
-          }
-        });
+  // Runs `then` with the current settings in place, at once where nothing is
+  // stored. No record yet: the worker derives the first-run language from the
+  // browser and persists it (SPEC), so ask it once.
+  function withSettings(then) {
+    if (!STORAGE) return then();
+    readStoredSettings().then(function (record) {
+      if (record) return null;
+      return sendToWorker({ type: "settingsGet" }).then(function (response) {
+        if (response && response.ok === true) adoptSettings(response.settings);
       });
-    } catch (e) { /* no storage access here: the toggle simply stays off */ }
+    }).then(then);
+  }
+
+  if (IS_EMBED) {
+    followStorage(true);
+    withSettings(function () {});
   }
 
   /* ------------------------------------------------------------------ *
@@ -6236,6 +6576,11 @@
         settingsCache = record && typeof record === "object" ? record : null;
         applyLanguage(settingsCache);
       },
+      // Turns off the exemption made events have on a test page, so a check
+      // can prove that a page cannot drive the popup.
+      setRealInputOnly: function (on) { realInputOnly = on === true; },
+      // The stylesheet, so a check can draw a card in either color scheme.
+      stylesheet: CSS,
       // The badge registry itself, so a check can prove a NEW badge needs
       // nothing but an entry (the harness registers a dummy and removes it).
       badgeRegistry: BADGES,
@@ -6364,7 +6709,7 @@
         }
         (steps || []).forEach(function (step) {
           window.dispatchEvent(new MouseEvent("mousemove", {
-            bubbles: true, composed: true, cancelable: true,
+            bubbles: true, composed: true, cancelable: true, buttons: 1,
             clientX: testDragOrigin.x + step[0], clientY: testDragOrigin.y + step[1]
           }));
         });
