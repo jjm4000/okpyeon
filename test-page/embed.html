@@ -2905,6 +2905,11 @@
       /^Okpyeon\. Data from English Wiktionary and Urimalsaem, CC BY-SA\. /.test(aboutLine.textContent) &&
       !/\d/.test(aboutLine.textContent.replace("GitHub", "")),
       JSON.stringify(aboutLine && aboutLine.textContent));
+    var reviewLink = aboutBlocks[0].lastElementChild.querySelector(".about-link");
+    check("under it is the link to the store's reviews",
+      reviewLink.textContent === "Write a review ↗" && reviewLink.target === "_blank" &&
+      /^https:\/\/chromewebstore\.google\.com\/detail\/enmjfj\w+\/reviews$/.test(reviewLink.href),
+      reviewLink.textContent + " " + reviewLink.href);
     check("the about line ends with the GitHub link",
       aboutLine.querySelector(".about-link").getAttribute("href") ===
         "https://github.com/jjm4000/okpyeon" &&

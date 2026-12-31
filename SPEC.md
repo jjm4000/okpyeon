@@ -5028,6 +5028,23 @@ speech and hanja. The second row takes the Korean definition of its hanja.
 A form of two characters. "map" in variants.json takes the one that more 우리말샘
 headwords use: 饥 is 飢, and "also" has 饑.
 
+## Words without English, and the review link (ADDENDUM 2026-12-31, user-directed)
+
+Words without English. About 26,000 hanja words have no English definition, and
+nearly all of them have a Korean one. In the English interface the card of such
+a word shows the Korean definition where the English one would be, with no label,
+and links to its 우리말샘 entry, since Wiktionary often lacks the word. A word
+with an English definition is unchanged. The same holds for a word nested in a
+hybrid's card, for the saved list, and for the definitions field of both exports.
+Rows that name a word in a list (compounds, component words, used in) stay as
+they are, and so do characters, whose hun is on the card.
+The worker adds `ko` to those matches only, and loads the Korean tables only when
+an answer has one, so no other lookup reads them.
+
+Review link. Settings end with "Write a review" on a line of its own under the
+about line. It opens the reviews page of the store the browser uses: Mozilla's
+in Firefox, the Chrome Web Store in the others.
+
 ## Verification expectations
 
 - A: after build, spot-check in the output: 國 has eumhun 나라/국 and compounds;

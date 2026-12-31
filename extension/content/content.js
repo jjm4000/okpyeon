@@ -2250,6 +2250,7 @@
       box.appendChild(row);
     });
     parent.appendChild(box);
+    return box;
   }
 
   // The fallback marker, in the small-caps marker register, immediately
@@ -2263,18 +2264,25 @@
 
   // The gloss slot of a word or native card. Under 한국어 the Korean senses
   // REPLACE the English gloss, numbered when two; a match without them shows
-  // its English under the marker.
+  // its English under the marker. In English it is the other way round: a word
+  // without an English definition shows its Korean one.
   function appendDefinitions(parent, m, glosses) {
+    var entry = koEntryOf(m);
     if (!koRenderOn()) {
-      appendGlosses(parent, glosses);
+      if (koInstead(m)) inLanguage("ko", appendGlosses(parent, entry.d, { raw: true }));
+      else appendGlosses(parent, glosses);
       return;
     }
-    var entry = koEntryOf(m);
     if (entry) {
       appendGlosses(parent, entry.d, { raw: true });
       return;
     }
     appendGlosses(parent, glosses, { marker: true });
+  }
+
+  function koInstead(m) {
+    return !koRenderOn() && !!m && m.kind !== "char" && koEntryOf(m) !== null &&
+      !asArray(m.glosses).some(nonEmptyString);
   }
 
   // The gloss slot of a char card (the char rule): the Korean single-hanja
@@ -2453,7 +2461,7 @@
   // sense code, Wiktionary otherwise. Char cards follow the same rule
   // (user-corrected): a hun-only or English-fallback char keeps Wiktionary.
   function appendSourceLinkFor(acts, m, wikiTitle, word) {
-    if (koRenderOn()) {
+    if (koRenderOn() || koInstead(m)) {
       var entry = koEntryOf(m);
       if (entry && entry.s) return appendUrimalsaemLink(acts, entry.s, word);
     }

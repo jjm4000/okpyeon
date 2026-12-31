@@ -891,6 +891,18 @@
       line.textContent = t("about");
     }
     about.appendChild(line);
+    var review = document.createElement("p");
+    review.className = "about-line";
+    var link = document.createElement("a");
+    link.className = "about-link";
+    link.href = location.protocol === "moz-extension:"
+      ? "https://addons.mozilla.org/firefox/addon/okpyeon/reviews/"
+      : "https://chromewebstore.google.com/detail/enmjfjcemaiabocebnfokcmglfmnfjhl/reviews";
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    link.textContent = t("link.review");
+    review.appendChild(link);
+    about.appendChild(review);
     return about;
   }
 

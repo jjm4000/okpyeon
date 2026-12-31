@@ -135,6 +135,7 @@
     "about_noVersion": "$WORDMARK$. Data from English Wiktionary and Urimalsaem, CC BY-SA. $GITHUB$",
     "wordmark": "Okpyeon",
     "link_github": "GitHub ↗",
+    "link_review": "Write a review ↗",
     "page_title": "Okpyeon: Hanja search",
     "brand_title": "Look up 玉篇",
     "brand_aria": "Okpyeon: look up 玉篇",

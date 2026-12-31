@@ -262,9 +262,10 @@
 
   // Dictionary text only ever reaches the DOM as text, never as markup.
   // Under 한국어 the first Korean sense when the row carries one, else the
-  // English gloss; rows never carry the fallback marker.
+  // English gloss; rows never carry the fallback marker. Under English only a
+  // word without an English definition carries a Korean one.
   function firstGloss(item) {
-    if (koOn() && item && item.ko && typeof item.ko === "object") {
+    if (item && item.ko && typeof item.ko === "object") {
       var senses = Array.isArray(item.ko.d) ? item.ko.d : [];
       for (var i = 0; i < senses.length; i++) {
         if (typeof senses[i] === "string" && senses[i] !== "") return senses[i];

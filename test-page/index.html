@@ -266,6 +266,22 @@
       api.query(".surface").textContent === "國", api.query(".surface").textContent);
     check("a card without other uses has no such note", !api.query(".canonical"));
 
+    // A word without an English definition shows its Korean one, and links to
+    // the dictionary that has it. One with English shows no Korean.
+    var koOnly = Object.assign({}, fake.__lookup("國民").matches[0],
+      { glosses: [], ko: { d: ["나라를 이루는 사람들."], s: 77 } });
+    api.showAt(anchor, [koOnly]);
+    check("a word without English shows its Korean definition",
+      api.query(".gloss-text").textContent === "나라를 이루는 사람들." &&
+      api.query(".glosses").lang === "ko" && !api.query(".ko-marker"),
+      api.panelText().slice(0, 60));
+    check("and links to its Korean entry",
+      /opendict\.korean\.go\.kr.*77/.test(api.query(".wiki").href), api.query(".wiki").href);
+    api.showAt(anchor, [Object.assign({}, koOnly, { glosses: ["the people"] })]);
+    check("a word with English keeps it, and its link",
+      api.query(".gloss-text").textContent === "The people" && /wiktionary/.test(api.query(".wiki").href),
+      api.query(".gloss-text").textContent + " " + api.query(".wiki").href);
+
     // Same rule inside a word group: 学生 → 學生 with component cards 學 / 生.
     api.showAt(anchor, fake.__lookup("学生").matches);
     check("nested component cards head with canonical glyphs 學生",
