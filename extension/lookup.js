@@ -1307,9 +1307,19 @@ function toldLead(run, noun, verb) {
   return { nounFirst, noun: true, verb: !nounFirst || noun.word !== undefined || noun.reading === "" };
 }
 
+/**
+ * The word RUN_LEADS names for a form of a verb. "들었*" speaks for every form
+ * that starts so: they are 듣다's more than 들다's.
+ */
+function leadOf(run) {
+  let lead = RUN_LEADS.get(run);
+  for (let end = run.length; lead === undefined && end >= 2; end -= 1) lead = RUN_LEADS.get(run.slice(0, end) + "*");
+  return lead;
+}
+
 /** `lemmas` with the one that leads `run` first. */
 function leadFirst(lemmas, run) {
-  const lead = RUN_LEADS.get(run);
+  const lead = leadOf(run);
   return lemmas.includes(lead) ? [lead, ...lemmas.filter((lemma) => lemma !== lead)] : lemmas;
 }
 
@@ -1354,7 +1364,7 @@ function readRun(chars, bundle) {
 }
 
 /** True when `word` is a hanja word's hangul with a spelling that is not rare (nor less common, when `common`). */
-function isAttested(word, bundle, common) {
+export function isAttested(word, bundle, common) {
   const wordTable = (bundle.words && bundle.words.words) || {};
   const byHangul = (bundle.words && bundle.words.byHangul) || {};
   return hasOwn(byHangul, word) && Array.isArray(byHangul[word]) && byHangul[word].some((spelling) => {
@@ -1657,8 +1667,14 @@ const endingsOf = (readings) => new Map(readings.map(({ lemma, ending }) => [lem
  */
 function verbReading(chars, bundle) {
   const nativeWords = (bundle.native && bundle.native.words) || {};
-  const claim = deconjugatedClaim(chars, bundle) || beforeVerbClaim(chars, bundle);
+  let claim = deconjugatedClaim(chars, bundle) || beforeVerbClaim(chars, bundle);
   if (claim === null) return null;
+  // 잘자요 is 잘 + 자다 and no form of 잘다, though it looks like one.
+  const lead = leadOf(chars.join(""));
+  if (lead !== undefined && !claim.lemmas.includes(lead)) {
+    const apart = beforeVerbClaim(chars, bundle);
+    if (apart !== null && apart.lemmas.includes(lead)) claim = apart;
+  }
   const { endings = new Map(), helper, unnamed, tail = "" } = claim;
   const isAdjective = (lemma) => conjugatingEntries(nativeWords, lemma).some((e) => e.pos === "adj");
   // A stem with no ending is hardly a form (내리 is 내려 in speech). 나가 is its
@@ -2036,7 +2052,8 @@ function nounReading(chars, bundle) {
         dictionaryLemmas(infinitiveLemmas(word), nativeWords).length === 0 &&
         entriesWithPos(nativeWords, word, ADVERB_POS).length > 0) {
       add(1, weight, { word, pos: ADVERB_POS });
-    } else if (!FALLBACK_SKIPS.has(particles) && hasReading(word, bundle) && !isNative(run) && !isAttested(run, bundle) &&
+    } else if (!FALLBACK_SKIPS.has(particles) && hasReading(word, bundle) && !isNative(run) &&
+        (!isAttested(run, bundle) || RUN_LEADS.get(run) === word) &&
         anchoredLength(chars, isNative, MIN_HANGUL_WORD_LEN, nativeMaxLenOf(bundle.native)) === 0) {
       add(1, weight, { reading: word });
     }
@@ -2070,7 +2087,11 @@ function nounReading(chars, bundle) {
   const itself = answers.find((answer) => answer.whole);
   if (itself !== undefined) {
     const common = isAttested(run, bundle);
-    if (best === itself || (common && !best.contraction) || RUN_LEADS.get(run) === run) return itself;
+    // 개의 is met as 개 + 의, and as 介意 only in print.
+    const lead = RUN_LEADS.get(run);
+    const told = answers.find((answer) => !answer.whole && lead !== undefined && (answer.word || answer.reading) === lead);
+    if (told !== undefined) return { ...told, reading: told.word === undefined ? told.reading : "", keep: chars, whole: true };
+    if (best === itself || (common && !best.contraction) || lead === run) return itself;
     // The popup draws a list above every word, so it stands in for a noun only.
     const reading = best.word === undefined ? best.reading : "";
     if (common || !best.contraction) return { ...best, reading, keep: chars, whole: true };

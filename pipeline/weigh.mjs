@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { conjugatedReadings, endsAdjectiveOnly, endsVerbOnly, infinitiveLemmas } from "../extension/deconjugate.js";
 import {
   ADVERB_PARTICLES, BEFORE_VERBS, HELPER_VERBS, LINKED_HELPERS, SECOND_PASS_PARTICLES, bucketLemmaWeight, bucketNounWeight,
-  buildReadingIndex, copulaCost, decideRun, determinerOf, isCopula, particlesFollow,
+  buildReadingIndex, copulaCost, decideRun, determinerOf, isAttested, isCopula, particlesFollow,
 } from "../extension/lookup.js";
 
 import { LEMMA_WEIGHTS, NOUN_WEIGHTS, RUN_LEADS } from "../extension/weights.js";
@@ -336,7 +336,9 @@ function sidesOf(run) {
     sides[side] += p;
     if (p > best[side][1]) best[side] = [r[side].replace("*", ""), p];
   }
-  return { noun: sides.noun / total, verb: sides.verb / total, bestNoun: best.noun[0], bestVerb: best.verb[0] };
+  return {
+    noun: sides.noun / total, verb: sides.verb / total, bestNoun: best.noun[0], bestVerb: best.verb[0], ofBestVerb: best.verb[1] / total,
+  };
 }
 
 const CLEARLY = 2 / 3;
@@ -346,11 +348,15 @@ const MET = 5;
 const MET_TO_READ = 10;
 /** Below this share the counts of a verb in -이다 and a noun with the copula are read too. */
 const SPLIT = 0.9;
+/** Two verbs of one form are read from this count on. */
+const MET_AS_VERBS = 20;
 const NAMING_POS = new Set(["noun", "proper", "name", "num"]);
 
 const review = JSON.parse(fs.readFileSync(path.join(ROOT, "pipeline", "run_leads.json"), "utf8"));
 const byReader = new Map(review.leads.flatMap((group) => Object.entries(group.runs)));
 const agreed = new Map(Object.entries(review.read).flatMap(([lead, runs]) => runs.split(" ").map((run) => [run, lead])));
+/** True for a run that an entry with * speaks for: 들었어 under 들었*. */
+const byStart = (run) => [...run].some((_, i) => byReader.has(run.slice(0, i + 1) + "*"));
 const byCount = new Map();
 const unread = [];
 for (const [run, count] of counts) {
@@ -366,8 +372,26 @@ for (const [run, count] of counts) {
     continue;
   }
   const list = readings(run);
-  if (!list.some((r) => r.noun !== undefined) || !list.some((r) => r.verb !== undefined && r.verb !== COPULA)) continue;
+  const verbs = new Set(list.map((r) => r.verb).filter((v) => v !== undefined && v !== COPULA));
+  const hasNoun = list.some((r) => r.noun !== undefined);
   const oneSyllable = run.length === 2 && isNoun(run[0]) && particlesFollow(run[0], run[1]);
+  if (count >= MET_TO_READ && !byReader.has(run) && !agreed.has(run)) {
+    // 개의 is 개 + 의 and 介意: every such run of a common hanja word is read.
+    if (oneSyllable && isAttested(run, bundle) && verbs.size === 0) {
+      const { bestNoun, noun } = sidesOf(run);
+      const answer = answerOf(run);
+      if (bestNoun !== run && bestNoun !== answer.lead) unread.push([run, count, answer, bestNoun, noun]);
+    }
+    // 들었어 is a form of 들다 and of 듣다, which share too many to be told by counts.
+    if (!hasNoun && verbs.size > 1 && count >= MET_AS_VERBS) {
+      const { bestVerb, ofBestVerb } = sidesOf(run);
+      const answer = answerOf(run);
+      if (ofBestVerb > CLEARLY && bestVerb !== answer.verb && bestVerb !== answer.lead && !byStart(run)) {
+        unread.push([run, count, answer, bestVerb, ofBestVerb]);
+      }
+    }
+  }
+  if (!hasNoun || verbs.size === 0) continue;
   // 속이지 is 속 with the copula or 속이다's. 속이는 is only the verb's, so the
   // counts tell more here, but not when they are split.
   const withCopula = isNoun(run[0]) && list.some((r) => r.verb === run[0] + "이다");
@@ -402,25 +426,30 @@ for (const [run, lead] of agreed) {
 // An entry of the reader's that changes nothing, or does not lead, is reported.
 const idle = [...agreed].filter(([run, lead]) => answerOf(run).lead !== lead)
   .map(([run, lead]) => `${run} (${lead}): ${answerOf(run).lead}`);
-for (const [run, lead] of byReader) {
+for (const [entry, lead] of byReader) {
+  const start = entry.slice(0, -1);
+  // An entry with * is tried on the form of the other verb met most.
+  const run = !entry.endsWith("*") ? entry : [...counts.keys()].filter((r) => r.startsWith(start) && !byReader.has(r))
+    .sort((a, b) => counts.get(b) - counts.get(a)).slice(0, 20)
+      .find((r) => answerOf(r).verb !== lead && readings(r).some((reading) => reading.verb === lead)) || start;
   const before = answerOf(run);
-  RUN_LEADS.delete(run);
+  RUN_LEADS.delete(entry);
   const bare = answerOf(run);
-  RUN_LEADS.set(run, lead);
+  RUN_LEADS.set(entry, lead);
   const after = answerOf(run);
   const same = (other) => other.lead === lead && other.noun === after.noun && other.verb === after.verb;
   if (after.lead !== lead || same(before)) {
-    idle.push(`${run} (${lead}): ${before.lead} before, ${after.lead} after`);
+    idle.push(`${entry} (${lead}): ${before.lead} before, ${after.lead} after`);
   }
   // Where the reader only sets the count right (그렇진 is no 그렇지), the
   // weights need no telling.
-  if (after.lead !== lead || same(bare)) RUN_LEADS.delete(run);
+  if (after.lead !== lead || same(bare)) RUN_LEADS.delete(entry);
 }
 
 const printRuns = () => {
   const lines = [];
   for (const [run, lead] of [...RUN_LEADS].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const entry = `${run}: "${lead}",`;
+    const entry = `${run.endsWith("*") ? `"${run}"` : run}: "${lead}",`;
     if (lines.length > 0 && lines[lines.length - 1].length + entry.length < 100) lines[lines.length - 1] += " " + entry;
     else lines.push("  " + entry);
   }

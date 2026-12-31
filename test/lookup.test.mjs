@@ -7343,6 +7343,16 @@ await testAsync("the likelier reading of a run leads, and a plausible second one
   // 길 + 이에요, though 길이 is a word, and 사이 + 에요, though 사 is one.
   shows("길이에요", "길");
   shows("사이에요", "사이");
+  // A noun and its particle that are also a hanja word hardly met: both.
+  // (The popup draws a list of hanja above the words.)
+  for (const [run, noun, word] of [["개의", "개", "介意"], ["집도", "집", "執刀"]]) {
+    if (Object.hasOwn(bundle.words.words, word)) shows(run, noun, [word]);
+  }
+  for (const [run, noun] of [["문은", "[문]"], ["측은", "[측]"]]) assert.ok(say(run).includes(noun), `${run}: ${say(run)}`);
+  // Two verbs of one form.
+  for (const [run, lead, other] of [["들었어", "듣다", "들다"], ["들어봐", "듣다", "들다"], ["들어", "들다", "듣다"],
+    ["마십시오", "말다", "마시다"], ["거칠게", "거칠다", "거치다"], ["들러", "들르다", "들다"]]) shows(run, lead, [other]);
+  shows("잘자요", "자다", ["잘"], ["잘다"]);
   // The copula alone finds nothing, in any form. Its 이었다 is 잇다's as well,
   // for that is what a novel means (말을 이었다).
   for (const run of ["이에요", "예요", "이었어요", "였어요", "였다", "인데요", "인가요", "일지도", "이라는", "입니다", "이죠", "이세요", "일까요"]) {
@@ -7396,12 +7406,15 @@ await testAsync("weights.js corrects words the tables have, and corrects every o
     const { matches = [], nativeMatches = [] } = lookup(run, { ...bundle }, { native: true });
     return JSON.stringify([nativeMatches.map((m) => [m.word, m.form, m.before]), matches.map((m) => m.surface || m.eum)]);
   };
-  for (const [run, lead] of [...RUN_LEADS]) {
-    const told = read(run);
-    assert.ok(told.includes(`"${lead}"`), `${run} shows ${lead}: ${told}`);
-    RUN_LEADS.delete(run);
-    if (read(run) === told) idle.push(run);
-    RUN_LEADS.set(run, lead);
+  for (const [entry, lead] of [...RUN_LEADS]) {
+    // 들었* speaks for 들었어, 들어보* for 들어보고.
+    const start = entry.replace("*", "");
+    const runs = start === entry ? [entry] : ["", "어", "고", "다"].map((ending) => start + ending);
+    const told = runs.map(read);
+    assert.ok(told.join().includes(`"${lead}"`), `${entry} shows ${lead}: ${told}`);
+    RUN_LEADS.delete(entry);
+    if (runs.every((run, i) => read(run) === told[i])) idle.push(entry);
+    RUN_LEADS.set(entry, lead);
   }
   assert.ok(idle.length <= 0.05 * (NOUN_WEIGHTS.size + LEMMA_WEIGHTS.size + RUN_LEADS.size), `idle: ${idle.join(" ")}`);
   assert.ok(idle.filter((run) => RUN_LEADS.has(run)).length <= 0.1 * RUN_LEADS.size, `idle: ${idle.join(" ")}`);
