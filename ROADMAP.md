@@ -667,10 +667,12 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
 
 - **Planned for 1.7** (Jesse picked these on 2026-12-30; mockups first):
   - Search in English: "school" finds 학교. Every meaning is in the data
-    already. A rough ranking got most of ten test words right.
+    already. Ranked by sense order and subtitle counts, 학교, 물, 먹다 and 눈
+    all lead; "mom" finds nothing useful, since 엄마 says "mum". An English
+    word can also be a typed sound ("son" is 손), so both have to show.
   - The pronunciation beside a word when it differs from the spelling (생략
-    [생냑]). 우리말샘 has one for about nine in ten of our words, and about
-    three in ten of those differ.
+    [생냑]). 우리말샘 has one for 31,159 of our 40,171 words, and 9,466 of
+    those differ from the spelling.
   - Finding a character by its parts: 氵靑 offers 淸. Common characters have to
     come first, since 人 and 木 together match over a thousand.
 
