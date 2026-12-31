@@ -2134,18 +2134,6 @@ def parse_unihan_variants(text):
 
 # ---------------------------------------------------------------- emit
 
-# Which hanja word leads for a hangul (SPEC "Which hanja word leads"). Pairs
-# (spelling, hangul) the rule below would put first and should not: the word
-# Koreans mean is the one Japanese uses less, or two spellings of one word.
-NOT_LEADING = {
-    ("赤軍", "적군"), ("亂理", "난리"), ("駐日", "주일"), ("商社", "상사"),
-    ("謝過", "사과"), ("有利", "유리"), ("傾斜", "경사"), ("校庭", "교정"),
-    ("傷害", "상해"), ("檢視", "검시"), ("砂漠", "사막"), ("欲望", "욕망"),
-    ("聲明", "성명"), ("同社", "동사"), ("四時", "사시"), ("病氣", "병기"),
-    ("山積", "산적"), ("大水", "대수"), ("徒死", "도사"), ("調敎", "조교"),
-    ("悲號", "비호"), ("不敬", "불경"), ("身柄", "신병"), ("査察", "사찰"),
-    ("斷片", "단편"),
-}
 # "Gyeongsang form of 과자", "obsolete spelling of 감기": the sound is meant.
 RE_OTHER_FORM = re.compile(r"\b(?:form|spelling) of\b")
 
@@ -2187,59 +2175,53 @@ def check_pairs(canon_words, uni_hangul, corpus_sounds):
         % (len(PAIRS["correct"]), len(PAIRS_DROP), len(PAIRS_KEEP)))
 
 
-# A rank this good may take the lead, from a word at least this much rarer.
-LEAD_RANK = 24
-LEAD_MARGIN = 12
-# The hanja an everyday 하다 verb is written with counts as this common
-# (취소하다 is 取消하다, so 취소 is 取消 before 臭素).
-VERB_RANK = 8
+# Which word comes first for a hangul several words share, read by hand
+# (pipeline/homographs.json, SPEC "Which word leads for a hangul").
+with open(os.path.join(HERE, "homographs.json"), encoding="utf-8") as _fh:
+    HOMOGRAPHS = json.load(_fh)
+LEADS = {h: row.split() for h, row in HOMOGRAPHS["leads"].items()}
+LAST = {h: row.split() for h, row in HOMOGRAPHS["last"].items()}
 
 
-def order_by_use(by_hangul, words_out, native_words, jmdict, canon_ja):
-    """Move the commonest hanja word of a hangul to the front, where the
-    evidence is clear. Homophones share every hangul-keyed count, so the order
-    came from entry richness, and 결정 led with 結晶 (crystal) before 決定
-    (decision). JMdict's frequency marks tell them apart: most of these words
-    are shared with Japanese. A leading word JMdict lacks is a Korean word
-    (代身, 美國) and keeps its place, unless it has no gloss or the everyday
-    verb names another. -> [(hangul, old lead, new lead)]"""
-    rank = {}
-    for ent in jmdict:
-        for keb, r in zip(ent["kebs"], ent["ranks"]):
-            key = canon_ja(keb)
-            rank[key] = min(r, rank.get(key, r))
+def native_leads(hangul, native_words):
+    """True when the everyday word of a hangul is not a hanja word."""
+    return (not all_han(LEADS[hangul][0]) if hangul in LEADS
+            else hangul in native_words)
 
-    def verb_hanja(hangul):
-        for suffix in ("하다", "되다"):
-            for row in native_words.get(hangul + suffix, ()):
-                for part in row.get("parts", ()):
-                    if part.get("hanja") and part["hangul"] == hangul:
-                        return part["hanja"]
-        return None
 
-    moved = []
-    for hangul, spellings in by_hangul.items():
-        def senses(sp):
-            return [s for s in words_out[sp] if s["hangul"] == hangul]
-        plain = [sp for sp in spellings
-                 if not all(s.get("rare") or s.get("lessCommon") for s in senses(sp))]
-        if len(plain) < 2:
-            continue
-        verb = verb_hanja(hangul)
-
-        def use(sp):
-            r = rank.get(sp, sino.JMDICT_UNRANKED)
-            return min(r, VERB_RANK) if sp == verb else r
-        lead, best = plain[0], min(plain, key=use)     # min keeps ties in order
-        glossed = [any(s["glosses"] for s in senses(sp)) for sp in (lead, best)]
-        if (best == lead or (best, hangul) in NOT_LEADING or not glossed[1]
-                or use(best) > LEAD_RANK or use(lead) - use(best) < LEAD_MARGIN
-                or not (lead in rank or best == verb or not glossed[0])):
-            continue
-        spellings.remove(best)
-        spellings.insert(spellings.index(lead), best)
-        moved.append((hangul, lead, best))
-    return moved
+def order_homographs(ranked, native_words, count):
+    """The hanja words of each hangul in the order they were read into, the
+    rest by richness of entry. `ranked`: hangul -> [(spelling, score)].
+    Stops at a hangul people meet that nobody has read, and at an entry the
+    data has moved away from. -> {hangul: [spelling]}"""
+    by_hangul = {
+        hangul: list(dict.fromkeys(sp for sp, _ in sorted(
+            lst, key=lambda t: (-t[1], len(t[0]), t[0]))))
+        for hangul, lst in ranked.items()}
+    shared = {h for h, sps in by_hangul.items()
+              if len(sps) > 1 or h in native_words}
+    unread = [h for h in shared if h not in LEADS and count.get(h, 0)]
+    idle = ["%s %s" % (h, sp) for h, row in LEADS.items()
+            for sp in row if all_han(sp) and sp not in by_hangul.get(h, ())]
+    idle += [h for h, row in LEADS.items() if h not in shared and all_han(row[0])]
+    idle += ["last: " + h for h, row in LAST.items()
+             if LEADS.get(h, [])[-len(row):] != row]
+    if unread or idle:
+        raise SystemExit(
+            "homographs.json: several words and no entry: %s; entries for "
+            "nothing: %s" % (", ".join(sorted(unread)) or "none",
+                             ", ".join(sorted(idle)) or "none"))
+    for hangul, row in LEADS.items():
+        sps = by_hangul[hangul]
+        read = [sp for sp in row if all_han(sp)]
+        end = LAST.get(hangul, [])
+        by_hangul[hangul] = ([sp for sp in read if sp not in end]
+                             + [sp for sp in sps if sp not in read] + end)
+    log("  homographs: %s hangul with several words, %s read, %s of them led "
+        "by a word that is not hanja"
+        % (format(len(shared), ","), format(len(LEADS), ","),
+           format(sum(not all_han(row[0]) for row in LEADS.values()), ",")))
+    return by_hangul
 
 
 def write_json(name, obj):
@@ -2256,42 +2238,6 @@ def write_json(name, obj):
         fh.write(data)
     return os.path.getsize(path)
 
-
-# Curated not-rare overrides (SPEC addendum, user-directed 2026-08-25):
-# everyday Sino-Korean words whose hangul collides with a common native or
-# grammatical word, so the rare predicate's native-contested branch cannot
-# credit them with hangul-keyed evidence and alt_inbound is too sparse to
-# rescue them. Hand-reviewed from the complete [rare & f<=5] slice (~115
-# senses). Review rule: unflag what an intermediate learner meets and should
-# see confidently; literary, specialist, and folk-spelling flags stay
-# (生覺 梅雨 亞洲 滋味 保持 among them). Grows only by review; every pair
-# must fire during the build (see the dead-override SystemExit) and every
-# pair is anchored not-rare in verify(), so the list can neither rot nor
-# drift silently.
-NOT_RARE_OVERRIDES = {
-    ("距離", "거리"), ("無理", "무리"), ("大路", "대로"), ("以來", "이래"),
-    ("但只", "단지"), ("未安", "미안"), ("大臣", "대신"), ("大韓", "대한"),
-    ("記者", "기자"), ("無視", "무시"), ("普通", "보통"), ("時節", "시절"),
-    ("有利", "유리"), ("要塞", "요새"), ("支持", "지지"), ("被害", "피해"),
-    ("傳統", "전통"), ("彫刻", "조각"), ("組閣", "조각"), ("拋棄", "포기"),
-    ("死因", "사인"), ("驛舍", "역사"), ("自主", "자주"),
-}
-
-# The mirror of the list above (SPEC "Everyday words behind a hanja
-# homonym"): spellings whose hangul is an everyday verb form or a word with
-# a particle, and whose own word is scarcely met. The predicate below credits
-# them with that everyday word's subtitle count, so 거야 (것 + 이야) opened
-# 去夜, "last night". Flagged rare, they stay reachable by their hanja.
-FORCE_RARE = {
-    ("去夜", "거야"), ("一二", "일이"), ("佳壻", "가서"), ("低度", "저도"),
-    ("楷書", "해서"), ("害鼠", "해서"), ("海圖", "해도"), ("海盜", "해도"),
-    ("家故", "가고"), ("儺儀", "나의"), ("𫌑子", "보자"), ("下面", "하면"),
-    ("危害", "위해"), ("威海", "위해"), ("一刀", "일도"), ("一途", "일도"),
-    ("一道", "일도"), ("一路", "일로"), ("底意", "저의"), ("佳器", "가기"),
-    ("佳期", "가기"), ("佳氣", "가기"), ("誤信", "오신"), ("戒愼", "계신"),
-    ("瑞西", "서서"), ("徐徐", "서서"), ("河津", "하진"), ("哱囉", "바라"),
-    ("住信", "주신"), ("裸地", "나지"), ("改嫁", "개가"), ("木耳", "목이"),
-}
 
 # Rare/lessCommon ADDENDUM (2026-09-01): a sense-set the old predicate flags
 # is `rare` when its spelling is used inside fewer than this many OTHER
@@ -2580,19 +2526,13 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
                 # real words with no Wiktionary attestation, rescued by the
                 # external corpus
                 ("意中", "의중"), ("正史", "정사"), ("療養院", "요양원")]
-    # The overrides are anchored not-rare here so verify_only() catches a
-    # stale words.json too; the did-it-fire half lives in the build pass.
-    not_rare += sorted(NOT_RARE_OVERRIDES)
-    # Rare/lessCommon ADDENDUM: unattested spellings (corpus inbound < K)
-    # stay rare; real words whose hangul usually means something else are
-    # lessCommon (舍廊 and 假裝 moved here from the rare list). The SPEC
-    # names 理想(이상), but the old predicate never fired on that sense-set
-    # (이상 is not native-contested and 理想 is attested); the flagged
-    # sense-set of 理想 is the northern reading 리상, anchored here instead.
-    not_rare.append(("理想", "이상"))
+    # Words whose hangul usually means something else are lessCommon (舍廊 and
+    # 假裝 moved here from the rare list), and 理想 is no less common for its
+    # northern reading 리상.
+    not_rare += [("理想", "이상"), ("理想", "리상"), ("故事成語", "고사성어"),
+                 ("改訂版", "개정판"), ("成功的", "성공적"), ("微笑", "미소")]
     rare_anchors = [("牛李", "우리"), ("丁抹", "정말"), ("生覺", "생각")]
-    less_anchors = [("舍廊", "사랑"), ("肝臟", "간장"), ("假裝", "가장"),
-                    ("理想", "리상")]
+    less_anchors = [("舍廊", "사랑"), ("肝臟", "간장"), ("假裝", "가장")]
     bad = []
     for sp, hg in not_rare:
         s = sense_of(sp, hg)
@@ -2608,9 +2548,8 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
             bad.append("%s(%s) SHOULD be lessCommon" % (sp, hg))
     add("rare-flag anchors", not bad,
         "; ".join(bad) if bad else
-        "neither: 國民 學校 資本主義 感謝 士氣 史記 監査 修道 意中 正史 療養院"
-        " 理想(이상) + %d overrides | rare: 牛李 丁抹 生覺 | lessCommon: 舍廊 "
-        "肝臟 假裝 理想(리상)" % len(NOT_RARE_OVERRIDES))
+        "neither: %s | rare: 牛李 丁抹 生覺 | lessCommon: 舍廊 肝臟 假裝"
+        % " ".join(sp for sp, _ in not_rare))
     both = [(sp, s["hangul"]) for sp, lst in words_out.items() for s in lst
             if s.get("rare") and s.get("lessCommon")]
     n_rare = sum(1 for lst in words_out.values() for s in lst if s.get("rare"))
@@ -2624,7 +2563,7 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
     # rule (every sense of the spelling flagged the same way): emitted and
     # joined surfaces must be incapable of disagreeing, and a row never
     # carries both. 丁抹 sits in 丁's inline list rare; 舍廊 in 舍's list
-    # lessCommon; 無理 sits in 無's inline list unflagged (via the override).
+    # lessCommon; 無理 sits in 無's inline list unflagged.
     def inline_cpd(char, sp):
         e = chars_out.get(char)
         for x in (e["compounds"] if e else []):
@@ -2651,13 +2590,36 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
         "丁抹=%s 舍廊=%s 無理=%s" % (json.dumps(jeongmal, ensure_ascii=False),
                                    json.dumps(sarang, ensure_ascii=False),
                                    json.dumps(muri, ensure_ascii=False)))
+    # Which word leads for a hangul (pipeline/homographs.json).
+    def flag_of(sp, hangul):
+        s = sense_of(sp, hangul)
+        return 2 if s.get("rare") else 1 if s.get("lessCommon") else 0
+
     add("byHangul order: unflagged, then lessCommon, then rare",
-        all(flag_rank(words_out[a]) <= flag_rank(words_out[b])
-            for l in by_hangul.values() for a, b in zip(l, l[1:])),
+        all(flag_of(a, h) <= flag_of(b, h)
+            for h, l in by_hangul.items() for a, b in zip(l, l[1:])),
         "e.g. 사랑 -> %s, 우리 -> %s, 간장 -> %s"
-        % (json.dumps(by_hangul.get("사랑"), ensure_ascii=False),
-           json.dumps(by_hangul.get("우리"), ensure_ascii=False),
-           json.dumps(by_hangul.get("간장"), ensure_ascii=False)))
+        % tuple(json.dumps(by_hangul.get(h), ensure_ascii=False)
+                for h in ("사랑", "우리", "간장")))
+    native_out = native_obj["words"] if native_obj else {}
+    bad = ["%s %s" % (h, row[0]) for h, row in LEADS.items()
+           if (not all(flag_of(sp, h) for sp in by_hangul.get(h, ["?"]))
+               if not all_han(row[0]) else
+               by_hangul.get(h, [""])[0] != row[0] or flag_of(row[0], h))]
+    add("the word that was read as the everyday one leads its hangul",
+        not bad, ", ".join(bad[:10]) or "%s hangul; 사고 %s, 인력 %s, 시위 %s"
+        % (format(len(LEADS), ","), *(by_hangul[h][0] for h in ("사고", "인력", "시위"))))
+    bad = ["%s %s" % (sp, h) for h, l in by_hangul.items() for sp in l
+           if flag_of(sp, h) and len(l) == 1 and h not in native_out
+           and not native_leads(h, native_out)]
+    add("a flag only where another word has the same hangul", not bad,
+        ", ".join(bad[:10]) or "고사성어, 경험치 and all other words without a "
+        "homonym carry none")
+    bad = [h for h, row in LAST.items() if by_hangul.get(h, [])[-len(row):] != row
+           or not all(flag_of(sp, h) for sp in row)]
+    add("words with a sexual or violent meaning come last", not bad,
+        ", ".join(bad) or "%d hangul, e.g. 시간 -> %s"
+        % (len(LAST), " ".join(by_hangul["시간"])))
 
     add("words.json 國民 -> 국민",
         any(x["hangul"] == "국민" for x in words_out.get("國民", [])),
@@ -4052,12 +4014,14 @@ def main(argv):
     # common secondary readings - 監査 "audit", 士氣 "morale", 修道 - because
     # alt_inbound is sparse. Only the two unambiguous cases are flagged now.
     #
-    # Rare/lessCommon ADDENDUM (2026-09-01): this predicate no longer decides
-    # the flag on its own. It still gates (a sense-set it does not fire on
-    # carries nothing, and `lvl` attestation is defined in terms of it), but a
-    # firing sense-set splits by the corpus inbound count of its SPELLING:
-    # fewer than RARE_INBOUND_K other Urimalsaem headwords use the spelling
-    # inside their hanja origin -> `rare`; otherwise `lessCommon`. Never both.
+    # The predicate alone does not decide the flag. The interface says "a less
+    # common meaning of X" and "rare homograph, likely native Korean", so a
+    # flag needs another word of the same hangul: 고사성어 has none and
+    # carries none, however few sources know it (SPEC "What a flag says").
+    # Where the everyday word is not hanja, every hanja word is flagged, or
+    # the runtime would lead with one of them. A flagged word whose spelling
+    # is used inside RARE_INBOUND_K other Urimalsaem headwords is
+    # `lessCommon`, the others are `rare`. Never both.
     def unattested_by_hangul(sp, hangul):
         a = canon_alt_inbound.get(sp, 0)
         if hangul in native_hangul:
@@ -4092,43 +4056,42 @@ def main(argv):
                     hit.add(sub)
         corpus_inbound.update(hit)
 
+    # native.json (SPEC ADDENDUM 2026-08-31): its own file, NOT merged into
+    # words.json, so the sino lookup path never pays for it. Entry arrays are
+    # sorted by POS because sort_keys never reorders arrays.
+    native_words = {}
+    for hangul, by_pos in native_entries.items():
+        merged = {p: merge_etymologies(lists) for p, lists in by_pos.items()}
+        rows = [{"pos": p, "glosses": g}
+                for p, g in sorted(merged.items()) if g]
+        if rows:
+            native_words[hangul] = rows
+    by_hangul = order_homographs(by_hangul_tmp, native_words, ext_freq)
     n_rare = 0
     n_less = 0
-    override_fired = set()
-    override_review = []
-    forced = set()
-    for sp, lst in words_out.items():
-        for sense in lst:
-            if (sp, sense["hangul"]) in FORCE_RARE:
-                forced.add((sp, sense["hangul"]))
-                sense["rare"] = True
-                n_rare += 1
-                continue
-            if not unattested_by_hangul(sp, sense["hangul"]):
-                continue
-            attested = corpus_inbound.get(sp, 0) >= RARE_INBOUND_K
-            if (sp, sense["hangul"]) in NOT_RARE_OVERRIDES:
-                override_fired.add((sp, sense["hangul"]))
-                if attested:
-                    override_review.append(
-                        (sp, sense["hangul"], corpus_inbound.get(sp, 0)))
-                continue
-            if attested:
-                sense["lessCommon"] = True
-                n_less += 1
-            else:
-                sense["rare"] = True
-                n_rare += 1
-    if FORCE_RARE - forced:
-        log("  WARNING: FORCE_RARE pairs words.json no longer has: %s"
-            % " ".join(sorted(sp for sp, _ in FORCE_RARE - forced)))
-    dead = NOT_RARE_OVERRIDES - override_fired
-    if dead:
-        # A dead override means the heuristic or data moved under the list:
-        # either the pair vanished from words.json or the predicate stopped
-        # flagging it. Both deserve a human look, not a silent pass.
-        raise SystemExit("dead not-rare override(s): "
-                         + ", ".join(sorted("%s(%s)" % p for p in dead)))
+    for hangul, spellings in by_hangul.items():
+        native_first = native_leads(hangul, native_words)
+        last = LAST.get(hangul, ())
+        flags = {}
+        for sp in spellings[0 if native_first else 1:]:
+            unattested = unattested_by_hangul(sp, hangul)
+            if native_first and LEADS.get(hangul, [hangul])[0] not in native_words:
+                # A verb form (해서) or a word with a particle (일+이): only
+                # `rare` lets the runtime look for the form.
+                flags[sp] = "rare"
+            elif unattested:
+                flags[sp] = ("lessCommon" if corpus_inbound[sp] >= RARE_INBOUND_K
+                             else "rare")
+            elif native_first or sp in last:
+                flags[sp] = "lessCommon"
+        if "rare" in flags.values():        # rare words come after the others
+            flags.update(dict.fromkeys(last, "rare"))
+        for sp, flag in flags.items():
+            next(s for s in words_out[sp] if s["hangul"] == hangul)[flag] = True
+        n_rare += sum(f == "rare" for f in flags.values())
+        n_less += sum(f == "lessCommon" for f in flags.values())
+        by_hangul[hangul] = sorted(spellings, key=lambda sp: (
+            "", "lessCommon", "rare").index(flags.get(sp, "")))
     # ---- frequency bucket (SPEC romanized-search addendum) -----------
     # `f` is derived from the hangul, so every sense-set sharing a reading
     # gets the same bucket; see freq_bucket() above for the boundaries.
@@ -4152,25 +4115,17 @@ def main(argv):
                     for b in range(FREQ_BUCKETS))
            + " unranked=%s" % format(f_dist["-"], ",")))
     log("  rare flag: %s rare + %s lessCommon of %s sense-sets (%.1f%% + "
-        "%.1f%%), %s overrides fired, %s native-contested hangul, inbound "
+        "%.1f%%), %s native-contested hangul, inbound "
         "K=%d over %s corpus keys"
         % (format(n_rare, ","), format(n_less, ","), format(n_sets, ","),
            100.0 * n_rare / max(n_sets, 1), 100.0 * n_less / max(n_sets, 1),
-           format(len(override_fired), ","), format(len(native_hangul), ","),
+           format(len(native_hangul), ","),
            RARE_INBOUND_K, format(len(ko_inter["words"]), ",")))
-    # Override review (SPEC): an override that would now compute lessCommon
-    # rather than rare is listed, never dropped. The reviewer decides whether
-    # it should keep leading over the native word.
-    if override_review:
-        log("  override review: %d of %d NOT_RARE_OVERRIDES would compute "
-            "lessCommon (inbound >= %d) without the override: %s"
-            % (len(override_review), len(NOT_RARE_OVERRIDES), RARE_INBOUND_K,
-               ", ".join("%s(%s)=%d" % t for t in sorted(override_review))))
-    # `lvl` attestation is defined on the OLD predicate, which is exactly the
-    # union of the two flags plus the overrides; character levels do not move.
+    # `lvl` attestation is the predicate's own answer, not the flag's: a word
+    # nobody vouches for says nothing about its characters, flagged or not.
     attested_words = {sp for sp, lst in words_out.items()
-                      if not all(s.get("rare") or s.get("lessCommon")
-                                 for s in lst)}
+                      if any(not unattested_by_hangul(sp, s["hangul"])
+                             for s in lst)}
 
     # ---- hanja.json -------------------------------------------------
     log("[5/5] building hanja.json (reverse index + compound ranking)")
@@ -4363,30 +4318,6 @@ def main(argv):
         if cw:
             chars_out[c]["cw"] = cw
 
-    # ---- byHangul ----------------------------------------------------
-    # Exhaustive per SPEC addendum: every hanja spelling for a hangul word,
-    # no cap, most common first.
-    by_hangul = {}
-    for hangul, lst in by_hangul_tmp.items():
-        seen, picked = set(), []
-        for sp, _ in sorted(lst, key=lambda t: (-t[1], len(t[0]), t[0])):
-            if sp not in seen:
-                seen.add(sp)
-                picked.append(sp)
-        if picked:
-            by_hangul[hangul] = picked
-
-    # unflagged spellings first in byHangul, then lessCommon, then rare, so a
-    # reverse lookup leads with a confident match; ordering within each group
-    # is unchanged. A spelling's group is the every-sense rule (all senses
-    # rare -> rare; all senses lessCommon -> lessCommon; else unflagged),
-    # the same rule the inline compound rows and the runtime join use.
-    for hangul, picked in by_hangul.items():
-        ranks = [flag_rank(words_out[sp]) for sp in picked]
-        if any(ranks):
-            by_hangul[hangul] = [sp for _, sp in
-                                 sorted(zip(ranks, picked), key=lambda t: t[0])]
-
     # Romanized search v2 (SPEC ADDENDUM 2026-08-31): no romanization index
     # is built any more. extension/rr.js computes forms at runtime and the
     # inverse generator de-romanizes typed queries, so rr.json is retired.
@@ -4520,16 +4451,6 @@ def main(argv):
     words_obj = {"version": 1, "words": words_out, "byHangul": by_hangul,
                  "maxWordLen": max_word_len, "maxHangulLen": max_hangul_len}
     variants_obj = {"version": 1, "map": variant_map}
-    # native.json (SPEC ADDENDUM 2026-08-31): its own file, NOT merged into
-    # words.json, so the sino lookup path never pays for it. Entry arrays are
-    # sorted by POS because sort_keys never reorders arrays.
-    native_words = {}
-    for hangul, by_pos in native_entries.items():
-        merged = {p: merge_etymologies(lists) for p, lists in by_pos.items()}
-        rows = [{"pos": p, "glosses": g}
-                for p, g in sorted(merged.items()) if g]
-        if rows:
-            native_words[hangul] = rows
     # Inflected stubs (SPEC "INFLECTED STUBS LEAVE native.json"): the
     # senses collect_native dropped that the quality bar would have
     # admitted (stub_senses; the matched total also counts senses a
@@ -4857,18 +4778,6 @@ def main(argv):
            format(kr["no_text"], ","), format(kr["no_hun_no_ko"], ","),
            format(kr["english_only_no_ko"], ",")))
 
-    old_forms = {new: old for old, new in joyo_old2new.items()}
-
-    def canon_ja(sp):
-        # A Japanese spelling in words.json's characters: 医師 is 醫師 even
-        # though 医 has a card of its own.
-        return "".join(variant_map.get(old_forms.get(c, c), old_forms.get(c, c))
-                       for c in unicodedata.normalize("NFC", sp))
-
-    moved = order_by_use(by_hangul, words_out, native_words, jmdict, canon_ja)
-    moved.sort(key=lambda m: (-ext_freq.get(m[0], 0), m[0]))
-    log("  leading word: %d hangul lead with their commonest hanja word now: %s"
-        % (len(moved), " ".join("%s %s>%s" % m for m in moved)))
     s_h = write_json("hanja.json", hanja_obj)
     s_w = write_json("words.json", words_obj)
     s_v = write_json("variants.json", variants_obj)
