@@ -66,13 +66,13 @@ The three-dot menu at the top right of the popup turns it off on that site. To t
 The whole dictionary ships inside the extension. It makes no network requests and collects no data. Saved words and recent lookups stay on your computer, and you can turn recent lookups off in the settings.
 
 --  WHAT IS INSIDE  --
-- 9,423 hanja characters, 3,518 of them with eumhun and 8,711 with English definitions
-- 27,620 Sino-Korean words, 18,021 of them with English definitions
-- 17,341 other Korean words: native words, loanwords, and mixed ones
-- Korean definitions for 25,504 Sino-Korean words, 13,563 other words, and 4,929 characters
-- Japanese readings for 3,516 characters and 16,995 words, Mandarin readings for 9,203 characters and 14,758 words
-- 9,137 characters split into parts, with the part that gives the sound marked in 7,161
-- 3,917 variant forms, including simplified Chinese and Japanese ones
+- 9,367 hanja characters, 3,518 of them with eumhun and 8,654 with English definitions
+- 44,164 Sino-Korean words, 18,205 of them with English definitions
+- 17,347 other Korean words: native words, loanwords, and mixed ones
+- Korean definitions for 42,040 Sino-Korean words, 13,551 other words, and 4,923 characters
+- Japanese readings for 3,484 characters and 23,731 words, Mandarin readings for 9,147 characters and 20,757 words
+- 9,083 characters split into parts, with the part that gives the sound marked in 7,251
+- 4,101 variant forms, including simplified Chinese and Japanese ones
 
 --  SOURCES  --
 Definitions and compounds: English Wiktionary via kaikki.org (CC BY-SA), and Unicode Unihan for some characters. Korean definitions: 우리말샘, National Institute of Korean Language (CC BY-SA 2.0 KR), and Korean Wiktionary for characters (CC BY-SA). Variant forms: Wiktionary (English and Japanese) and Unihan. Chinese readings and sound-giving parts: Wiktionary and Unihan. Japanese readings: the joyo kanji table via Wikipedia (CC BY-SA) and Unihan, and for words JMdict (EDRDG, CC BY-SA 4.0). Parts: BabelStone IDS (public domain). School levels: the Korean Wikipedia article 대한민국 중고등학교 기초한자 목록 (CC BY-SA 4.0).
@@ -130,14 +130,14 @@ Alt 키를 누른 채 단어를 클릭해도 카드가 뜹니다. 이 방법은 
 사전 전체가 확장 프로그램 안에 들어 있어 외부 서버와 통신하지 않습니다. 저장한 단어와 최근 찾아본 항목은 이 컴퓨터에만 저장되며, 최근 찾아본 항목은 설정에서 끌 수 있습니다.
 
 --  수록 내용  --
-- 한자 9,423자, 그중 3,518자에 음훈
-- 한자어 27,620개
-- 그 밖의 단어(고유어, 외래어, 혼종어) 17,341개
-- 한국어 뜻풀이: 한자어 25,504개, 그 밖의 단어 13,563개, 한자 4,929자
-- 일본어 독음: 한자 3,516자, 단어 16,995개
-- 중국어 독음: 한자 9,203자, 단어 14,758개
-- 구성 요소를 보여 주는 한자 9,137자, 그중 7,161자에 소리를 나타내는 부분 표시
-- 간체자와 일본 신자체를 포함한 이체자 3,917개
+- 한자 9,367자, 그중 3,518자에 음훈
+- 한자어 44,164개
+- 그 밖의 단어(고유어, 외래어, 혼종어) 17,347개
+- 한국어 뜻풀이: 한자어 42,040개, 그 밖의 단어 13,551개, 한자 4,923자
+- 일본어 독음: 한자 3,484자, 단어 23,731개
+- 중국어 독음: 한자 9,147자, 단어 20,757개
+- 구성 요소를 보여 주는 한자 9,083자, 그중 7,251자에 소리를 나타내는 부분 표시
+- 간체자와 일본 신자체를 포함한 이체자 4,101개
 
 --  출처  --
 뜻풀이와 단어: 영어 위키낱말사전 (kaikki.org 제공, CC BY-SA), 일부 한자는 유니코드 Unihan. 한국어 뜻풀이: 국립국어원 우리말샘 (CC BY-SA 2.0 KR), 한자는 한국어 위키낱말사전도 참고 (CC BY-SA). 이체자: 위키낱말사전(영어, 일본어)과 Unihan. 중국어 독음과 소리 부분: 위키낱말사전과 Unihan. 일본어 독음: 위키백과의 상용한자표 (CC BY-SA)와 Unihan, 단어는 JMdict (EDRDG, CC BY-SA 4.0). 한자 짜임: BabelStone IDS (퍼블릭 도메인). 한자 등급: 한국어 위키백과 대한민국 중고등학교 기초한자 목록 (CC BY-SA 4.0).
