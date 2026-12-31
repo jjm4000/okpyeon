@@ -319,10 +319,39 @@ RE_SINO_SENSE = re.compile(
     "^[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f]+\\s*:")
 
 
-# (“history”) (South Korea): the gloss with a region label after it.
-RE_QUOTED_THEN_LABEL = re.compile(r'^\([“"]([^“”"]+)[”"]\)\s*(?:\([^()]*\))?$')
+# (“history”) (South Korea), (“theory”) [suffix] (proven hypothesis): the
+# gloss with labels after it.
+RE_QUOTED_THEN_LABEL = re.compile(
+    r'^\([“"]([^“”"]+)[”"]\)\s*(?:\[[^\[\]]*\]\s*)?(?:\([^()]*\))?$')
 # A template or link wiktextract could not expand is not a gloss.
 RE_RAW_WIKITEXT = re.compile(r"\{\{|\[\[|\|\|")
+
+
+# "hanja form of 체 (“only used in 일체(一切) (ilche, “all, everything”): whole”)":
+# the gloss is what stands in the outer quotes. wiktextract's own cut of it
+# (the sense's "extra") stops or starts at an inner quote.
+RE_HANJA_FORM_TEXT = re.compile(
+    r"^hanja form of [가-힣/, ]+(\(“.+”\))\.?$", re.I | re.S)
+# "그늘: shade", "허물 과; an error", "토끼 (tokki) rabbit": the Korean word or
+# name in front of the English one, which the card shows elsewhere.
+RE_KOREAN_LABEL = re.compile(
+    r"^[가-힣](?:[^A-Za-z:;]*[:;]|[가-힣 ]*\([a-z][a-z' ,]*\))\s+(?=[A-Za-z])")
+# "동아줄 (dong'ajul, “rope”)".
+RE_KOREAN_WORD = re.compile(r"^[가-힣 ]+\([a-z][a-z' -]*, “(.+)”\)$")
+# "to build, construct (얽다)", "washing away your sin, 속죄하다".
+RE_KOREAN_TAIL = re.compile(r"\s*(?:\([가-힣][가-힣, ]*\)|,\s*[가-힣]+)$")
+
+
+def strip_outer(text, left, right):
+    """`text` without a pair that closes around the whole of it."""
+    if len(text) < 2 or text[0] != left or text[-1] != right:
+        return text
+    depth = 0
+    for i, ch in enumerate(text):
+        depth += (ch == left) - (ch == right)
+        if depth == 0:
+            return text[1:-1].strip() if i == len(text) - 1 else text
+    return text[1:-1].strip()       # one inside was never closed
 
 
 def clean_char_gloss(text) -> str:
@@ -340,16 +369,43 @@ def clean_char_gloss(text) -> str:
         if m:
             t = m.group(1).strip()
         # Only a pair that closes around the whole string comes off.
-        if (len(t) >= 2 and t[0] == "(" and t[-1] == ")"
-                and "(" not in t[1:-1]):
-            t = t[1:-1].strip()
-        if (len(t) >= 2 and t[0] in "“\"" and t[-1] in "”\""
-                and not re.search("[“”\"]", t[1:-1])):
+        t = strip_outer(strip_outer(t, "(", ")"), "“", "”")
+        if t[:1] == t[-1:] == '"' and '"' not in t[1:-1]:
             t = t[1:-1].strip()
         if t == s:
             break
         s = t
-    return s
+    m = RE_KOREAN_WORD.match(s)
+    s = m.group(1) if m else RE_KOREAN_LABEL.sub("", s)
+    if not RE_HAN_RUN.search(s):
+        s = RE_KOREAN_TAIL.sub("", s)
+    s = s.lstrip(" ,;:")
+    return s + ")" if s.count("(") == s.count(")") + 1 else s
+
+
+# What Wiktionary and Unihan file as a sense and is a note on the character:
+# where the reading is recorded (丹 opened with "Historical readings"), its
+# number as a radical, a hexagram's sign, a pointer to another form.
+RE_CHAR_JUNK = re.compile(
+    r"^(?:Historical readings\b|\*|Used in compounds$|kwukyel$)")
+RE_CHAR_NOTE = re.compile(
+    r"^(?:(?:KangXi|Kang[xz]i) radical #?\d+\b.*|radical number \d+|rad\. \d+|"
+    r"(?:the \d+\w+ )?(?:hexagram|trigram) [\u4dc0-\u4dff\u2630-\u2637].*|"
+    r"(?:[a-z]+ )?(?:form|variant) of \S+(?: \([^()]*\))?(?: <.*)?)$", re.I)
+
+
+# 聀 is the "Yakja form of 職" and nothing else: a variant, like the pages
+# tagged so. ("Original form of 現" is one sense of 見, "Orthodox form of 艶"
+# the form Korea writes.)
+RE_VARIANT_TEXT = re.compile(r"^(?:yakja|variant) form of (\S)\.?$", re.I)
+
+
+def push_char_gloss(e, text):
+    """A cleaned gloss onto a character: a note is kept apart, for a character
+    nothing else says anything about (丆 is only ever a kwukyel sign)."""
+    g = clean_gloss(text)
+    if not RE_CHAR_JUNK.match(g):
+        push_gloss(e["notes" if RE_CHAR_NOTE.match(g) else "glosses"], g, 6)
 
 
 # Glosses are emitted in full (SPEC "No truncation" addendum). Visual
@@ -1059,7 +1115,8 @@ def _note_ref(d):
 def get_char(c):
     e = chars.get(c)
     if e is None:
-        e = {"eumhun": {}, "readings": [], "glosses": [], "derived": []}
+        e = {"eumhun": {}, "readings": [], "glosses": [], "notes": [],
+             "derived": []}
         chars[c] = e
     return e
 
@@ -1121,9 +1178,10 @@ def add_eumhun(e, hun, eum):
     eum = strip_markers(eum)
     if len(eum) != 1 or not is_hangul(eum):
         return
-    if hun and not any(0xAC00 <= ord(ch) <= 0xD7A3 for ch in hun):
-        hun = ""
-    if hun:
+    # "메/뫼 산", "멀, 에돌 우": two names written as one.
+    for hun in re.split(r"\s*[/,]\s*", hun):
+        if not RE_HANGUL_ANY.search(hun):
+            continue
         key = hun + " " + eum
         if key not in e["eumhun"]:
             e["eumhun"][key] = {"hun": hun, "eum": eum}
@@ -1148,6 +1206,9 @@ def handle_character_entry(o):
         han_targets = [(a.get("word") or "").strip()
                        for a in (s.get("alt_of") or [])]
         han_targets = [t for t in han_targets if one_han(t)]
+        said = RE_VARIANT_TEXT.match((s.get("glosses") or [""])[-1])
+        if said and one_han(said.group(1)):
+            tags, han_targets = ["alt-of"], [said.group(1)]
         if han_targets and ("alt-of" in tags or "alternative" in tags):
             for t in han_targets:
                 note_alt(c, t, PRIO_KO_ALT)
@@ -1206,21 +1267,23 @@ def handle_character_entry(o):
         add_reading(e, s.get("hangeul") or "")
 
     for s in real:
+        texts = s.get("glosses") or []
+        form = RE_HANJA_FORM_TEXT.match(RE_WS.sub(" ", texts[-1])) if texts else None
         got = False
         # both spellings of the same idea: form_of and (hangul-target) alt_of
         for fo in (s.get("form_of") or []) + (s.get("alt_of") or []):
             w = fo.get("word") or ""
             if len(w) == 1 and is_hangul(w):
                 push_unique(e["readings"], w, 8)
-            g = clean_char_gloss(fo.get("extra"))
+            g = clean_char_gloss(form.group(1) if form else fo.get("extra"))
             if g and re.search(r"[A-Za-z]", g):
-                push_gloss(e["glosses"], clean_gloss(g), 6)
+                push_char_gloss(e, g)
                 got = True
         if not got:
-            for g in s.get("glosses") or []:
+            for g in texts:
                 cg = clean_char_gloss(g)
                 if cg and re.search(r"[A-Za-z]", cg):
-                    push_gloss(e["glosses"], clean_gloss(cg), 6)
+                    push_char_gloss(e, cg)
 
         # curated compound list straight off the Wiktionary hanja page
         for d in s.get("derived") or []:
@@ -1919,6 +1982,13 @@ def parse_japanese(path):
     return out, ja_words
 
 
+def unihan_glosses(e, definition):
+    """The first three meanings of a kDefinition, onto a character without
+    any. A semicolon inside brackets divides nothing."""
+    for piece in re.split(r"\s*;\s*(?![^()]*\))", definition or "")[:3]:
+        push_char_gloss(e, piece.lstrip(" ,;:"))
+
+
 def parse_unihan_readings(text):
     """char -> (kDefinition, [kHangul readings]) for gap-filling."""
     defs, hangul = {}, {}
@@ -1963,7 +2033,10 @@ RE_WIKI_TAG = re.compile(r"<[^>]*>")
 RE_EDU_TIER_ROW = re.compile(r"^\|\s*([가-힣]+)\s*\|\|(.*)$")
 
 
-RE_EDU_HUN_ITEM = re.compile(r"\[\[([^\]|])\]\]\s*<small>\((.*?)\)</small>")
+RE_EDU_HUN_ITEM = re.compile(r"\[\[([^\]|])\s*\]\]\s*<small>\((.*?)\)</small>")
+# "[[덜다]]덜 손": the link to the verb and then its form, where the other
+# items put the form inside the link ([[덜다|덜]] 손).
+RE_VERB_LINK = re.compile(r"\[\[[^\]|]+다\]\](?=[가-힣])")
 RE_WIKILINK = re.compile(r"\[\[([^\]|]*)\|?([^\]]*)\]\]")
 
 
@@ -1977,7 +2050,8 @@ def parse_edu_hun(path):
     out = {}
     for m in RE_EDU_HUN_ITEM.finditer(text):
         c = m.group(1)
-        inner = RE_WIKILINK.sub(lambda x: x.group(2) or x.group(1), m.group(2)).strip()
+        inner = RE_VERB_LINK.sub("", m.group(2))
+        inner = RE_WIKILINK.sub(lambda x: x.group(2) or x.group(1), inner).strip()
         pairs, pending = [], []
         for part in re.split(r"\s*[,/·]\s*", inner):
             bits = part.split()
@@ -3656,13 +3730,12 @@ def main(argv):
     filled_g = filled_r = 0
     for c, e in chars.items():
         if not e["glosses"]:
-            d = uni_defs.get(c)
-            if d:
-                for piece in re.split(r"\s*;\s*", d)[:3]:
-                    push_gloss(e["glosses"], clean_gloss(piece), 6)
-                if e["glosses"]:
-                    filled_g += 1
-                    unihan_only_gloss.add(c)
+            unihan_glosses(e, uni_defs.get(c))
+            if e["glosses"]:
+                filled_g += 1
+                unihan_only_gloss.add(c)
+            else:
+                e["glosses"] = e["notes"]
         if not e["readings"]:
             for r in uni_hangul.get(c, ())[:4]:
                 push_unique(e["readings"], r, 8)
@@ -3790,22 +3863,45 @@ def main(argv):
                 len(e["eumhun"]) if e else 0,
                 len(e["glosses"]) if e else 0)
 
+    # A form whose standard form has no card goes on to where that one leads
+    # (饮 -> 飲 -> 飮). Each round follows one step more; a form that already
+    # leads to a card stays where it is. The step must keep the Mandarin
+    # sound: 鱿 is 魷 (squid), which one source also equates with 鰌 (loach).
+    _, mandarin, _, _ = sino.parse_readings(unihan_readings_text)
+
+    def sounds(c):
+        return {sino.strip_tone(p) for p in mandarin.get(c, ())}
+
     chosen = {}
-    for variant, canonical, prio in cands:
-        # a mapping onto an aliased B lands on A
-        canonical = glyph_alias.get(canonical, canonical)
-        if variant == canonical:
-            continue                      # self-mapping
-        if canonical not in char_keys:
-            continue                      # canonical must exist in hanja.json
-        if variant in char_keys:
-            # never shadow a real hanja entry; a glyph alias is the one
-            # exception and has already left char_keys
-            continue
-        rank = canon_rank(canonical)
-        cur = chosen.get(variant)
-        if cur is None or prio < cur[1] or (prio == cur[1] and rank > cur[2]):
-            chosen[variant] = (canonical, prio, rank)
+    n_chained = 0
+    while True:
+        found = {}
+        for variant, canonical, prio in cands:
+            # a mapping onto an aliased B lands on A
+            canonical = glyph_alias.get(canonical, canonical)
+            if canonical in chosen:
+                canonical = chosen[canonical][0]
+            if variant == canonical or variant in chosen:
+                continue
+            if canonical not in char_keys:
+                continue                  # canonical must exist in hanja.json
+            if variant in char_keys:
+                # never shadow a real hanja entry; a glyph alias is the one
+                # exception and has already left char_keys
+                continue
+            if chosen and sounds(variant) and sounds(canonical) \
+                    and not sounds(variant) & sounds(canonical):
+                continue
+            rank = canon_rank(canonical)
+            cur = found.get(variant)
+            if cur is None or prio < cur[1] or (prio == cur[1] and rank > cur[2]):
+                found[variant] = (canonical, prio, rank)
+        if not found:
+            break
+        n_chained += len(found) if chosen else 0
+        chosen.update(found)
+    log("  forms that reach their card through another form: %s"
+        % format(n_chained, ","))
     variant_map = {}
     for k in sorted(chosen):
         variant_map[k] = chosen[k][0]
@@ -3829,8 +3925,7 @@ def main(argv):
         if c in chars or c in variant_map or not uni_hangul.get(c) or not uni_defs.get(c):
             continue
         e = get_char(c)
-        for piece in re.split(r"\s*;\s*", uni_defs[c])[:3]:
-            push_gloss(e["glosses"], clean_gloss(piece), 6)
+        unihan_glosses(e, uni_defs[c])
         for r in uni_hangul[c][:4]:
             push_unique(e["readings"], r, 8)
         if not e["glosses"] or not e["readings"]:
@@ -4208,6 +4303,17 @@ def main(argv):
             raise SystemExit("dead names.json entry: %s %s" % (c, names))
     log("  names by hand: %s characters without one, %s corrected"
         % (n_named, len(hand_names) - n_named))
+
+    # Meanings by hand (pipeline/char_glosses.json): characters whose source
+    # gives no meaning Korean words use (革 is only "leather", not reform).
+    # Each list is everything the card shows.
+    with io.open(os.path.join(HERE, "char_glosses.json"), encoding="utf-8") as fh:
+        hand_glosses = json.load(fh)["chars"]
+    for c, glosses in hand_glosses.items():
+        if chars[c]["glosses"] == glosses:
+            raise SystemExit("dead char_glosses.json entry: %s" % c)
+        chars[c]["glosses"] = glosses
+    log("  meanings by hand: %s characters" % len(hand_glosses))
 
     en_first = urimalsaem.SENSE_ORDER["en_chars"]
 
