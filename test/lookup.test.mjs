@@ -3718,6 +3718,8 @@ const deconjWords = {
   ...hybridWords,
   words: {
     ...hybridWords.words,
+    事故: [{ hangul: "사고", glosses: ["accident; mishap"], f: 4 }],
+    思考: [{ hangul: "사고", glosses: ["thought; thinking"], f: 4 }],
     下地: [{ hangul: "하지", glosses: ["low ground"] }],
     殺氣: [{ hangul: "살기", glosses: ["murderous intent"], rare: true }],
   },
@@ -3857,7 +3859,7 @@ test("deconjugation: the one-syllable remainder rule leaves the josa to the ordi
   assert.equal("nativeMatches" in behind, false);
 });
 
-test("deconjugation: a form that is also a dictionary word never deconjugates", () => {
+test("deconjugation: a form that is likelier a dictionary word does not deconjugate", () => {
   // 사고 is 事故 and 思考 and would be 사 + 고;
   // 학생은 and 국민이 hold a hanja word at the shorter length. Every one of
   // them answers exactly as the unflagged lookup does, no lemma card.
@@ -3868,8 +3870,8 @@ test("deconjugation: a form that is also a dictionary word never deconjugates", 
     assert.equal(JSON.stringify(res), JSON.stringify(lookup(q, bare)), `query ${q}`);
     assert.ok(res.matches.some((m) => m.kind === "word"), `query ${q} keeps its hanja word`);
   }
-  // Except beside one of the commonest verbs (verb beside a hanja word
-  // ADDENDUM): 하지 stays 下地 and carries 하다 with it.
+  // Except where the verb is the likelier reading (weighing ADDENDUM): 하지
+  // stays 下地 and carries 하다 with it.
   const haji = lookup("하지", deconjData, { native: true });
   assert.equal(JSON.stringify(haji.matches), JSON.stringify(lookup("하지", bare).matches));
   assert.deepEqual(haji.nativeMatches.map((m) => [m.word, m.form]), [["하다", "하지"]]);
@@ -3882,22 +3884,20 @@ test("deconjugation: a form that is also a dictionary word never deconjugates", 
 });
 
 test("deconjugation: a run whose only whole explanation is rare deconjugates and the lemma leads", () => {
-  // 살기: 殺氣 is the fixture's only spelling and it is rare, so it does not
-  // block; 살기 is 살 + 기 and the lemma claims the run.
-  assert.deepEqual(lookup("살기", deconjData, { native: true }), {
-    ok: true,
-    matches: [],
-    nativeMatches: [formMatch("살다", "verb", ["to live"], "살기")],
-  });
+  // 살기: 殺氣 is the fixture's only spelling and it is rare, so 살 + 기 leads.
+  // The word itself follows: a headword always answers with itself.
+  const res = lookup("살기", deconjData, { native: true });
+  assert.deepEqual(res.nativeMatches, [formMatch("살다", "verb", ["to live"], "살기")]);
+  assert.deepEqual(wordsOf(res.matches).map((m) => [m.canonical, m.rare]), [["殺氣", true]]);
   // Unflagged, the rare spelling answers as it always did.
   const off = lookup("살기", deconjData);
   assert.deepEqual(wordsOf(off.matches).map((m) => [m.canonical, m.rare]), [["殺氣", true]]);
-  // Make the spelling attested and the block returns.
+  // Make the spelling a common word and it stands alone.
   const attested = {
     ...deconjData,
     words: {
       ...deconjWords,
-      words: { ...deconjWords.words, 殺氣: [{ hangul: "살기", glosses: ["murderous intent"] }] },
+      words: { ...deconjWords.words, 殺氣: [{ hangul: "살기", glosses: ["murderous intent"], f: 3 }] },
     },
   };
   assert.equal("nativeMatches" in lookup("살기", attested, { native: true }), false);

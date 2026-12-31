@@ -92,12 +92,16 @@ test("regular endings: 좋은, 공부했어, 갔어요, 했어, 해요, 가서, 
   includes("읽으셔서", "읽다");
 });
 
-test("ㄹ stems: 사는 proposes 살다 and 사다; 삶은 and 압니다 restore 살다 and 알다", () => {
+test("ㄹ stems: 사는 proposes 살다 and 사다; 만듦 and 압니다 restore 만들다 and 알다", () => {
   includes("사는", "살다");
   includes("사는", "사다");
-  // 삶 alone is one syllable and stays under the length floor; 삶은 is
-  // 살 + ㅁ + 은 and restores through the cluster coda rule.
-  includes("삶은", "살다");
+  // 만듦 is 만들 + ㅁ. The nominal takes no ending, so a stem in ㄻ is its
+  // own: 닮은 and 젊은 are not 달다's and 절다's.
+  includes("만듦", "만들다");
+  for (const [form, lemma, wrong] of [["닮은", "닮다", "달다"], ["젊은", "젊다", "절다"], ["굶어", "굶다", "굴다"]]) {
+    includes(form, lemma);
+    excludes(form, wrong);
+  }
   assert.deepEqual(deconjugate("삶"), []);
   includes("압니다", "알다");
 });
