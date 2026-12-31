@@ -230,7 +230,6 @@
     "group_anki": "Anki export",
     "language_en": "English",
     "language_ko": "한국어",
-    "toggle_enabled": "Enabled",
     "settings_unavailable": "Settings are not available in this browser session.",
     "menu_more": "More",
     "site_off": "Turn off on $HOST$",

@@ -5735,6 +5735,17 @@
       boxOf(".menu-list").bottom <= vh, boxOf(".menu-list").bottom + " of " + vh);
     pressKey("Escape");
 
+    // The rows between a character's meanings and its compounds sit as close
+    // as the compounds themselves.
+    var both = JSON.parse(JSON.stringify(fake.__lookup("國").matches));
+    both[0].parts = [{ g: "囗" }, { g: "或" }];
+    both[0].foundInCount = 4;
+    api.showAt(anchor, both, "國");
+    var made = boxOf(".madeof-row"), part = boxOf(".foundin-row");
+    check("character card: Made of and Part of are neighbours, one row apart",
+      part.top - made.bottom < 1 && made.height <= 25 && part.height <= 25,
+      made.top + "-" + made.bottom + ", " + part.top + "-" + part.bottom);
+
     // The popup's own word layout: a row for each character.
     api.setWordLayout("");
     api.showAt(anchor, fake.__lookup("국민").matches, "국민");

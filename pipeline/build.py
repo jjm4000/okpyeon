@@ -472,6 +472,79 @@ def push_gloss(lst, v, maxlen):
     lst.append(v)
 
 
+# Repeated meanings ADDENDUM. A word's lines are collected well past the three
+# a card shows, so that a repeat never takes the place of another meaning.
+WORD_GLOSSES = 3
+WORD_GLOSSES_READ = 12
+RE_ARTICLE = re.compile(r"^(?:an?|the)\s+", re.I)
+
+
+def meaning_parts(gloss):
+    """The separate meanings a line lists, in order: "trip, journey; tour" has
+    three.
+    A stretch between semicolons that holds a bracket stays whole, because the
+    bracket may speak for all of it: "charm, grace (of women)" is one part.
+    Capitals count: the Holy Land is not any holy land."""
+    groups, depth = [""], 0
+    for ch in gloss:
+        depth += (ch in "([") - (ch in ")]")
+        if ch == ";" and depth <= 0:
+            groups.append("")
+        else:
+            groups[-1] += ch
+    parts = []
+    for group in groups:
+        for part in [group] if re.search(r"[(\[]", group) else group.split(","):
+            part = " ".join(part.split()).rstrip(".")
+            part = RE_ARTICLE.sub("", part)
+            if part:
+                parts.append(part)
+    return parts
+
+
+def drop_repeats(glosses):
+    """`glosses` without the lines that say only what other lines say. No
+    meaning is lost: every part of a dropped line is in a kept one.
+
+    First a line that sums up two or more others ("cuckoo, azalea" beside
+    "cuckoo" and "azalea"): the separate senses are the clearer half. Then a
+    line another one contains. The one that has it takes the earlier place, so
+    what came first still does."""
+    lists = [meaning_parts(g) for g in glosses]
+    parts = [set(p) for p in lists]
+    for i, first in enumerate(p[0] if p else "" for p in lists):
+        # The capital a line starts with counts only if another line has it.
+        others = set().union(*parts[:i], *parts[i + 1:])
+        small = first[:1].lower() + first[1:]
+        if first not in others and small in others:
+            parts[i] = parts[i] - {first} | {small}
+    sums = [p and p == set().union(*(q for q in parts if q < p)) for p in parts]
+    glosses = [g for g, s in zip(glosses, sums) if not s]
+    parts = [p for p, s in zip(parts, sums) if not s]
+
+    def covers(j, i):
+        return i != j and parts[i] <= parts[j] and (parts[i] != parts[j] or j < i)
+
+    n = range(len(glosses))
+    place = {j: j for j in n if not any(covers(k, j) for k in n)}
+    for i in n:
+        if i not in place:
+            j = next(j for j in place if covers(j, i))
+            place[j] = min(place[j], i)
+    return [glosses[j] for j in sorted(place, key=lambda j: (place[j], j))]
+
+
+def word_glosses(glosses):
+    """The lines a word card shows. The first three stand as they are unless
+    they repeat each other; a place that frees up goes to the next line."""
+    shown = drop_repeats(glosses[:WORD_GLOSSES])
+    for gloss in glosses[WORD_GLOSSES:]:
+        if len(shown) == WORD_GLOSSES:
+            break
+        shown = drop_repeats(shown + [gloss])
+    return shown
+
+
 # ---------------------------------------------------------------- parse state
 
 chars = {}      # char -> dict(eumhun={key:{hun,eum}}, readings=[], glosses=[], derived=[])
@@ -1238,7 +1311,7 @@ def handle_word_entry(o):
         if RE_SKIP_GLOSS.match(g or ""):
             push_gloss(fallback, clean_gloss(g), 3)
             continue
-        push_gloss(glosses, clean_gloss(g), 3)
+        push_gloss(glosses, clean_gloss(g), WORD_GLOSSES_READ)
     if not glosses:
         glosses = fallback          # better a "form of" pointer than nothing
     # Entries with no usable gloss are still worth keeping: the popup can show
@@ -1409,11 +1482,11 @@ def add_word(sp, hangul, glosses, score, hanja_page=False):
     bucket = words.setdefault(sp, {})
     cur = bucket.get(hangul)
     if cur is None:
-        bucket[hangul] = {"glosses": list(glosses[:3]), "score": score,
+        bucket[hangul] = {"glosses": list(glosses), "score": score,
                           "hp": bool(hanja_page)}
     else:
         for g in glosses:
-            push_gloss(cur["glosses"], g, 3)
+            push_gloss(cur["glosses"], g, WORD_GLOSSES_READ)
         cur["score"] = max(cur["score"], score)
         cur["hp"] = cur.get("hp", False) or bool(hanja_page)
 
@@ -1454,13 +1527,13 @@ def handle_hanja_headword_entry(o):
         for fo in (s.get("form_of") or []) + (s.get("alt_of") or []):
             g = clean_char_gloss(fo.get("extra"))
             if g and re.search(r"[A-Za-z]", g):
-                push_gloss(glosses, clean_gloss(g), 3)
+                push_gloss(glosses, clean_gloss(g), WORD_GLOSSES_READ)
                 hit = True
         if not hit:
             for g in s.get("glosses") or []:
                 cg = clean_char_gloss(g)
                 if cg and re.search(r"[A-Za-z]", cg):
-                    push_gloss(glosses, clean_gloss(cg), 3)
+                    push_gloss(glosses, clean_gloss(cg), WORD_GLOSSES_READ)
 
     stats["hanja_headwords"] += 1
     # hanja_page unconditionally: even when the Korean section is only a
@@ -2180,6 +2253,24 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
     big = {n: b for n, b in sizes.items() if b >= 5 * 1000 * 1000}
     add("data files: every JSON file under 5 MB (Firefox store linter)",
         not big, " ".join("%s=%.2fMB" % (n, b / 1e6) for n, b in sizes.items()))
+
+    # Repeated meanings ADDENDUM.
+    repeats = [sp for sp, lst in words_out.items() for s in lst
+               if drop_repeats(s["glosses"]) != s["glosses"]]
+    add("words: no word lists a meaning twice", not repeats, str(repeats[:10]))
+    for given, want in (
+            (["trip, tour", "tour", "voyage"], ["trip, tour", "voyage"]),
+            (["cuckoo, azalea", "cuckoo", "azalea"], ["cuckoo", "azalea"]),
+            (["result", "as a result of", "result; outcome"],
+             ["result; outcome", "as a result of"]),
+            (["holy land", "holy place; the Holy Land"],) * 2,
+            (["charms", "winsomeness, charms (of women)"],) * 2,
+            (["to drop", "drop"],) * 2,
+            (["A company", "company"], ["A company"]),
+            (["Chinese food", "lunch", "lunch, Chinese food"],
+             ["Chinese food", "lunch"])):
+        add("repeats: %s" % " / ".join(given), drop_repeats(given) == want,
+            " / ".join(drop_repeats(given)))
 
     add("國 present in hanja.json", guk is not None,
         json.dumps(guk, ensure_ascii=False) if guk else "MISSING")
@@ -3795,7 +3886,7 @@ def main(argv):
                 tgt[hangul] = dict(v)
                 continue
             for g in v["glosses"]:
-                push_gloss(cur["glosses"], g, 3)
+                push_gloss(cur["glosses"], g, WORD_GLOSSES_READ)
             cur["score"] = max(cur["score"], v["score"])
             cur["hp"] = bool(cur.get("hp")) or bool(v.get("hp"))
     # The scoring signals keyed by hanja spelling have to follow the keys.
@@ -3812,7 +3903,8 @@ def main(argv):
     by_hangul_tmp = {}
     for sp, bucket in canon_words.items():
         lst = sorted(
-            ({"hangul": h, "glosses": v["glosses"][:3], "hp": v.get("hp", False),
+            ({"hangul": h, "glosses": word_glosses(v["glosses"]),
+              "hp": v.get("hp", False),
               "score": final_score(sp, h, v["score"])}
              for h, v in bucket.items()),
             key=lambda x: -x["score"])[:3]
@@ -3823,6 +3915,16 @@ def main(argv):
             for x in lst]
         for x in lst:
             by_hangul_tmp.setdefault(x["hangul"], []).append((sp, x["score"]))
+
+    # Repeated meanings ADDENDUM: stop rather than ship a card that lost one.
+    def said(glosses):
+        return {p.lower() for g in glosses for p in meaning_parts(g)}
+
+    lost = [(sp, x["hangul"]) for sp, rows in words_out.items() for x in rows
+            if said(canon_words[sp][x["hangul"]]["glosses"][:WORD_GLOSSES])
+            - said(x["glosses"])]
+    if lost:
+        raise SystemExit("words that lost a meaning: %s" % lost[:10])
 
     # ---- rare flag (SPEC addendum) -----------------------------------
     # Computed here, before hanja.json, because the character-level taxonomy

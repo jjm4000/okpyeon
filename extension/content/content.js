@@ -519,7 +519,7 @@
     // Design option C: word cards stay lean, so the count is a single line at
     // the end of the word body rather than an inline list.
     ".usedin-row {",
-    "  margin: 9px -6px 0; padding: 4px 6px;",
+    "  margin: 5px -6px 0; padding: 2px 6px;",
     "  color: var(--muted); font-size: 12px;",
     "}",
     ".usedin-row b { font-weight: 600; color: var(--fg-soft); }",
@@ -612,12 +612,12 @@
     /* ---- decomposition: the collapsed "Made of" row and its part rows ---- */
     // Quiet like the used-in row, except the glyphs themselves, which carry
     // full text colour because they are the content.
-    ".madeof { margin: 9px -6px 0; }",
+    ".madeof { margin: 5px -6px 0; }",
     // user-select none: a quick second tap on this row is a double-click, and
     // the word-selection it would create trips makeNavRow's selection guard,
     // eating the collapse. The row toggles in place, so unlike navigating
     // rows it gets clicked twice in normal use.
-    ".madeof-row { padding: 4px 6px; color: var(--muted); font-size: 12px; user-select: none; }",
+    ".madeof-row { padding: 2px 6px; color: var(--muted); font-size: 12px; user-select: none; }",
     ".madeof-glyph { font-weight: 600; font-size: 14px; color: var(--fg); }",
     // Open state: the same chevron slot, turned down.
     // Three classes: must outweigh the generic .entry-row.nav::after chevron
@@ -649,9 +649,10 @@
     // Quiet like the used-in row it copies; the list view reuses the reading
     // browser's rows, so there is nothing else to style.
     ".foundin-row {",
-    "  margin: 9px -6px 0; padding: 4px 6px;",
+    "  margin: 5px -6px 0; padding: 2px 6px;",
     "  color: var(--muted); font-size: 12px;",
     "}",
+    ".madeof + .foundin-row { margin-top: 0; }",
     ".foundin-row b { font-weight: 600; color: var(--fg-soft); }",
     ".card.component .foundin-row { font-size: 11px; }",
     ".view > .card.foundin { padding: 0; }",
@@ -776,7 +777,7 @@
     "  display: -webkit-box; -webkit-box-orient: vertical;",
     "  -webkit-line-clamp: 2; overflow: hidden;",
     "}",
-    ".char-rows + .usedin-row { margin-top: 2px; }",
+    ".char-rows + .usedin-row { margin-top: 0; }",
     ".card.component .char-rows { margin: 6px 0 0; padding: 0; border-top: 0; }",
     ".card.component .char-rows .reading-row { padding: 4px 6px 4px 0; border-radius: 6px; }",
     ".card.component .r-glyph { font-size: 17px; }",

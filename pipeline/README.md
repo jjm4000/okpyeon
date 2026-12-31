@@ -331,6 +331,15 @@ source `...` (一色, "all, totally, nothing but..."). The verify check therefor
 tests for a **trailing U+2026**, the only marker this build ever emitted, and
 reports the source ellipses separately instead of failing on them.
 
+## Repeated meanings
+
+A hanja word's lines come from its Korean entry, its hanja page and other
+spellings of it, so they often say the same thing twice. `drop_repeats` removes
+a line only when every part of it is in a line that stays, and
+`word_glosses` gives the freed place to the next meaning the source has. The
+build stops if a word lost any part of what it said. The rule is in SPEC
+"Repeated meanings".
+
 ## The `rare` flag on words.json sense-sets
 
 `"rare": true` marks a sense-set the frequency proxy cannot attest, so the UI

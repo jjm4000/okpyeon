@@ -867,9 +867,6 @@
   "language_ko": {
     "message": "한국어"
   },
-  "toggle_enabled": {
-    "message": "사용"
-  },
   "settings_unavailable": {
     "message": "이 브라우저 세션에서는 설정을 사용할 수 없습니다."
   },

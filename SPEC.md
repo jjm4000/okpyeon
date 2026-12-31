@@ -4676,6 +4676,47 @@ Jesse: the "Turn off on this site" line takes too much room. It was 34 of the
   then answers with `off: true`.
 - Test: embed.
 
+## Repeated meanings (ADDENDUM 2026-12-31, user-directed)
+
+- A hanja word shows up to three English lines, taken from two or more places
+  on Wiktionary. 旅行 said "trip, journey, travel, voyage, tour", then "travel",
+  then "journey, trip, voyage". It now has the first line only.
+- THE RULE: a line goes only if everything it says is in a line that stays. A
+  line's parts are what stands between its commas and semicolons. A stretch
+  with a bracket counts whole, so "winsomeness, charms (of women)" does not
+  replace "charms". Capitals count ("the Holy Land" does not replace "holy
+  land"), except the one a line starts with. "to drop" and "drop" are different.
+- A line that only adds up two others goes first: 杜鵑 "cuckoo, azalea" beside
+  "cuckoo" and "azalea" leaves the two.
+- The line that stays takes the earlier place, so 結果 opens with "result;
+  outcome" where it had "result".
+- A freed place goes to the next meaning the source has, if there is one: 時間
+  gains "lesson".
+- MEASURED: 1,386 of the 4,297 hanja words with several lines changed, 1,021 of
+  them to a single line, and 27 gained a meaning. The removals that rest on a
+  comma were read one by one.
+- NOTHING IS LOST: the build stops if any part of a word's lines before the
+  cleanup is missing after it, and `--verify` checks that no word repeats
+  itself. A separate comparison with the previous data also found no loss.
+- Hanja words only. Characters (13 with a repeat) and native words (24) are as
+  they were. Saved words read their meanings from the data, so they follow.
+
+## Switches in Settings (ADDENDUM 2026-12-31, user-directed)
+
+- The four on/off settings have a switch at the right end of the title's line
+  in place of a checkbox line reading "Enabled". A click on the title works too.
+- It is a checkbox with `role="switch"`, so keyboard and screen readers treat it
+  as before. In high contrast mode the browser's own checkbox shows.
+- "Clear now" sits under the note of Recent lookups. `toggle_enabled` is gone.
+- Test: embed.
+
+## Closer rows (ADDENDUM 2026-12-31, user-directed)
+
+- "Made of", "Part of" and "Used in" stand as close as the compounds under
+  them: 2px of padding where they had 4, and 5px above the first where it had 9.
+- MEASURED: the popup for 學 is 320px high, from 341.
+- Test: harness.
+
 ## Verification expectations
 
 - A: after build, spot-check in the output: 國 has eumhun 나라/국 and compounds;

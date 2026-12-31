@@ -424,22 +424,17 @@
     return box;
   }
 
-  // A boolean setting is one checkbox in the checkset's clothes: same label
-  // wrapper, same accent, no option list. The write is the raw boolean.
+  // A boolean setting is a switch on the title's own line; the title is its
+  // label. The write is the raw boolean.
   function buildToggle(entry) {
-    var label = document.createElement("label");
-    label.className = "settings-checkbox settings-toggle";
     var input = document.createElement("input");
     input.type = "checkbox";
-    input.className = "settings-check";
+    input.setAttribute("role", "switch");
+    input.className = "settings-switch";
     input.id = controlId(entry.key);
     input.checked = currentValue(entry) === true;
-    var text = document.createElement("span");
-    text.textContent = t("toggle.enabled");
-    label.appendChild(input);
-    label.appendChild(text);
     input.addEventListener("change", function () { write(entry, input.checked); });
-    return label;
+    return input;
   }
 
   // Popup off per site ADDENDUM: the sites the page popup is off on, each
@@ -652,8 +647,6 @@
         return buildSegmented(entry);
       case "checkset":
         return buildCheckset(entry);
-      case "toggle":
-        return buildToggle(entry);
       case "site-list":
         return buildSiteList(entry);
       case "backup":
@@ -708,20 +701,28 @@
       label.className = "settings-label";
       label.textContent = entry.label == null ? entry.key : String(entry.label);
       label.setAttribute("for", controlId(entry.key));
-      row.appendChild(label);
+      var control = document.createElement("div");
+      control.className = "settings-control";
+      if (entry.type === "toggle") {
+        var head = document.createElement("div");
+        head.className = "settings-head";
+        head.appendChild(label);
+        head.appendChild(buildToggle(entry));
+        row.appendChild(head);
+      } else {
+        row.appendChild(label);
+        control.appendChild(buildControl(entry));
+      }
       if (entry.description != null && entry.description !== "") {
         var note = document.createElement("p");
         note.className = "settings-note";
         note.textContent = String(entry.description);
         row.appendChild(note);
       }
-      var control = document.createElement("div");
-      control.className = "settings-control";
-      control.appendChild(buildControl(entry));
       if (entry.action && typeof entry.action === "object") {
         control.appendChild(buildAction(entry.action));
       }
-      row.appendChild(control);
+      if (control.firstChild) row.appendChild(control);
       group.appendChild(row);
       rendered++;
     }

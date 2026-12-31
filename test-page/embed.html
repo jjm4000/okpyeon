@@ -2916,10 +2916,10 @@
           row.querySelector(".settings-label").textContent === entry.label &&
           row.querySelector(".settings-label").getAttribute("for") ===
             settingsView.controlId(entry.key) &&
-          // A toggle's id sits on the checkbox inside its label wrapper, so
-          // the containment test is closest(), not parentNode.
-          !!control &&
-          control.closest(".settings-control") === row.querySelector(".settings-control");
+          // A toggle's switch sits on the title's line, every other control
+          // under it.
+          !!control && row.contains(control) &&
+          !!control.closest(entry.type === "toggle" ? ".settings-head" : ".settings-control");
       }),
       "rows=" + settingsRows().length);
     check("controlId flattens a dot-path into one id",
@@ -3127,6 +3127,26 @@
     // Popup off per site and recent lookups (SPEC ADDENDUM 2026-10-26).
     var recentSetRow = settingsBody.querySelector('.settings-row[data-key="recentLookups"]');
     var recentAction = recentSetRow && recentSetRow.querySelector(".settings-action");
+    var switches = Array.prototype.slice.call(settingsBody.querySelectorAll(".settings-switch"));
+    check("on/off settings are switches on their title's line, with no other text",
+      switches.length === 4 && switches.every(function (sw) {
+        var title = sw.previousElementSibling;
+        var a = sw.getBoundingClientRect();
+        var b = title.getBoundingClientRect();
+        return sw.getAttribute("role") === "switch" && title.htmlFor === sw.id &&
+          sw.parentNode.children.length === 2 && a.left >= b.right && a.top < b.bottom && b.top < a.bottom;
+      }), switches.length + " switches");
+    var jaSwitch = byId("okp-set-jaReadings");
+    var jaBefore = jaSwitch.checked;
+    jaSwitch.previousElementSibling.click();
+    await wait(TAIL);
+    var jaAfter = byId("okp-set-jaReadings").checked;
+    var jaStored = store.settings ? store.settings().jaReadings : jaAfter;
+    byId("okp-set-jaReadings").previousElementSibling.click();
+    await wait(TAIL);
+    check("a click on the title flips its switch, and another flips it back",
+      jaBefore === false && jaAfter === true && jaStored === true &&
+      byId("okp-set-jaReadings").checked === false, jaBefore + " " + jaAfter + " " + jaStored);
     check("recent lookups: a Search row, on by default, with Clear now",
       !!recentSetRow && recentSetRow.parentNode.getAttribute("data-group") === "Search" &&
       byId("okp-set-recentLookups").checked === true &&
@@ -4024,8 +4044,7 @@
           Array.prototype.map.call(nav.querySelectorAll(".tab"), function (b) {
             return b.textContent;
           }).join(",") + " group=" + settingsGroups()[0].getAttribute("data-group"));
-      check("the settings copy is Korean down to the toggle text and the about line",
-        byId("okp-set-nativeWords").parentNode.querySelector("span").textContent === "사용" &&
+      check("the settings copy is Korean down to the about line",
         settingsBody.querySelector('.settings-row[data-key="nativeWords"] .settings-label')
           .textContent === "고유어 검색" &&
         settingsGroups()[4].getAttribute("data-group") === "Anki 내보내기" &&

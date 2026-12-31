@@ -84,6 +84,13 @@ current review clears.
   checked they took every word in the list. Export still does.
 - **Examples on first open.** The empty sidebar shows four searches to click
   until there are recent lookups.
+- **Repeated meanings removed.** 여행 said "trip, journey, travel, voyage,
+  tour", then "travel", then "journey, trip, voyage"; now the first line is
+  all. 1,386 hanja words changed. A line goes only if everything it says is in
+  another line, and the build checks that.
+- **Switches in Settings**, on the title's line, for the four on/off settings.
+- **Closer "Made of", "Part of" and "Used in" rows.** The popup for 學 is 21
+  pixels shorter.
 - **Listing for 1.6**: both listings are drafted for Jesse's edit, with every
   WHAT IS INSIDE count taken from the built data. The Privacy tab needs a
   contextMenus justification.

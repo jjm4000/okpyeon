@@ -959,9 +959,6 @@
   "language_ko": {
     "message": "한국어"
   },
-  "toggle_enabled": {
-    "message": "Enabled"
-  },
   "settings_unavailable": {
     "message": "Settings are not available in this browser session."
   },
