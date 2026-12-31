@@ -1,0 +1,45 @@
+{
+  "_note": [
+    "Words of native.json whose hanja was read by hand (SPEC \"A row for each word\"). Keys are native.json rows, hangul|pos; a value names a hanja, or the word itself in hangul for a word without hanja.",
+    "hanja: the word behind the row, where Wiktionary gives another word's hanja (수교하다 as 垂敎, to teach) or 우리말샘 has only other words of that spelling (과거하다 as 寡居, to live as a widow).",
+    "senses: the meanings of each word, where one Wiktionary entry joins two words (임하다) or puts a meaning under the wrong one.",
+    "order: the words of one spelling, the everyday one first, where homographs.json has no order for the hanja and the order of the sources is another.",
+    "The build stops on an entry that changes nothing."
+  ],
+  "hanja": {
+    "과거하다|verb": "科擧",
+    "기업하다|verb": "企業",
+    "수교하다|verb": "修交",
+    "초기하다|verb": "初期",
+    "특수하다|adj": "特殊",
+    "한나라|proper": "漢"
+  },
+  "senses": {
+    "감사하다|verb": {
+      "感謝": ["to give thanks; to thank"],
+      "監査": ["to audit; to inspect"]
+    },
+    "상정하다|verb": {
+      "想定": ["to presume, suppose, assume, presuppose, posit"],
+      "上程": ["to introduce, present, postulate"]
+    },
+    "임하다|verb": {
+      "任": ["to undertake, to assume, to take responsibility"],
+      "臨": ["to come, to arrive"]
+    },
+    "쟁쟁하다|adj": {
+      "錚錚": ["ringing, like the sound of metal", "distinguished, prominent, eminent, outstanding"],
+      "琤琤": ["ringing, like the sound of jade", "clear, ringing"],
+      "쟁쟁하다": ["slightly annoyed or dissatisfied or irritated"]
+    }
+  },
+  "order": {
+    "감수하다|verb": "甘受 監修 感受 監守 減數 減收 減水 減壽",
+    "구하다|verb": "求 救",
+    "막장|noun": "場 막장 醬 杖",
+    "술병|noun": "甁 病",
+    "유하다|adj": "柔 有",
+    "체하다|verb": "체하다 滯",
+    "파하다|verb": "罷 破"
+  }
+}

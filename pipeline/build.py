@@ -857,8 +857,13 @@ def hybrid_parts(hangul, segments):
 # (工夫하다, 全혀, 先生님), in extract order. Such a lemma is a hybrid; a
 # form that is all han means Sino-Korean and keeps the lemma out.
 mixed_forms = {}
-# (hangul, POS) -> the gloss lists of the entries with such a form.
-mixed_glosses = {}
+# (hangul, POS) -> for each gloss list of native_entries, in the same order,
+# (the mixed forms of its entry, its origin). An entry without a tagged form
+# mostly has one in its etymology (지원(支援) + -하다).
+entry_forms = {}
+# What was read by hand (SPEC "A row for each word").
+with open(os.path.join(HERE, "native_rows.json"), encoding="utf-8") as _fh:
+    NATIVE_ROWS = json.load(_fh)
 RE_HAN_RUN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
                         r"\U00020000-\U0003134f]+|[가-힣]+")
 
@@ -903,6 +908,141 @@ def mixed_form_parts(hangul, forms, words_out):
         if parts:
             return parts, None
     return None, why
+
+
+def stem_of(form):
+    """The hanja of a mixed form: 支援 of 支援하다."""
+    return "".join(c for c in form if is_han(c))
+
+
+def etym_forms(o, hangul):
+    """The mixed forms an entry's etymology states: 지원(支援) + -하다 gives
+    支援하다. Only a compound that spells the whole headword counts."""
+    for t in o.get("etymology_templates") or []:
+        if (t.get("name") or "") not in ETYM_COMPOUND:
+            continue
+        args = t.get("args") or {}
+        form = ""
+        for i in range(2, 10):
+            part = str(args.get("alt%d" % (i - 1)) or args.get(str(i)) or "")
+            part = re.sub(r"<[^>]*>|#.*$|^\^", "", part)
+            inside = re.search(r"[(（]([^()（）]+)[)）]", part)
+            form += inside.group(1) if inside and is_han(inside.group(1)[0]) else part
+        form = re.sub(r"[-\sㅅ]", "", form)       # the ㅅ between two nouns
+        if stem_of(form) and hybrid_parts(hangul, mixed_form_segments(form) or ())[0]:
+            return [form]
+    return []
+
+
+def split_entries(hangul, pos, lists, canonical):
+    """The words behind one headword and part of speech -> [(forms, gloss
+    lists)]. 지원하다 is 支援 and 志願: entries with different hanja are
+    different words, and so is an entry without hanja beside one with it."""
+    key = "%s|%s" % (hangul, pos)
+    by_stem = {}
+    for glosses, (forms, _) in zip(lists, entry_forms[hangul, pos]):
+        if glosses:
+            stem = canonical(stem_of(forms[0])) if forms else ""
+            by_stem.setdefault(stem, (forms, []))[1].append(glosses)
+    read = NATIVE_ROWS["senses"].get(key)
+    if read:
+        have = [g for _, own in by_stem.values() for lst in own for g in lst]
+        if sorted(have) != sorted(g for own in read.values() for g in own):
+            raise SystemExit("native_rows.json, senses %s: the meanings are %s"
+                             % (key, have))
+        if {s: [g for lst in own for g in lst] for s, (_, own) in by_stem.items()} == {
+                "" if s == hangul else s: own for s, own in read.items()}:
+            raise SystemExit("native_rows.json, senses %s: as Wiktionary has it" % key)
+        by_stem = {("" if s == hangul else s): (
+            [hangul if s == hangul else s + hangul[len(s):]], [own])
+            for s, own in read.items()}
+    if len(by_stem) < 2 or not any(by_stem):
+        return [(None, lists)]
+    return list(by_stem.values())
+
+
+def row_hanja(row):
+    """The hanja a native.json row shows: 支援, or "" for a native word."""
+    return "".join(p.get("hanja", "") for p in row.get("parts", ()))
+
+
+def ko_keys(hangul, pos):
+    """The 우리말샘 keys a native.json row reads, in POS_MAP's order."""
+    keys = ["%s|%s" % (hangul, u) for u, n in urimalsaem.POS_MAP.items() if n == pos]
+    if pos == NAME_POS and hangul not in urimalsaem.NAME_OTHER_WORD:
+        keys.append(hangul + "|명사")
+    return keys
+
+
+def split_rows(native_words, ko_inter, words_out, canonical, own_shapes):
+    """Give the rows split_entries made their origin, hanja and Korean
+    definition, and put the everyday word first: a word 우리말샘 has, in the
+    order homographs.json gives the hanja, then the headword pick_dominant
+    chose, then Wiktionary's order. -> {(hangul, pos)}, {definition key:
+    (hanja, [(우리말샘 key, rows)])}. The first row's key is 지원하다|verb, a
+    later one's has its hanja (지원하다|verb|志願), or nothing after the last
+    bar for a native word."""
+    done, defs = set(), {}
+    idle = set(NATIVE_ROWS["order"])
+    for hangul, rows in native_words.items():
+        for pos in sorted({r["pos"] for r in rows if "forms" in r}):
+            key = "%s|%s" % (hangul, pos)
+            heads = [(canonical(urimalsaem.hanja_stem(segs)), k, i, wtype, segs)
+                     for k in ko_keys(hangul, pos)
+                     for i in ko_inter["native_ranks"].get(k, ())
+                     for wtype, segs, _ in (ko_inter["native_heads"][k][i],)]
+            chosen = next((canonical(urimalsaem.hanja_stem(
+                ko_inter["native_segments"].get(k, ()))) for k in ko_keys(hangul, pos)
+                if k in ko_inter["native_types"]), None)
+            words = []
+            for i, r in enumerate(r for r in rows if r["pos"] == pos):
+                forms = r.pop("forms")
+                stems = [canonical(stem_of(f)) for f in forms] or [""]
+                found = [h for h in heads if h[0] in stems]
+                if stems[0]:
+                    r["origin"] = "hybrid"
+                    parts = next(filter(None, (hybrid_parts(hangul, h[4])[0]
+                                               for h in found)), None) or \
+                        mixed_form_parts(hangul, forms, words_out)[0]
+                    if not parts:
+                        raise SystemExit("%s: no parts from %s" % (key, forms))
+                    r["parts"] = own_shapes(parts)
+                    sound = next(p["hangul"] for p in parts if "hanja" in p)
+                    lead = LEADS.get(sound, ())
+                else:
+                    origin = "native" if forms else next(
+                        (urimalsaem.WORD_TYPE_ORIGIN.get(h[3]) for h in found),
+                        None) or next((o for f, o in entry_forms[hangul, pos]
+                                       if not f and o in ("native", "loan")), None)
+                    if origin:
+                        r["origin"] = origin
+                    lead = ()
+                stem = next((h[0] for h in found), stems[0])
+                words.append((not found, lead.index(stem) if stem in lead else 99,
+                              stem != chosen, i, stem, r, found))
+            words.sort(key=lambda w: w[:4])
+            read = NATIVE_ROWS["order"].get(key, "").split()
+            if read:
+                have = [w[4] or hangul for w in words]
+                if sorted(have) != sorted(read):
+                    raise SystemExit("native_rows.json, order %s: the words are %s"
+                                     % (key, have))
+                if have != read:
+                    idle.discard(key)
+                words.sort(key=lambda w: read.index(w[4] or hangul))
+            at = next(i for i, r in enumerate(rows) if r["pos"] == pos)
+            rows[at:at + len(words)] = [w[5] for w in words]
+            for n, (_, _, _, _, stem, r, found) in enumerate(words):
+                own = {}
+                for _, k, i, _, _ in found:
+                    own.setdefault(k, []).extend(
+                        d[:2] for d in ko_inter["native_all"][k] if d[2] == i)
+                defs[key + "|" + row_hanja(r) if n else key] = (stem, list(own.items()))
+            done.add((hangul, pos))
+    if idle:
+        raise SystemExit("native_rows.json, order: nothing to do for "
+                         + " ".join(sorted(idle)))
+    return done, defs
 
 
 def etym_origin_of(o):
@@ -1063,7 +1203,8 @@ def add_alternatives(native_words, by_hangul, words_out):
             own = full_words.get(full, ())
             src = [r for r in own if r["pos"] == pos] or list(own[:1])
             if src:
-                pos, glosses = src[0]["pos"], src[0]["glosses"]
+                pos = src[0]["pos"]
+                glosses = [g for r in src for g in r["glosses"]]
             else:
                 # A hanja word: 챙피 is 창피, 猖披.
                 glosses = next((s["glosses"] for sp in by_hangul.get(full, ())
@@ -1488,6 +1629,9 @@ def collect_native(o, hangul, corrected=()):
         for part in re.split(r"[,/]", raw):
             form = part.strip()
             has_han = any(is_han(c) for c in form)
+            if (has_han and pos in ("verb", "adj") and all_han(form)
+                    and len(form) < len(hangul)):
+                form += hangul[len(form):]      # 체하다, given as 滯
             if has_han and not RE_HANGUL_ANY.search(form):
                 return
             if has_han and form not in mixed:
@@ -1500,8 +1644,8 @@ def collect_native(o, hangul, corrected=()):
     # the emit step drops those rather than shipping glossless rows.
     glosses = []
     native_entries.setdefault(hangul, {}).setdefault(pos, []).append(glosses)
-    if mixed:
-        mixed_glosses.setdefault((hangul, pos), []).append(glosses)
+    entry_forms.setdefault((hangul, pos), []).append(
+        (mixed or etym_forms(o, hangul), etym_origin_of(o)))
     # The inflected-stub rule runs before the other sense filters, so the
     # stub counts logged at emit time are not muddied by senses the
     # quality bar would have skipped anyway.
@@ -3388,6 +3532,25 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
                                      and len(p["hanja"]) == len(p["hangul"])))
                             for p in ps))
 
+        # A row is one word: 지원하다 is 支援, to support, and 志願, to apply.
+        for h, pos, want in (
+                ("지원하다", "verb", {"支援": "to support, to aid",
+                                  "志願": "to apply"}),
+                ("체하다", "verb", {"": "to pretend",
+                                 "滯": "to have an upset stomach"}),
+                ("구하다", "verb", {"求": "to look for, to seek",
+                                 "救": "to save, to rescue"}),
+                ("임하다", "verb", {"臨": "to come, to arrive",
+                                 "任": "to undertake, to assume, to take "
+                                      "responsibility"})):
+            got = [(row_hanja(e), e["glosses"][0]) for e in nw.get(h, ())
+                   if e["pos"] == pos]
+            add("native: %s has a row for each word, the everyday one first" % h,
+                got == list(want.items()), str(got))
+        twice = [h for h, rows in nw.items()
+                 if len({(e["pos"], row_hanja(e)) for e in rows}) < len(rows)]
+        add("native: two rows of one part of speech differ in their hanja",
+            not twice, " ".join(twice[:5]))
         broken = [h for h, rows in nw.items() for e in rows
                   if "parts" in e and not well_formed(h, e["parts"])]
         add("native parts: every parts list reassembles its headword",
@@ -3688,12 +3851,15 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
                 "" if not bad_schema else " e.g. " + " ".join(bad_schema[:5])))
 
         # Key agreement: every key exists in the file it decorates, with
-        # the native key as hangul|pos against native.json's own rows.
+        # the native key as hangul|pos against native.json's own rows, and
+        # hangul|pos|hanja for a row after the first of one hangul|pos.
         native_rows = set()
         if native_obj is not None:
             for hangul, rows in native_obj["words"].items():
                 for r in rows:
-                    native_rows.add(hangul + "|" + r["pos"])
+                    key = hangul + "|" + r["pos"]
+                    native_rows.add(key if key not in native_rows
+                                    else key + "|" + row_hanja(r))
         foreign = ([k for k in kw if k not in words_out]
                    + [k for k in kn if native_obj is not None
                       and k not in native_rows]
@@ -4511,11 +4677,19 @@ def main(argv):
     # native.json (SPEC ADDENDUM 2026-08-31): its own file, NOT merged into
     # words.json, so the sino lookup path never pays for it. Entry arrays are
     # sorted by POS because sort_keys never reorders arrays.
+    def canonical(stem):
+        return "".join(variant_map.get(c, c) for c in stem)
+
     native_words = {}
     for hangul, by_pos in native_entries.items():
-        merged = {p: merge_etymologies(lists) for p, lists in by_pos.items()}
-        rows = [{"pos": p, "glosses": g}
-                for p, g in sorted(merged.items()) if g]
+        rows = []
+        for p, lists in sorted(by_pos.items()):
+            for forms, own in split_entries(hangul, p, lists, canonical):
+                g = merge_etymologies(own)
+                if g:
+                    rows.append({"pos": p, "glosses": g})
+                    if forms is not None:
+                        rows[-1]["forms"] = forms
         if rows:
             native_words[hangul] = rows
     by_hangul = order_homographs(by_hangul_tmp, native_words, ext_freq)
@@ -5048,13 +5222,14 @@ def main(argv):
     # read the resolved tables.
     # Wiktionary's own mixed spelling of a word (願하다), as hanja stems in
     # words.json's canonical characters, keyed the way ko_inter keys natives.
-    def canonical(stem):
-        return "".join(variant_map.get(c, c) for c in stem)
-
+    # "" is a word that Wiktionary calls native.
     mixed_stems = {}
-    for (hangul, pos), forms in mixed_forms.items():
-        stems = {canonical("".join(c for c in form if is_han(c)))
-                 for form in forms}
+    for (hangul, pos), entries in entry_forms.items():
+        stems = {canonical(stem_of(form)) for forms, _ in entries for form in forms}
+        if any(origin == "native" and not forms for forms, origin in entries):
+            stems.add("")
+        if not stems:
+            continue
         for ko_pos, en_pos in urimalsaem.POS_MAP.items():
             if en_pos == pos:
                 mixed_stems["%s|%s" % (hangul, ko_pos)] = stems
@@ -5095,7 +5270,8 @@ def main(argv):
         return corpus_inbound.get(canonical(stem), 0) if len(stem) > 1 else 0
 
     n_repointed, dom_report = urimalsaem.pick_dominant(
-        ko_inter, words_out, mixed_stems, means, compounds_of, canonical)
+        ko_inter, words_out, mixed_stems, means, compounds_of, canonical,
+        NATIVE_ROWS["hanja"])
     log("  dominant headword: %s natives keys with several headwords, %s "
         "re-pointed away from the first (%s)"
         % (format(dom_report["homograph_keys"], ","),
@@ -5115,16 +5291,30 @@ def main(argv):
     parts_counts = collections.Counter()
     parts_why = collections.Counter()
     mixed_admitted = []
-    split = []
+
+    def own_shapes(parts):
+        # The corpus and Wiktionary may write another shape of a character
+        # (抛) than the tables file it under (拋).
+        for p in parts:
+            own = canonical(p.get("hanja", ""))
+            if own in words_out or own in chars_out:
+                p["hanja"] = own
+        return parts
+
+    split, row_defs = split_rows(native_words, ko_inter, words_out, canonical,
+                                 own_shapes)
+    log("  rows of one word each: %d headwords had several (%s)"
+        % (len(split), " ".join(sorted(h for h, _ in split))))
     for hangul, rows in native_words.items():
-        for r in list(rows):
+        for r in rows:
+            key = "%s|%s" % (hangul, r["pos"])
+            if (hangul, r["pos"]) in split:
+                origin_counts[r.get("origin", "unmarked")] += 1
+                parts_counts["with"] += "parts" in r
+                continue
             origin = None
             ukey = None
-            uposes = [u for u, n in urimalsaem.POS_MAP.items() if n == r["pos"]]
-            if r["pos"] == NAME_POS and hangul not in urimalsaem.NAME_OTHER_WORD:
-                uposes.append("명사")
-            for upos in uposes:
-                ukey = hangul + "|" + upos
+            for ukey in ko_keys(hangul, r["pos"]):
                 origin = urimalsaem.WORD_TYPE_ORIGIN.get(
                     native_types.get(ukey))
                 if origin:
@@ -5151,18 +5341,6 @@ def main(argv):
                 origin_counts["via " + src] += 1
             else:
                 origin_counts["unmarked"] += 1
-            # 심심하다 is a native word (bored) and also 甚深하다 (sincere): the
-            # meanings of the entry with hanja get a row of their own.
-            if origin == "native" and forms:
-                theirs = [g for g in r["glosses"]
-                          if any(g in own for own in mixed_glosses[hangul, r["pos"]])]
-                mine = [g for g in r["glosses"] if g not in theirs]
-                parts = mixed_form_parts(hangul, forms, words_out)[0]
-                if theirs and mine and parts:
-                    rows.append({**r, "glosses": theirs, "origin": "hybrid",
-                                 "parts": parts})
-                    r["glosses"] = mine
-                    split.append("%s %s" % (hangul, forms[0]))
             if origin != "hybrid":
                 continue
             parts = why = None
@@ -5177,20 +5355,26 @@ def main(argv):
                 parts_counts["via mixed form"] += bool(parts)
                 if parts and src == "우리말샘":
                     parts_counts["mixed form behind 우리말샘"] += 1
+            # A hanja 우리말샘 has no such word for (科擧하다, to pass the
+            # examination): the definition is then the hanja's own.
+            read = NATIVE_ROWS["hanja"].get(key, hangul)
+            if parts and read != hangul and read != stem_of(
+                    "".join(p.get("hanja", "") for p in parts)):
+                parts = hybrid_parts(hangul, mixed_form_segments(
+                    read + hangul[len(read):]))[0]
+                row_defs[key] = (read, [])
+                ko_inter["native_read"].add(key)
             if parts:
-                # The corpus and Wiktionary may write another shape of a
-                # character (抛) than the tables file it under (拋).
-                for p in parts:
-                    own = canonical(p.get("hanja", ""))
-                    if own in words_out or own in chars_out:
-                        p["hanja"] = own
-                r["parts"] = parts
+                r["parts"] = own_shapes(parts)
                 parts_counts["with"] += 1
             else:
                 parts_counts["without"] += 1
                 parts_why[why] += 1
-    log("  native rows split from a hanja word of the same form: %s"
-        % ", ".join(split))
+    idle = sorted(set(NATIVE_ROWS["hanja"]) - ko_inter["native_read"]
+                  | set(NATIVE_ROWS["senses"]) - {"|".join(k) for k in split})
+    if idle:
+        raise SystemExit("native_rows.json, hanja or senses: nothing to do for "
+                         + " ".join(idle))
     # An alternative the sources give no origin takes its full word's.
     for hangul in alts:
         for r in native_words[hangul]:
@@ -5263,7 +5447,7 @@ def main(argv):
            format(len(kowikt), ","), time.time() - t_kw))
     ko_obj, ko_report = urimalsaem.build(
         ko_inter, words_out, native_words, chars_out, variant_map,
-        unihan_text, kowikt)
+        unihan_text, row_defs, kowikt)
     kr = ko_report
     log("  ko: words %s of %s (%.1f%%; spike extrapolation ~25,500), "
         "%s via variants.json, %s via glyph-form equivalence (%s ambiguous), "

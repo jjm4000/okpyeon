@@ -5381,7 +5381,7 @@ await testAsync("words without English: only they get a Korean definition, and o
   const native = (glosses, parts) => ({ kind: "native", word: "심심하다", pos: "adj", glosses, ...(parts && { parts }) });
   const table = {
     words: { 決裁: { d: ["승인함."], s: 1 }, 國民: { d: ["국민의 뜻."], s: 2 }, 甚深: { d: ["깊다."], s: 3 } },
-    chars: { 決: { d: ["정하다."] } }, natives: { "심심하다|adj": { d: ["지루하다."], s: 4 } },
+    chars: { 決: { d: ["정하다."] } }, natives: { "심심하다|adj": { d: ["지루하다."], s: 4 }, "심심하다|adj|甚深": { d: ["간절하다."], s: 5 } },
   };
   const plain = { ok: true, matches: [word("國民", ["people"])], nativeMatches: [native(["bored"])] };
   assert.equal(wantsKoForWords(plain), false);
@@ -5396,7 +5396,7 @@ await testAsync("words without English: only they get a Korean definition, and o
   assert.equal(wantsKoForWords(res), true);
   attachKoToWords(res, table);
   assert.deepEqual(res.matches.map((m) => m.ko?.s), [1, undefined, undefined]);
-  assert.deepEqual(res.nativeMatches.map((m) => m.ko?.s), [undefined, 3], "the second row takes its hanja's");
+  assert.deepEqual(res.nativeMatches.map((m) => m.ko?.s), [undefined, 5], "the second row takes its own");
   assert.equal(nested.matches[0].ko.s, 3, "a nested word too");
 });
 
@@ -6460,6 +6460,52 @@ await testAsync("words only the Korean dictionaries have (real data)", async () 
     assert.match(rows[0].ko.d[0], /지루하고/);
     assert.match(rows[1].ko.d[0], /깊고 간절하다/);
   }
+});
+
+await testAsync("a hangul that is several words has a row for each, with its own hanja (real data)", async () => {
+  const { attachKo } = await import("../extension/background.js");
+  let bundle;
+  let ko;
+  try {
+    const rd = async (n) => JSON.parse(await readFile(join(dataDir, n), "utf8"));
+    bundle = { hanja: await rd("hanja.json"), words: await rd("words.json"),
+               variants: await rd("variants.json"), native: await rd("native.json") };
+    ko = { version: 1, words: {}, natives: (await rd("ko-natives.json")).natives, chars: {} };
+  } catch (err) {
+    console.log(`      (skipped: data unreadable: ${err.code || err.name})`);
+    return;
+  }
+  // SPEC "A row for each word": 지원하다 was 支援 with the meaning "to apply".
+  for (const [run, pos, want] of [
+    ["지원했다", "verb", [["支援", "to support, to aid", /돕다/], ["志願", "to apply", /뜻을 두어/]]],
+    ["체한", "verb", [["", "to pretend", /거짓으로/], ["滯", "to have an upset stomach", /소화되지/]]],
+    ["구하는", "verb", [["求", "to look for, to seek", /찾다/], ["救", "to save, to rescue", /벗어나게/]]],
+    ["신기한", "adj", [["神奇", "to be strange", /색다르고/], ["新奇", "to be novel", /새롭고/]]],
+    ["막장", "noun", [["場", "final stage", null], ["", "dead end of a tunnel", /갱도/],
+      ["醬", "simple fermented", /된장/], ["杖", "last of the fan rafters", null]]],
+  ]) {
+    const rows = attachKo({ ok: true, ...lookup(run, bundle, { native: true }) }, ko).nativeMatches
+      .filter((m) => m.pos === pos && m.word[0] === run[0]);
+    assert.deepEqual(rows.map((m) => (m.parts || []).map((p) => p.hanja || "").join("")),
+      want.map(([hanja]) => hanja), run);
+    want.forEach(([hanja, gloss, definition], i) => {
+      assert.ok(rows[i].glosses[0].startsWith(gloss), `${run} ${hanja}: ${rows[i].glosses[0]}`);
+      assert.equal(rows[i].origin, hanja ? "hybrid" : "native", `${run} ${hanja}`);
+      // A word 우리말샘 does not have shows no other word's definition.
+      if (definition) assert.match(rows[i].ko.d.join(" "), definition);
+      else assert.equal(rows[i].ko, undefined, `${run} ${hanja}`);
+    });
+  }
+  // A saved word is all of them, each with its own meanings.
+  const items = ["지원하다", "반하다", "원하다"].map((key, i) =>
+    ({ id: `i${i}`, kind: "native", key, folderId: "f0", addedAt: 1 }));
+  const text = (data) => buildAnkiTsv(joinItems(items, data), null, []).trim().split("\n").slice(3)
+    .map((line) => line.split("\t").slice(0, 2));
+  assert.deepEqual(text(bundle)[0],
+    ["支援하다, 志願하다", "지원하다 · 支援하다 1. to support, to aid / 志願하다 1. to apply"]);
+  assert.match(text(bundle)[1].join(" "), /^반하다, 反하다 반하다 · 반하다 1\. to fall in love.* \/ 反하다 1\. to be contrary/);
+  assert.equal(text(bundle)[2][0], "願하다");
+  assert.match(text({ ...bundle, ko })[0][1], /^지원하다 · 支援하다 지지하여 돕다\. \/ 志願하다 어떤 일/);
 });
 
 await testAsync("bound nouns: a verb's modifier form plus 거, 것, 건, 걸 or 게 is that verb (real data)", async () => {

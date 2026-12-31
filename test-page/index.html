@@ -4016,6 +4016,43 @@
       }).join(",") === "/1,告訴하다/1",
       api.queryAll(".native-pos").map(function (b) { return b.textContent; }).join(" | "));
 
+    // So are two hanja words written alike, whatever their part of speech.
+    // The component words are both words' and the ending they share.
+    var support = [{ hanja: "支援", hangul: "지원" }, { hangul: "하다" }];
+    var apply = [{ hanja: "志願", hangul: "지원" }, { hangul: "하다" }];
+    ["verb", "adj"].forEach(function (pos) {
+      api.showAt(anchor, [], "지원하다", undefined, [
+        { kind: "native", word: "지원하다", pos: "verb", origin: "hybrid", glosses: ["to support"], parts: support },
+        { kind: "native", word: "지원하다", pos: pos, origin: "hybrid", glosses: ["to apply"], parts: apply }
+      ]);
+      check("two hanja words of one hangul (" + pos + "): each entry names its own, the head neither",
+        !api.query(".headmeta .hybrid-spelling") && !api.query(".headmeta .native-tag") &&
+        api.queryAll(".native-pos .hybrid-spelling").map(function (n) { return n.textContent; }).join(",") ===
+          "支援하다,志願하다",
+        api.panelText().slice(0, 80));
+      check("and the component words are both words' (" + pos + ")",
+        /支援[^]*志願[^]*하다/.test(api.query(".hybrid-parts").textContent) &&
+        api.query(".hybrid-parts").textContent.split("하다").length === 2,
+        api.query(".hybrid-parts").textContent);
+    });
+    // One word with two parts of speech keeps its hanja in the head.
+    api.showAt(anchor, [], "지원하다", undefined, [
+      { kind: "native", word: "지원하다", pos: "verb", origin: "hybrid", glosses: ["to support"], parts: support },
+      { kind: "native", word: "지원하다", pos: "adj", origin: "hybrid", glosses: ["supporting"], parts: support }
+    ]);
+    check("one hanja word of two parts of speech: the head names it once",
+      api.queryAll(".hybrid-spelling").length === 1 && !!api.query(".headmeta .hybrid-spelling"),
+      api.panelText().slice(0, 80));
+    // An entry without hanja beside one of the same part of speech is another word.
+    api.showAt(anchor, [], "성결", undefined, [
+      { kind: "native", word: "성결", pos: "noun", origin: "hybrid", glosses: ["temperament"],
+        parts: [{ hanja: "性", hangul: "성" }, { hangul: "결" }] },
+      { kind: "native", word: "성결", pos: "noun", glosses: ["holiness"] }
+    ]);
+    check("an entry without hanja does not take the other word's",
+      !api.query(".headmeta .hybrid-spelling") && api.queryAll(".hybrid-spelling").length === 1,
+      api.panelText().slice(0, 80));
+
     // A hedged group PLUS a separate native-only headword in one view: the
     // whole-view shortcut must refuse (it would drop 하늘), and the ordinary
     // per-group render composes instead: 사랑 still hands its lead to the

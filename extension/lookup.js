@@ -1837,7 +1837,23 @@ function nativePartsOf(entry, nativeWords, wordTable) {
  * hanja of a hybrid. 심심하다 is a native adjective and also 甚深하다.
  */
 function nativeRowKey(word, row) {
-  return `${word}|${row.pos}|${row.parts?.[0]?.hanja ?? ""}`;
+  const parts = Array.isArray(row.parts) ? row.parts : [];
+  return `${word}|${row.pos}|${parts.map((part) => part?.hanja ?? "").join("")}`;
+}
+
+/**
+ * The ko-natives.json key of each of a word's rows, in order: hangul|pos for
+ * the first row of a part of speech and hangul|pos|hanja for another word of
+ * the same spelling (지원하다|verb is 支援하다, 지원하다|verb|志願 the other).
+ */
+export function nativeKoKeys(word, rows) {
+  const seen = new Set();
+  return rows.map((row) => {
+    const key = `${word}|${row.pos}`;
+    if (seen.has(key)) return nativeRowKey(word, row);
+    seen.add(key);
+    return key;
+  });
 }
 
 /**

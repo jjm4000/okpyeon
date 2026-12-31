@@ -2179,6 +2179,13 @@
     return normalizeNativeMatches(response && response.nativeMatches);
   }
 
+  // The hanja a native entry shows: 支援, or "" for a native word.
+  function hanjaOfParts(entry) {
+    return asArray(entry && entry.parts).map(function (p) {
+      return nonEmptyString(p && p.hanja);
+    }).join("");
+  }
+
   // Group a view's entries by headword, first-appearance order, deduped by
   // (word, pos, hanja) as the worker promises for interpreted unions. `claimed`
   // starts false; renderers flip it, so leftovers are exactly the unclaimed.
@@ -2192,9 +2199,8 @@
       var word = nonEmptyString(entry.word);
       if (!word) return;
       // The hanja too: 심심하다 is a native adjective and also 甚深하다.
-      var first = asArray(entry.parts)[0];
       var dupKey = word + "\u0000" + nonEmptyString(entry.pos) +
-        "\u0000" + nonEmptyString(first && first.hanja);
+        "\u0000" + hanjaOfParts(entry);
       if (seen[dupKey]) return;
       seen[dupKey] = true;
       var group = byWord[word];
@@ -3607,10 +3613,15 @@
     // Hybrid parts ADDENDUM: the parts belong to the headword, so the first
     // entry carrying them names the card's mixed spelling and its chips.
     var partsEntry = entries.filter(hybridPartsOf)[0];
-    // 고소하다 is a native word (tasty) and also 告訴하다 (to sue). Those are
-    // two words, so each entry names its own spelling and origin, not the head.
+    // 고소하다 is a native word (tasty) and also 告訴하다 (to sue), and 지원하다
+    // is 支援 (to support) and 志願 (to apply). Those are two words, so each
+    // entry names its own spelling and origin, not the head. An entry without
+    // hanja is a word of its own when it is native or borrowed, or when it has
+    // the part of speech of the entry with hanja.
     var ownWords = !!partsEntry && entries.some(function (entry) {
-      return nativeOriginOf(entry) === "native";
+      var origin = nativeOriginOf(entry);
+      return hanjaOfParts(entry) ? hanjaOfParts(entry) !== hanjaOfParts(partsEntry)
+        : origin === "native" || origin === "loan" || entry.pos === partsEntry.pos;
     });
     if (!ownWords) appendHybridSpelling(meta, partsEntry);
     var line = el("div", "native-meta");
@@ -3649,7 +3660,7 @@
       });
     }
 
-    if (nested !== true) appendHybridParts(card, partsEntry);
+    if (nested !== true) appendHybridParts(card, entries);
     appendSameSoundSpellings(card, spellings);
     return card;
   }
@@ -3760,9 +3771,21 @@
     meta.appendChild(spelling);
   }
 
-  function appendHybridParts(card, entry) {
-    var parts = entry ? hybridPartsOf(entry) : null;
-    if (!parts) return;
+  // The parts of every word on the card, each once, with the endings last:
+  // 支援 and 志願 of 지원하다, then the 하다 they share.
+  function appendHybridParts(card, entries) {
+    var parts = [];
+    var endings = [];
+    entries.forEach(function (entry) {
+      asArray(hybridPartsOf(entry)).forEach(function (p, i, all) {
+        (i === all.length - 1 && !p.hanja ? endings : parts).push(p);
+      });
+    });
+    var texts = [];
+    parts = parts.concat(endings).filter(function (p) {
+      var text = p.hanja || p.hangul;
+      return texts.indexOf(text) < 0 && texts.push(text);
+    });
     var box = el("div", "parts hybrid-parts");
     var list = el("div", "part-list");
     parts.forEach(function (p) {

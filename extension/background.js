@@ -14,6 +14,7 @@ import {
   buildUsedIn,
   isLevel,
   lookup,
+  nativeKoKeys,
   toErrorMessage,
   wordAt,
 } from "./lookup.js";
@@ -330,7 +331,7 @@ export function attachKoRows(rows, ko, kind) {
  * objects, in the attachSino idiom. Word matches key into `words` by their
  * canonical spelling, char matches into `chars` by the canonical glyph (the
  * same key a nested component card renders from), reading candidates into
- * `chars`, and native matches into `natives` by "hangul|pos" (a place
+ * `chars`, and native matches into `natives` by nativeKoKeys (a place
  * entry's pos is "name", so "서울|name" is a key like any other). The rows a
  * match carries (inline compounds, component-word parts, joined
  * decomposition parts) go through attachKoRows, so every gloss-bearing row
@@ -386,20 +387,14 @@ export function attachKo(result, ko) {
 
 /** Every native match of a response with its Korean entry, or null. */
 function nativeKoEntries(result, ko) {
-  const out = [];
-  const keyed = new Set();
-  for (const match of Array.isArray(result.nativeMatches) ? result.nativeMatches : []) {
-    if (!match || typeof match !== "object" || match.kind !== "native") continue;
-    if (typeof match.word !== "string" || typeof match.pos !== "string") continue;
-    // The key's definition is the first row's. A second row with the same key
-    // is a hanja word (甚深하다 after the native 심심하다) and takes its hanja's.
-    const key = `${match.word}|${match.pos}`;
-    out.push([match, keyed.has(key)
-      ? koEntry(ko.words, match.parts?.[0]?.hanja)
-      : koEntry(ko.natives, key)]);
-    keyed.add(key);
-  }
-  return out;
+  const natives = (Array.isArray(result.nativeMatches) ? result.nativeMatches : []).filter(
+    (match) => match && typeof match === "object" && match.kind === "native" &&
+      typeof match.word === "string" && typeof match.pos === "string");
+  return natives.map((match) => {
+    const rows = natives.filter((other) => other.word === match.word);
+    const key = nativeKoKeys(match.word, rows)[rows.indexOf(match)];
+    return [match, koEntry(ko.natives, key)];
+  });
 }
 
 /** True for a word or native match, or a saved row of one, without an English definition. */
