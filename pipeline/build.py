@@ -3157,6 +3157,9 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
             # 行: scorer-resolved since 2026-10-24 (its curated override
             # retired when 헹 left the readings); the pairing is unchanged
             ("行", "zh", [["xíng", "행"], ["háng", "항"]]),
+            # The joyo table's order, its restricted readings last.
+            ("納", "ja", [["ノウ", "납"], ["ナッ", "납"]]),
+            ("女", "ja", [["ジョ", "녀"], ["ニョ", "녀"]]),
             ("塞", "zh", [["sài", "새"], ["sè", "색"]]),   # curated override
             ("罷", "zh", [["bà", "파"], ["pí", ""]]),      # curated override
         ]
@@ -3164,7 +3167,7 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
                % (c, lang, json.dumps(s_get(c, lang), ensure_ascii=False),
                   json.dumps(want, ensure_ascii=False))
                for c, lang, want in s_anchors if s_get(c, lang) != want]
-        add("sino anchors (學 樂 惡 讀 說 車 行)", not bad,
+        add("sino anchors (學 樂 惡 讀 說 車 行 納 女)", not bad,
             "%d/%d pass%s" % (len(s_anchors) - len(bad), len(s_anchors),
                               "" if not bad else "; FAILED "
                               + "; ".join(bad)))
