@@ -449,6 +449,17 @@ def norm_eum(eum, rset):
     return eum
 
 
+def initial_form(syl):
+    """What a syllable becomes at the start of a word: 락 낙, 력 역, 녀 여."""
+    d = _decompose(syl)
+    if not d:
+        return syl
+    o, v, c = d
+    if v in IY_VOWELS and o in (2, 5):
+        return _compose(11, v, c)
+    return _compose(2, v, c) if o == 5 else syl
+
+
 def duum_candidates(syl, initial):
     """Surface syllable -> possible canonical eums (initial position only)."""
     outs = {syl}
