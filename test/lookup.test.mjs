@@ -35,6 +35,9 @@ import {
   nativeMaxLenOf,
   MAX_NATIVE_WORD_LEN,
   RESOLVE_CAP,
+  RESPELL_TRIES,
+  bucketLemmaWeight,
+  bucketNounWeight,
   extractRuns,
   segmentRun,
   wordAt,
@@ -42,6 +45,8 @@ import {
   maxHangulLenOf,
   MAX_OMNIBOX_SUGGESTIONS,
 } from "../extension/lookup.js";
+
+import { LEMMA_WEIGHTS, NOUN_WEIGHTS } from "../extension/weights.js";
 
 import { qwertyToHangul, isLatinQuery } from "../extension/dubeolsik.js";
 
@@ -3737,7 +3742,7 @@ test("whole-word precedence: a string that is both hanja word and native headwor
     ...hybridData,
     native: { version: 1, maxLen: 4, words: { 국민이: [{ pos: "noun", glosses: ["x"] }] } },
   };
-  assert.deepEqual(lookup("국민이라", shorter, { native: true }).nativeMatches.map((m) => m.word), ["국민이"]);
+  assert.deepEqual(lookup("국민이도", shorter, { native: true }).nativeMatches.map((m) => m.word), ["국민이"]);
   const longerSino = {
     ...hybridData,
     native: { version: 1, maxLen: 4, words: { 자본주: [{ pos: "noun", glosses: ["x"] }] } },
@@ -6708,6 +6713,84 @@ await testAsync("lone syllables, fused particles and one-syllable hanja nouns (r
   assert.deepEqual(say("전에", false).readings, []);
 });
 
+// --- characters written another way ---------------------------------------
+// 医 is a character of its own and also how Japanese and Chinese write 醫, so
+// it has a card and an `also` entry, where 学 is in `map`.
+const alsoCard = (eum, hun) => ({ eumhun: [{ hun, eum }], readings: [eum], glosses: [], compounds: [] });
+const alsoData = {
+  hanja: { version: 1, chars: {
+    医: alsoCard("의", "동개"), 醫: alsoCard("의", "의원"), 院: alsoCard("원", "집"), 学: undefined,
+    學: alsoCard("학", "배울"), 复: alsoCard("복", "회복할"), 復: alsoCard("복", "회복할"),
+    複: alsoCard("복", "겹칠"), 習: alsoCard("습", "익힐"), 数: undefined, 數: alsoCard("수", "셈"),
+    发: undefined, 發: alsoCard("발", "필"), 髮: alsoCard("발", "터럭"), 沙: alsoCard("사", "모래"),
+  } },
+  words: { version: 1, words: {
+    醫院: { hangul: "의원", glosses: ["clinic"], f: 3 },
+    醫學: { hangul: "의학", glosses: ["medicine"], f: 3 },
+    復習: { hangul: "복습", glosses: ["review"], f: 2 },
+    複習: { hangul: "복습", glosses: ["(rare) review"], rare: true },
+    複數: { hangul: "복수", glosses: ["plural"], f: 4 },
+    復數: { hangul: "복수", glosses: ["(rare)"], rare: true },
+    医院: { hangul: "의원", glosses: ["the exact spelling"] },
+    理髮: { hangul: "이발", glosses: ["haircut"], f: 4 },
+  }, byHangul: {} },
+  variants: {
+    version: 1,
+    map: { 学: "學", 数: "數", 习: "習", 发: "發" },
+    also: { 医: "醫", 复: "復複", 发: "髮" },
+  },
+};
+delete alsoData.hanja.chars.学;
+delete alsoData.hanja.chars.数;
+delete alsoData.hanja.chars.发;
+
+test("a word written with a form that is also a character of its own is found", () => {
+  const words = (text) => lookup(text, alsoData).matches.filter((m) => m.kind === "word")
+    .map((m) => [m.surface, m.canonical]);
+  assert.deepEqual(words("医学"), [["医学", "醫學"]]);
+  // The commonest of the spellings.
+  assert.deepEqual(words("复习"), [["复习", "復習"]]);
+  assert.deepEqual(words("复数"), [["复数", "複數"]]);
+  assert.deepEqual(words("理发"), [["理发", "理髮"]], "发 is 發 in `map`, and 髮 too");
+  // A word that is spelled as typed wins over every other spelling.
+  assert.deepEqual(words("医院"), [["医院", "医院"]]);
+  // No table, no change.
+  const plain = { ...alsoData, variants: { version: 1, map: alsoData.variants.map } };
+  assert.deepEqual(lookup("医学", plain).matches.filter((m) => m.kind === "word"), []);
+});
+
+test("a character on its own keeps its card and names the characters it also writes", () => {
+  const card = (text) => lookup(text, alsoData).matches.filter((m) => m.kind === "char");
+  assert.deepEqual(card("医").map((m) => [m.canonical, m.also]), [["医", ["醫"]]]);
+  assert.deepEqual(card("复").map((m) => m.also), [["復", "複"]]);
+  assert.deepEqual(card("发").map((m) => [m.surface, m.canonical, m.also]), [["发", "發", ["髮"]]]);
+  assert.ok(card("醫").every((m) => !("also" in m)));
+  // Inside a word the word has said which one it is.
+  assert.ok(card("医学").every((m) => !("also" in m)));
+});
+
+test("the spellings tried for one stretch are bounded", () => {
+  const also = { 复: "復複覆" };
+  const run = [..."复".repeat(12)];
+  let asked = 0;
+  const table = new Proxy({}, { getOwnPropertyDescriptor: () => { asked += 1; return undefined; } });
+  segmentRun(run, table, {}, 12, also);
+  // At most RESPELL_TRIES and the spelling as typed, for each stretch of 2 to 12.
+  assert.ok(asked > RESPELL_TRIES && asked <= (RESPELL_TRIES + 1) * (12 * 11) / 2, `${asked} spellings asked`);
+});
+
+test("radicals and compatibility ideographs are read as the character they stand for", () => {
+  for (const [typed, meant] of [["\u2f8f\u4e8b", "行事"], ["\uf9b4\u4e8b", "領事"], ["\u2f45\u5411", "方向"]]) {
+    assert.equal(extractRuns(typed)[0].chars.join(""), meant);
+  }
+  assert.equal(extractRuns("\u1100\u1161\u11a8")[0].chars.join(""), "각", "hangul typed as jamo");
+  // The word under the pointer keeps the page's own characters, so that its
+  // place on the page is right.
+  const run = "\u6c34\u5b66\u2f63";
+  const table = { ...data, words: { ...data.words, words: { ...data.words.words, 學生: { hangul: "학생", glosses: [] } } } };
+  assert.equal(wordAt(run, 2, table), "\u5b66\u2f63");
+});
+
 test("invisible characters a page inserts never break a word", () => {
   for (const hidden of ["\u200b", "\u00ad", "\u200d", "\ufe00", "\u{e0100}"]) {
     assert.deepEqual(extractRuns(`國${hidden}民`), [{ script: "han", chars: ["國", "民"] }]);
@@ -7053,6 +7136,161 @@ await testAsync("smoke: real decomp.json decomposes 依 / 學 / 疑 and stays cl
   assert.equal(hanjaFile.chars["艸"].eumhun.length, 0, "艸 has no eumhun pair");
   assert.equal(grass.eum, "초", "the 艸 row must fall back to readings[0]");
   assert.equal(grass.hun, "");
+});
+
+// --- one run, several readings (SPEC "Weighing" addendum) -----------------
+const readBundle = async () => {
+  const rd = async (n) => JSON.parse(await readFile(join(dataDir, n), "utf8"));
+  const bundle = { hanja: await rd("hanja.json"), words: await rd("words.json"),
+                   variants: await rd("variants.json"), native: await rd("native.json") };
+  bundle.readingIndex = buildReadingIndex(bundle.hanja);
+  return bundle;
+};
+
+await testAsync("the likelier reading of a run leads, and a plausible second one stays (real data)", async () => {
+  const bundle = await readBundle();
+  // The cards in the order the popup draws them: a form of a verb and a
+  // native word typed whole go above the hanja word of the same run, and so
+  // does the native word of the same hangul when the hanja word is a rare one.
+  const say = (run) => {
+    const r = lookup(run, bundle, { native: true });
+    assert.equal(r.ok, true, run);
+    const natives = r.nativeMatches || [];
+    const words = r.matches.filter((m) => m.kind === "word");
+    const rare = words.every((m) => m.rare || m.lessCommon);
+    const above = natives.filter((m) => rare || m.form === words[0].surface || m.before === words[0].surface);
+    const names = (list) => [...new Set(list)];
+    return names([
+      ...above.map((m) => m.word), ...words.map((m) => m.canonical), ...natives.map((m) => m.word),
+      ...r.matches.filter((m) => m.kind === "reading").map((m) => `[${m.eum}]`),
+    ]);
+  };
+  /** What `run` shows: `lead` first, `also` somewhere after it, and none of `never`. */
+  const shows = (run, lead, also = [], never = []) => {
+    const cards = say(run);
+    assert.equal(cards[0], lead, `${run} leads with ${lead}: ${cards}`);
+    for (const word of also) assert.ok(cards.includes(word), `${run} shows ${word}: ${cards}`);
+    for (const word of never) assert.ok(!cards.includes(word), `${run} does not show ${word}: ${cards}`);
+  };
+
+  // A noun with its particle against an unrelated verb.
+  shows("세대는", "世代", [], ["세다", "시다"]);
+  assert.ok(say("고려는").includes("考慮") && !say("고려는").includes("고다"));
+  assert.ok(say("대가는").includes("代價") && !say("대가는").includes("대다"));
+  shows("지구만", "地球", [], ["지다"]);
+  shows("매주는", "每週", [], ["매다"]);
+  shows("식구만", "食口", [], ["식다"]);
+  shows("재주는", "재주", [], ["재다"]);
+  shows("사내는", "사내", [], ["사다"]);
+  shows("내주는", "내주다");
+  shows("파주는", "坡州", ["파다", "주다"]);
+  // ...and against a shorter noun with a longer particle.
+  shows("후보다", "候補", ["[후]"]);
+  shows("정보다", "情報", [], ["[정]"]);
+  shows("홍보다", "弘報", [], ["[홍]"]);
+  shows("악보다", "樂譜", [], ["[악]"]);
+  assert.deepEqual(say("양보다").slice(-1), ["[양]"]);
+  assert.ok(say("양보다").includes("讓步"));
+  // What can stand after a particle: no 를 after 로, no copula after 만.
+  shows("피로를", "疲勞", [], ["피"]);
+  shows("비만이다", "肥滿", [], ["비"]);
+  shows("정신과에", "精神科");
+  // A noun with 하다 against 안 and a verb.
+  shows("안정한", "安定", ["정하다", "안"]);
+  // A run that is itself a hanja word: the verb goes above it only where the
+  // counts say so.
+  for (const [run, word] of [["보고서", "報告書"], ["해고", "解雇"], ["해소", "解消"], ["해지", "解止"],
+    ["좌우", "左右"], ["매일", "每日"], ["개요", "槪要"], ["과다", "過多"], ["서면", "書面"], ["불만", "不滿"], ["수도", "首都"]]) {
+    shows(run, word);
+    assert.equal(lookup(run, bundle, { native: true }).nativeMatches, undefined, `${run} is the hanja word alone`);
+  }
+  for (const [run, lemma, word] of [["하자", "하다", "瑕疵"], ["가요", "가다", "歌謠"], ["가면", "가다", "假面"],
+    ["하지", "하다", "夏至"], ["가야", "가다", "伽倻"], ["전한", "전하다", "前漢"]]) shows(run, lemma, [word]);
+  // 하지 and 가자 go on: 하지도, 하자는.
+  shows("하지도", "하다", [], ["夏至"]);
+  shows("하자는", "하다", [], ["瑕疵"]);
+  shows("오지도", "오다");
+  // One syllable and a particle: the hanja read that way come with the noun.
+  shows("암이", "암", ["[암]"]);
+  shows("핵이", "핵", ["[핵]"]);
+  shows("일이", "일");
+  // The copula is no 이다 "to carry on the head".
+  assert.deepEqual(say("이라고"), []);
+  shows("신경질적이다", "神經", [], ["이다"]);
+  // The lemma that the form is likelier to be.
+  shows("마셨다", "마시다");
+  shows("지었어", "짓다", ["지다"]);
+  shows("빨라", "빠르다", ["빨다"]);
+  shows("사는", "살다", ["사다"]);
+  shows("알려", "알리다", ["알다"]);
+  assert.deepEqual(say("나은"), ["낫다"], "나다 is 난");
+  assert.deepEqual(say("따"), ["따다"], "뜨다 is 떠");
+  assert.deepEqual(say("돼지만"), ["돼지"], "되다 is 되지만");
+  assert.deepEqual(say("기다려"), ["기다리다"], "no 기다 cut out of it");
+  assert.deepEqual(say("그럴게"), ["그러다"], "no adjective takes 을게");
+  assert.deepEqual(say("그런다"), ["그러다"]);
+  // 죽지 is a headword, "shoulder blade", and nearly always 죽다's.
+  shows("죽지", "죽다", ["죽지"]);
+  // The words that stand before a verb and are typed against it.
+  shows("뭐하는", "하다", ["무엇"]);
+  shows("왜그래", "그렇다", ["왜"]);
+  shows("안할거야", "하다", ["안"], ["去夜"]);
+  shows("해줄거야", "하다", ["주다"], ["去夜"]);
+  // What speech makes of 것 and 무엇.
+  shows("뭐", "무엇");
+  shows("거", "것", ["[거]"]);
+  assert.deepEqual(say("거야"), ["것"]);
+  assert.deepEqual(say("겁니다"), ["것"]);
+  assert.deepEqual(say("그걸로"), ["그것"]);
+  shows("거래를", "去來", [], ["것"]);
+  // A noun takes any form of the copula, and 아니다 keeps its own.
+  for (const [run, noun] of [["말이구나", "말"], ["때였죠", "때"], ["사이죠", "사이"], ["너였구나", "너"], ["왜지", "왜"]]) {
+    assert.equal(say(run)[0], noun, run);
+  }
+  for (const run of ["아니라면", "아니라고", "아니라서"]) assert.deepEqual(say(run), ["아니다"], run);
+  shows("여기고", "여기다");
+  shows("죽이려", "죽이다", [], ["죽"]);
+  shows("나이든", "나이들다");
+  // 지다 and 하다 after a verb are not named on the card, and hide nothing.
+  assert.deepEqual(say("싶어하는"), ["싶다"]);
+  assert.deepEqual(say("친해지고"), ["친하다"]);
+  shows("해주마", "하다", ["주다"], ["海州"]);
+  shows("안보고", "보다", ["안"]);
+  assert.deepEqual(say("바라요"), ["바라다"], "바르다 is 발라요");
+  assert.deepEqual(say("놀러"), ["놀다"]);
+  // The last syllable of a noun and 는 or 를 in one: 엄마 + 는.
+  shows("엄만", "엄마");
+  shows("걸음만", "걸음");
+  // A word cut out of the middle of an unknown one.
+  assert.deepEqual(say("요한복음"), []);
+  // 말해주렴 (Tell me!) showed 海州, a city, out of its middle.
+  assert.deepEqual(say("말해주렴"), ["말하다", "주다"]);
+});
+
+await testAsync("every headword answers with itself (real data)", async () => {
+  const bundle = await readBundle();
+  const answers = (run) => {
+    const r = lookup(run, bundle, { native: true });
+    return new Set([...r.matches.flatMap((m) => [m.canonical, m.hangul]), ...(r.nativeMatches || []).map((m) => m.word)]);
+  };
+  // 내가 is 나 + 가 and 거야 것 + 이야, long before 來駕 and 去夜.
+  const known = new Set(["내가", "거야"]);
+  const missing = [...Object.keys(bundle.words.byHangul), ...Object.keys(bundle.native.words)]
+    .filter((word) => [...word].length > 1 && !known.has(word) && !answers(word).has(word));
+  assert.deepEqual(missing, []);
+});
+
+await testAsync("weights.js corrects words the tables have, and corrects every one", async () => {
+  const bundle = await readBundle();
+  // An entry that says what the bucket says does nothing: run
+  // pipeline/weigh.mjs again when this fails after the tables changed.
+  const idle = [];
+  for (const [word, weight] of NOUN_WEIGHTS) if (Math.abs(weight - bucketNounWeight(word, bundle)) < 2) idle.push(word);
+  for (const [lemma, weight] of LEMMA_WEIGHTS) {
+    assert.ok(Object.hasOwn(bundle.native.words, lemma), lemma);
+    if (weight === bucketLemmaWeight(lemma, bundle.native.words)) idle.push(lemma);
+  }
+  assert.ok(idle.length <= 0.05 * (NOUN_WEIGHTS.size + LEMMA_WEIGHTS.size), `idle: ${idle.join(" ")}`);
 });
 
 // --- recomposition against the real emitted decomp.json ------------------

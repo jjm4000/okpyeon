@@ -1,0 +1,325 @@
+// How common each word is, where the frequency buckets of the tables mislead.
+//
+//   OKPYEON_CACHE=... node pipeline/weigh.mjs          writes extension/weights.js
+//   OKPYEON_CACHE=... node pipeline/weigh.mjs --show 매일 기다려
+//
+// extension/lookup.js weighs the readings of a run against each other (매일 is
+// 每日 or a form of 매이다). The tables have a bucket f for that, but a bucket
+// counts a run for every word that spells it: 여기다 "to consider" has all of
+// 여기는, "here". So this script takes the subtitle list, where every run has
+// its count, lists all readings of each run, and shares the count out among
+// them by expectation maximization: a reading gets the more of a run, the more
+// the word has elsewhere and the commoner its ending or particle is. What each
+// word ends up with is its weight, as log2 of the count.
+//
+// weights.js holds only the words that can be mistaken for another and whose
+// weight is far from what the bucket says. Run it again when the word tables
+// change (after build.py). A node test fails when an entry has no effect.
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { conjugatedReadings, endsVerbOnly, infinitiveLemmas } from "../extension/deconjugate.js";
+import {
+  BEFORE_VERBS, HELPER_VERBS, LINKED_HELPERS, SECOND_PASS_PARTICLES, bucketLemmaWeight, bucketNounWeight,
+  buildReadingIndex, particlesFollow,
+} from "../extension/lookup.js";
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const CACHE = process.env.OKPYEON_CACHE || path.join(ROOT, "pipeline", "cache");
+const OUT = path.join(ROOT, "extension", "weights.js");
+const table = (name) => JSON.parse(fs.readFileSync(path.join(ROOT, "extension", "data", name + ".json"), "utf8"));
+
+/** How many bits from the bucket's weight an entry is worth its place. */
+const FAR = 3;
+/** The same for a noun that is itself a verb form, and for a verb: 사는 is 살다's or 사다's by one bit. */
+const FAR_ALONE = 2;
+const FAR_VERB = 1;
+const ROUNDS = 60;
+/** Longer runs say nothing new about one word. */
+const LONGEST_RUN = 9;
+
+// Read by hand, where the count cannot tell:
+/**
+ * Words whose bucket is right. 검다 and 삶다 are met mostly in the one form a
+ * noun also spells (검은: 검 "sword" + 은), and the plural 들 is a particle.
+ */
+const KEEP_BUCKET = new Set(["검다", "삶다", "들"]);
+/** 대한 is 대하다's before it is 大韓, and 보고 보다's before it is 報告. */
+const BY_HAND = { 대한: 3, 보고: 7 };
+/** 안해 "wife" is an old spelling; 안 해 is how the run is meant. */
+const AS_A_VERB = ["안해"];
+/** 絶對 stands alone, so no particle speaks for it against 절다's 절대. */
+const AS_A_NOUN = new Set(["절대"]);
+/** The table's 이다 is "to carry on the head", and nearly every 이다 the copula. */
+const COPULA = "이다";
+
+const words = table("words");
+const native = table("native").words;
+const bundle = { words, native: { words: native } };
+const readingIndex = buildReadingIndex(table("hanja"));
+
+const counts = new Map();
+for (const line of fs.readFileSync(path.join(CACHE, "ko_full_opensubtitles.txt"), "utf8").split("\n")) {
+  const [run, count] = line.split(" ");
+  if (count && /^[가-힣]+$/.test(run)) counts.set(run, (counts.get(run) || 0) + Number(count));
+}
+
+const posOf = (word) => (Object.hasOwn(native, word) ? native[word].map((e) => e.pos) : []);
+const codaOf = (text) => (text.charCodeAt(text.length - 1) - 0xac00) % 28;
+const NOUN_POS = new Set(["noun", "pron", "num", "adv", "name", "proper", "intj", "det"]);
+const isHanja = (word) => word.length > 1 && Object.hasOwn(words.byHangul, word);
+const isNoun = (word) => isHanja(word) || posOf(word).some((pos) => NOUN_POS.has(pos)) ||
+  (word.length === 1 && (readingIndex[word] || []).length > 0);
+const isVerb = (lemma) => posOf(lemma).some((pos) => pos === "verb" || pos === "adj");
+/** 그런데, 다시: a word of one kind that takes no ending and hides none. */
+const FIXED_POS = new Set(["det", "adv", "conj", "intj", "particle"]);
+const isFixed = (word) => posOf(word).some((pos) => FIXED_POS.has(pos)) &&
+  !posOf(word).some((pos) => ["noun", "verb", "adj", "pron", "num"].includes(pos));
+
+// ----------------------------------------------------------------- readings
+// A reading: { noun, tail } or { verb, tail, helper }. `tail` is the particles
+// or the ending, marked with the class of word it follows, for 은 is common
+// after a closed syllable and never follows an open one.
+
+const verbForms = new Map();
+function formsOf(run, one) {
+  const key = run + (one ? "1" : "");
+  if (!verbForms.has(key)) {
+    const opts = one ? { minSyllables: 1 } : {};
+    const known = (o) => conjugatedReadings(run, o).filter((r) => isVerb(r.lemma) &&
+      (posOf(r.lemma).includes("verb") || !endsVerbOnly(r.ending, r.lemma)));
+    const forms = known(opts);
+    verbForms.set(key, forms.length > 0 ? forms : known({ ...opts, contracted: true }));
+  }
+  return verbForms.get(key);
+}
+
+/** A bare stem is a form only as its own -어 form or, in ㄹ, its own modifier. */
+const isForm = (run, lemma) => lemma !== run + "다" || infinitiveLemmas(run).includes(lemma) || codaOf(run) === 8;
+
+function readings(run) {
+  if (isFixed(run) || AS_A_NOUN.has(run)) return [nounReading(run, "")];
+  // 내가 is 나's, and 건데 것's. The * keeps them apart from 나 and 것 alone.
+  if (/^[내네제](가|게|게서|게는|게도|게만|겐)$/.test(run)) return [nounReading({ 내: "나*", 네: "너*", 제: "저*" }[run[0]], "*")];
+  if (/^왜(요|지요?|죠|냐)$/.test(run)) return [nounReading("왜", "")];
+  if (/^(걸로|걸요|건(가요|데요|지도|가|데|지))$/.test(run)) return [nounReading("것*", "*")];
+  const out = [];
+  for (let k = run.length - 1; k >= 1; k -= 1) {
+    const word = run.slice(0, k);
+    if (word !== "들" && isNoun(word) && particlesFollow(word, run.slice(k))) out.push(nounReading(word, run.slice(k)));
+  }
+  const coda = codaOf(run);
+  if (run.length > 1 && (coda === 4 || coda === 8) && !/[는은을를]$/.test(run)) {
+    const word = run.slice(0, -1) + String.fromCharCode(run.charCodeAt(run.length - 1) - coda);
+    if (isNoun(word)) out.push(nounReading(word, coda === 4 ? "ㄴ" : "ㄹ"));
+  }
+  if (run.length > 1 && isNoun(run)) out.push(nounReading(run, ""));
+  if (isVerb(run)) out.push(verbReading(run, "다"));
+  for (const { lemma, ending } of formsOf(run)) if (isForm(run, lemma)) out.push(verbReading(lemma, ending));
+  // A verb's nominal with particles: 하기로, 있음을.
+  for (let k = run.length - 1; k >= 1; k -= 1) {
+    const nominal = run.slice(0, k);
+    if (!particlesFollow(nominal, run.slice(k))) continue;
+    for (const { lemma, ending } of formsOf(nominal, true)) {
+      if (/(기|음|ㅁ)$/.test(ending)) out.push(verbReading(lemma, ending + "+" + run.slice(k)));
+    }
+  }
+  for (let k = run.length - 1; k >= Math.max(1, run.length - 6); k -= 1) {
+    const [main, rest] = [run.slice(0, k), run.slice(k)];
+    const linked = LINKED_HELPERS[main[main.length - 1]];
+    addHelped(out, HELPER_VERBS, infinitiveLemmas(main).filter(isVerb), rest);
+    if (linked) addHelped(out, linked, formsOf(main, true).map((r) => r.lemma).filter((l) => l !== main + "다"), rest);
+  }
+  if (run.length > 1 && Object.hasOwn(BEFORE_VERBS, run[0])) {
+    for (const { lemma, ending } of formsOf(run.slice(1), true)) {
+      if (isForm(run.slice(1), lemma)) out.push({ ...verbReading(lemma, ending), helper: run[0] });
+    }
+  }
+  return out;
+}
+
+function nounReading(noun, tail) {
+  return { noun, tail: "n" + (codaOf(noun[noun.length - 1] === "*" ? noun[0] : noun) ? 1 : 0) + tail };
+}
+
+function verbReading(verb, tail) {
+  const kind = posOf(verb).includes("adj") ? "a" : "v";
+  return { verb, tail: kind + (codaOf(verb.slice(0, -1)) ? 1 : 0) + tail };
+}
+
+function addHelped(out, helpers, mains, rest) {
+  if (mains.length === 0) return;
+  const forms = (isVerb(rest) ? [{ lemma: rest, ending: "다" }] : [])
+    .concat(formsOf(rest, true).filter(({ lemma }) => isForm(rest, lemma)));
+  for (const { lemma, ending } of forms) {
+    if (helpers.has(lemma)) for (const main of mains) out.push({ ...verbReading(main, ending), helper: lemma });
+  }
+}
+
+// ----------------------------------------------------------------- sharing out
+
+const keyOf = (r) => (r.noun !== undefined ? "N" + r.noun : "V" + r.verb);
+/** A noun with nothing after it is counted apart: how often one stands alone differs from noun to noun. */
+const isAlone = (r) => r.noun !== undefined && r.tail.length === 2;
+
+function shareOut() {
+  let share = null;
+  const likelihood = (r) => {
+    const uses = (share.get(keyOf(r)) || 0) * (share.get("T" + r.tail) || 0) / (share.get("C" + r.tail.slice(0, 2)) || 1);
+    return r.helper === undefined ? uses : uses * (share.get("H" + r.helper) || 0) / share.get("verbs");
+  };
+  const runs = [];
+  for (const [run, count] of counts) {
+    if (run.length < 2 || run.length > LONGEST_RUN) continue;
+    const list = readings(run);
+    if (list.length > 0) runs.push([count, list]);
+  }
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const next = new Map([["verbs", 0]]);
+    const add = (key, n) => next.set(key, (next.get(key) || 0) + n);
+    for (const [count, list] of runs) {
+      let parts = share === null || list.length === 1 ? list.map(() => 1) : list.map(likelihood);
+      let total = parts.reduce((a, b) => a + b, 0);
+      if (!(total > 0)) { parts = list.map(() => 1); total = list.length; }
+      list.forEach((r, i) => {
+        const n = count * parts[i] / total;
+        add(isAlone(r) ? "B" + r.noun : keyOf(r), n);
+        add("T" + r.tail, n);
+        if (!isAlone(r)) add("C" + r.tail.slice(0, 2), n);
+        if (r.verb !== undefined) add("verbs", n);
+        if (r.helper !== undefined) add("H" + r.helper, n);
+      });
+    }
+    share = next;
+  }
+  return { share, likelihood };
+}
+
+const { share, likelihood } = shareOut();
+const log2 = (n) => Math.log2((n || 0) + 1);
+
+/** The part of a run's count that readings of `kind` have. */
+function partOf(run, chosen) {
+  let part = 0;
+  let total = 0;
+  for (const r of readings(run)) {
+    const p = likelihood(r);
+    total += p;
+    if (chosen(r)) part += p;
+  }
+  return total > 0 ? part / total : 1;
+}
+
+// ----------------------------------------------------------------- the weights
+
+/** Runs that are a word and a verb form at once, and every word and verb that can be mistaken for another. */
+const both = new Set();
+const nouns = new Set();
+const lemmas = new Set();
+const candidates = new Set([...Object.keys(words.byHangul), ...Object.keys(native), ...Object.keys(readingIndex)]);
+for (const word of candidates) {
+  if (!isNoun(word)) continue;
+  for (const particle of ["", ...SECOND_PASS_PARTICLES]) {
+    if (particle === "" ? word.length === 1 : !particlesFollow(word, particle)) continue;
+    const verbs = readings(word + particle).filter((r) => r.verb !== undefined);
+    if (verbs.length === 0) continue;
+    nouns.add(word);
+    if (particle === "") both.add(word);
+    for (const r of verbs) lemmas.add(r.verb);
+  }
+}
+// A longer noun that a shorter one with particles also spells, and the shorter.
+for (const word of Object.keys(words.byHangul)) {
+  for (let k = 1; k < word.length; k += 1) {
+    const shorter = word.slice(0, k);
+    if (isNoun(shorter) && particlesFollow(shorter, word.slice(k))) nouns.add(word).add(shorter);
+  }
+  // 후보다 is 候補 + 다 or 後 + 보다.
+  if (word.endsWith("보")) nouns.add(word).add(word.slice(0, -1));
+}
+
+/** A hanja word whose run the counts give to a verb: 접어 is 접다's, not 接語. */
+const givenToVerb = (word) => both.has(word) && isHanja(word) && posOf(word).length === 0 && (counts.get(word) || 0) >= 15 &&
+  partOf(word, (r) => r.noun === word) < 0.1 && partOf(word, (r) => r.verb !== undefined) > 0.5;
+
+/**
+ * A noun weighs what it has with particles, or alone where the other readings
+ * of the run cannot account for it: 매일 is met far more often than 매이다 is
+ * in any one form.
+ */
+function weightOf(noun) {
+  const withParticles = log2(share.get("N" + noun));
+  if (!both.has(noun) && !isFixed(noun)) return Math.max(3, Math.round(withParticles));
+  if (givenToVerb(noun)) return Math.max(1, Math.round(withParticles));
+  let others = 0;
+  let unclear = false;
+  for (const r of readings(noun)) {
+    if (r.noun === noun) continue;
+    if (r.noun !== undefined) unclear = true;
+    others += likelihood(r);
+  }
+  const alone = unclear ? 0 : Math.log2(Math.max(1, (counts.get(noun) || 0) - 2 * others)) - 0.5;
+  return Math.max(3, Math.round(Math.max(withParticles, alone)));
+}
+
+function corrected(list, weight, bucketWeight, far) {
+  const byWeight = {};
+  for (const word of [...list].sort()) {
+    if (KEEP_BUCKET.has(word) || Object.hasOwn(BY_HAND, word) || word === COPULA) continue;
+    const [now, bucket] = [weight(word), bucketWeight(word)];
+    if (Math.abs(now - bucket) >= (both.has(word) ? Math.min(far, FAR_ALONE) : far)) (byWeight[now] ||= []).push(word);
+  }
+  return byWeight;
+}
+
+// Not the hanja words that are flagged rare: homographs.json has the last word on those.
+const nounWeights = corrected([...nouns].filter((noun) => bucketNounWeight(noun, bundle) > 2 || Object.hasOwn(native, noun)),
+  weightOf, (noun) => bucketNounWeight(noun, bundle), FAR);
+for (const [word, weight] of Object.entries(BY_HAND)) (nounWeights[weight] ||= []).push(word);
+
+// Weight 0: a native noun met alone and nearly always as a verb's form (죽지).
+const NAMING_POS = new Set(["noun", "proper", "name", "num"]);
+nounWeights[0] = Object.keys(native).filter((word) => AS_A_VERB.includes(word) ||
+  (word.length > 1 && !isHanja(word) && native[word].every((e) => NAMING_POS.has(e.pos) && e.origin) &&
+    (counts.get(word) || 0) >= 30 && log2(share.get("N" + word)) < 6 &&
+    readings(word).some((r) => r.verb !== undefined) && partOf(word, (r) => r.noun === word) < 0.15));
+for (const weight of Object.keys(nounWeights)) {
+  if (weight !== "0") nounWeights[weight] = nounWeights[weight].filter((word) => !nounWeights[0].includes(word));
+}
+
+const lemmaWeights = corrected(lemmas, (lemma) => Math.round(log2(share.get("V" + lemma))),
+  (lemma) => bucketLemmaWeight(lemma, native), FAR_VERB);
+
+const print = (byWeight) => Object.entries(byWeight).filter(([, list]) => list.length > 0)
+  .sort(([a], [b]) => b - a).map(([weight, list]) => `  ${weight}: "${list.join(" ")}",\n`).join("");
+
+if (process.argv[2] === "--show") {
+  for (const run of process.argv.slice(3)) {
+    console.log(run, counts.get(run) || 0, readings(run)
+      .map((r) => `${r.noun ?? r.verb}${r.helper ? "+" + r.helper : ""} ${r.tail} ${partOf(run, (o) => o.noun === r.noun && o.verb === r.verb && o.tail === r.tail && o.helper === r.helper).toFixed(3)}`)
+      .join(" | "));
+  }
+} else {
+  fs.writeFileSync(OUT, `/**
+ * How common a word is, as log2 of its count in the subtitle list, for the
+ * words that can be mistaken for another and whose frequency bucket misleads.
+ * Written by pipeline/weigh.mjs, which says how; lookup.js weighs with it.
+ */
+
+const table = (byWeight) => new Map(
+  Object.entries(byWeight).flatMap(([weight, words]) => words.split(" ").map((word) => [word, Number(weight)]))
+);
+
+/** Nouns, pronouns and adverbs. 0 marks a native noun that is nearly always a verb's form. */
+export const NOUN_WEIGHTS = table({
+${print(nounWeights)}});
+
+/** Verbs and adjectives. */
+export const LEMMA_WEIGHTS = table({
+${print(lemmaWeights)}});
+`);
+  const size = (byWeight) => Object.values(byWeight).flat().length;
+  console.log(`${size(nounWeights)} of ${nouns.size} nouns, ${size(lemmaWeights)} of ${lemmas.size} verbs corrected`);
+  console.log("verbs first:", nounWeights[0].join(" "));
+}
