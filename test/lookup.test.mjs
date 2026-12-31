@@ -7958,7 +7958,7 @@ test("i18n: render() composes one text node per run and one element per built sl
       { WORDMARK: b, GITHUB: (text) => ({ node: "a", text }) });
     assert.deepEqual(p.kids, [
       { node: "b", text: "Okpyeon" },
-      { node: "text", text: ". Data from English Wiktionary and Urimalsaem, CC BY-SA. " },
+      { node: "text", text: ". Data from Wiktionary, Urimalsaem, JMdict and others, CC BY-SA. " },
       { node: "a", text: "GitHub ↗" },
     ]);
   } finally {

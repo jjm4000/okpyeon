@@ -539,7 +539,7 @@
     "message": "Leaves out words without hanja"
   },
   "about": {
-    "message": "$WORDMARK$ $VERSION$. Data from English Wiktionary and Urimalsaem, CC BY-SA. $GITHUB$",
+    "message": "$WORDMARK$ $VERSION$. Data from Wiktionary, Urimalsaem, JMdict and others, CC BY-SA. $GITHUB$",
     "placeholders": {
       "wordmark": {
         "content": "$1"
@@ -553,7 +553,7 @@
     }
   },
   "about_noVersion": {
-    "message": "$WORDMARK$. Data from English Wiktionary and Urimalsaem, CC BY-SA. $GITHUB$",
+    "message": "$WORDMARK$. Data from Wiktionary, Urimalsaem, JMdict and others, CC BY-SA. $GITHUB$",
     "placeholders": {
       "wordmark": {
         "content": "$1"

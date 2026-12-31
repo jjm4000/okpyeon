@@ -84,9 +84,9 @@
 
   <h2>No network activity</h2>
   <p>The entire dictionary ships inside the extension package. Okpyeon itself
-  makes no network requests and works with no internet connection. The
-  only file reads it performs are of its own bundled data files, using
-  <code>chrome.runtime.getURL</code>.</p>
+  makes no network requests and works with no internet connection. It
+  reads its own bundled files, using <code>chrome.runtime.getURL</code>, and a
+  backup file when you choose one.</p>
 
   <h2>Permissions and storage</h2>
   <p>The popup works on any page, so the extension runs on every site you
@@ -94,9 +94,9 @@
   and the site's address, to check it against your list of disabled sites. Your
   browser lists this as permission to read and change your data on all websites.
   Okpyeon adds its popup to the page and changes nothing else.
-  A page can notice that the popup is open, and it can read a folder name while
-  you type it in the popup. Beyond that the extension
-  declares:</p>
+  A page can notice that the popup is open and search for text on its card, and
+  it can read a folder name while you type it in the popup. Beyond that the
+  extension declares:</p>
   <ul>
     <li><code>sidePanel</code> (Chrome only), which lets the dictionary open in
     the browser's side panel. It grants no access to any data.</li>

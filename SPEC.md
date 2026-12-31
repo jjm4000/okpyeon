@@ -2640,7 +2640,7 @@ Sidebar and search:
 | search.error | Lookup failed. Try again. | 검색에 실패했습니다. 다시 시도하세요. |
 | scope.all / scope.hanja | All words / Hanja only | 전체 단어 / 한자만 |
 | scope.all.title / scope.hanja.title | Includes native Korean words / Sino-Korean entries, as before | 고유어 포함 / 한자어만 |
-| about | Okpyeon $VERSION$. Data from English Wiktionary and Urimalsaem, CC BY-SA. GitHub ↗ | Okpyeon $VERSION$. 자료: 영어 위키낱말사전, 우리말샘 (CC BY-SA). GitHub ↗ |
+| about | Okpyeon $VERSION$. Data from Wiktionary, Urimalsaem, JMdict and others, CC BY-SA. GitHub ↗ | Okpyeon $VERSION$. 자료: 위키낱말사전, 우리말샘, JMdict 등 (CC BY-SA). GitHub ↗ |
 
 Saved view:
 

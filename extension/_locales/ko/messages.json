@@ -485,7 +485,7 @@
     "message": "한자가 없는 단어 제외"
   },
   "about": {
-    "message": "$WORDMARK$ $VERSION$. 자료: 영어 위키낱말사전, 우리말샘 (CC BY-SA). $GITHUB$",
+    "message": "$WORDMARK$ $VERSION$. 자료: 위키낱말사전, 우리말샘, JMdict 등 (CC BY-SA). $GITHUB$",
     "placeholders": {
       "wordmark": {
         "content": "$1"
@@ -499,7 +499,7 @@
     }
   },
   "about_noVersion": {
-    "message": "$WORDMARK$. 자료: 영어 위키낱말사전, 우리말샘 (CC BY-SA). $GITHUB$",
+    "message": "$WORDMARK$. 자료: 위키낱말사전, 우리말샘, JMdict 등 (CC BY-SA). $GITHUB$",
     "placeholders": {
       "wordmark": {
         "content": "$1"

@@ -48,12 +48,13 @@ compiled from the following sources by `pipeline/build.py`:
   new-form to old-form links in `variants.json` (仏 to 佛, 駅 to 驛). (The
   underlying 常用漢字表 is a Japanese government notice, itself outside
   copyright.)
-- **hermitdave/FrequencyWords** (MIT License, © 2016 Hermit Dave), derived from
-  the OPUS OpenSubtitles 2018 corpus — used only as a build-time frequency
-  signal: the Korean list decides the `rare` flag and the coarse `f` frequency
-  bucket (a 0-9 log-scaled rank band), the Japanese list only weights the
-  ordering of readings in `sino.json`, and no word, count or rank from either
-  is copied into these files.
+- **hermitdave/FrequencyWords** (https://github.com/hermitdave/FrequencyWords)
+  by Hermit Dave, word counts of the OPUS OpenSubtitles 2018 corpus. Its content
+  is under the **Creative Commons Attribution-ShareAlike 4.0 International
+  License**. The Korean list gives the frequency bucket `f` (0 to 9) in
+  `words.json` and `native.json` and the word weights in `extension/weights.js`,
+  which are logarithms of its counts. It is also one of the signals for the
+  `rare` flag. The Japanese list decides the order of readings in `sino.json`.
 
 - **BabelStone IDS** (https://www.babelstone.co.uk/CJK/IDS.TXT, file date
   2025-06-27), Ideographic Description Sequences maintained by **Andrew West**.
@@ -66,23 +67,25 @@ compiled from the following sources by `pipeline/build.py`:
   required. `decomp.json` also carries short part names taken from the Unihan
   `kDefinition` field, covered by the Unicode License above.
 
-`native.json` (native Korean words) is compiled solely from the English
-Wiktionary extract via kaikki.org listed above, CC BY-SA, so it adds no new
-licensing.
+`native.json` (Korean words without hanja, and mixed words) takes its words and
+meanings from the English Wiktionary extract above. 우리말샘, below, gives the
+full words of some short forms and the hanja and origin of some entries.
 
 - **우리말샘 (Urimalsaem)** (https://opendict.korean.go.kr), the open Korean
   dictionary of the **National Institute of Korean Language** (국립국어원),
   used under the **Creative Commons Attribution-ShareAlike 2.0 Korea License**
   (https://creativecommons.org/licenses/by-sa/2.0/kr/) as the primary source
-  of `ko.json`: the Korean definitions shown for words, native words and
-  single characters when the extension's language is 한국어. The data was obtained
+  of `ko.json` and `ko-natives.json`: the Korean definitions shown for words,
+  native words and single characters when the extension's language is 한국어. It
+  is the only source of 16,377 of the words in `words.json` and of their
+  definitions in `ko-words.json`. The data was obtained
   through the spellcheck-ko/korean-dict-nikl mirror on GitHub
   (https://github.com/spellcheck-ko/korean-dict-nikl, `opendict/`), a
   redistribution of NIKL's bulk download; the mirror is provenance only, and
   attribution belongs to NIKL / 우리말샘. The example sentences
   (`example_info`) and multimedia (`multimedia_info`) carried by the source
   are excluded from the license grant at the source and are not read by the
-  pipeline; nothing from them is in `ko.json`. Each entry keeps the
+  pipeline; nothing from them is in these files. Each entry keeps the
   Urimalsaem sense code (`s`) so the popup can link the exact sense at
   `https://opendict.korean.go.kr/dictionary/view?sense_no=<s>`.
 - **Korean Wiktionary** (https://ko.wiktionary.org), via the raw

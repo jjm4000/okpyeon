@@ -156,17 +156,15 @@ download). A file already in the cache is never fetched again.
 
 ### Provenance of the external frequency list
 
-`ko_full.txt` comes from **hermitdave/FrequencyWords**, which is published under
-the **MIT License** (Copyright (c) 2016 Hermit Dave). Its counts are derived
-from the **OPUS OpenSubtitles 2018** corpus (opensubtitles.org), distributed by
-the OPUS project for research use; OPUS asks that the corpus be cited rather
-than restricting reuse, and the derived frequency counts here are plain
-word/count pairs, not subtitle text.
+`ko_full.txt` comes from **hermitdave/FrequencyWords**. Its README puts the code
+under the MIT License and the content, which this is, under **CC BY-SA 4.0**.
+The counts are of the **OPUS OpenSubtitles 2018** corpus (opensubtitles.org); OPUS
+asks that the corpus be cited. The list holds words and counts, not subtitle text.
 
-It is a **build-time signal only**, and no word or count from it is copied into
-a shipped file. It feeds the `rare` flag, the coarse 0 to 9 frequency buckets
-(`f`), and the common-word test that keeps everyday words out of the place-name
-lane. `extension/data/DATA-LICENSE.md` says the same.
+It feeds the 0 to 9 frequency buckets (`f`), one part of the `rare` flag, and the
+common-word test that keeps everyday words out of the place-name lane. Logarithms
+of its counts ship in `extension/weights.js`, which `pipeline/weigh.mjs` writes.
+`extension/data/DATA-LICENSE.md` credits it.
 
 Rejected alternatives: the Leipzig Corpora Collection Korean news set covers the
 formal register better (it is the one corpus that would attest 익월) but ships

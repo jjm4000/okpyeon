@@ -52,8 +52,7 @@ To search from the address bar, type `hj`, a space, and the word.
 - **Right-click.** "Look up in Okpyeon" in the browser's menu opens the
   selected text in the sidebar. It works in PDFs and text boxes, where the
   popup cannot open.
-- **Source links.** Every card links to its entry on Wiktionary or, in Korean,
-  on 우리말샘.
+- **Source links.** Every card links to its entry on Wiktionary or 우리말샘.
 - **Words without hanja.** Native Korean words and loanwords get their own
   cards, and All words in the sidebar searches both kinds. When a native word
   shares its sound with a rare hanja word (사랑 and 舍廊), the hanja word is

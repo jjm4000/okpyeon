@@ -469,6 +469,8 @@ if (process.argv[2] === "--show") {
   fs.writeFileSync(OUT, `/**
  * How common a word is, as log2 of its count in the subtitle list, for the
  * words that can be mistaken for another and whose frequency bucket misleads.
+ * The list is FrequencyWords by Hermit Dave, from OpenSubtitles 2018, CC BY-SA 4.0
+ * (https://github.com/hermitdave/FrequencyWords), and so are these numbers.
  * Written by pipeline/weigh.mjs, which says how; lookup.js weighs with it.
  */
 

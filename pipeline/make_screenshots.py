@@ -260,7 +260,7 @@ SHOTS = {
         },
         {   # 與 as a headline writes it, one character for the ruling party.
             "slug": "character", "kind": "page", "zoom": 1.6,
-            "caption": "한자를 드래그하면 음훈과 쓰이는 단어가 나옵니다",
+            "caption": "한자를 드래그하면 음훈과 그 한자가 쓰인 단어가 나옵니다",
             "page": {"article": "repairs-headline", "w": 440, "right": 66},
             "checks": [head_is("與"),
                        has_text("compounds listed", ".compounds .cpd-hangul", "여당"),

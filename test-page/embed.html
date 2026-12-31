@@ -2902,7 +2902,7 @@
     check("the settings view ends with exactly one about line",
       aboutBlocks.length === 1 &&
       aboutBlocks[0] === byId("okp-view-settings").querySelector(".settings-body").lastElementChild &&
-      /^Okpyeon\. Data from English Wiktionary and Urimalsaem, CC BY-SA\. /.test(aboutLine.textContent) &&
+      /^Okpyeon\. Data from Wiktionary, Urimalsaem, JMdict and others, CC BY-SA\. /.test(aboutLine.textContent) &&
       !/\d/.test(aboutLine.textContent.replace("GitHub", "")),
       JSON.stringify(aboutLine && aboutLine.textContent));
     var reviewLink = aboutBlocks[0].lastElementChild.querySelector(".about-link");
@@ -4072,7 +4072,7 @@
         settingsBody.querySelector('.settings-row[data-key="nativeWords"] .settings-label')
           .textContent === "고유어·외래어 검색" &&
         settingsGroups()[4].getAttribute("data-group") === "Anki 내보내기" &&
-        aboutText() === "옥편. 자료: 영어 위키낱말사전, 우리말샘 (CC BY-SA). GitHub ↗",
+        aboutText() === "옥편. 자료: 위키낱말사전, 우리말샘, JMdict 등 (CC BY-SA). GitHub ↗",
         JSON.stringify(aboutText()));
       check("a storage change that says nothing about the language reads as English",
         (await sidebar.handleStorageChanged({ okpSaved: { newValue: 1 } }, "local")) === false &&
