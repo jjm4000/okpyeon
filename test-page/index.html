@@ -1065,7 +1065,7 @@
       api.queryAll(".glosses").length === 0 && api.queryAll(".compounds").length === 0 &&
       api.queryAll(".label").length === 0);
     check("reading-only card text is exactly glyph + eum + the card actions",
-      api.panelText() === "朞기☆Wiktionary ↗", JSON.stringify(api.panelText()));
+      api.panelText() === "朞기Wiktionary ↗", JSON.stringify(api.panelText()));
 
     // --- ADDENDUM: Wiktionary links --------------------------------------
     var WIKI = "https://en.wiktionary.org/wiki/";
@@ -1090,9 +1090,11 @@
     check("link opens in a new tab with rel=noopener noreferrer",
       charLink.target === "_blank" && /\bnoopener\b/.test(charLink.rel) &&
       /\bnoreferrer\b/.test(charLink.rel), charLink.target + " / " + charLink.rel);
-    check("link lives in the card head, last (so chips/hedge can't collide)",
-      charLink.parentNode.classList.contains("head") &&
-      charLink.parentNode.lastChild === charLink);
+    check("link is the last of the card's actions, which end its head",
+      charLink.parentNode.classList.contains("headacts") &&
+      charLink.parentNode.lastChild === charLink &&
+      charLink.parentNode.parentNode.classList.contains("head") &&
+      charLink.parentNode.parentNode.lastChild === charLink.parentNode);
     (function () {
       var cardBox = api.queryAll(".card")[0].getBoundingClientRect();
       var linkBox = charLink.getBoundingClientRect();
@@ -2024,8 +2026,12 @@
 
     api.hide();
     api.showAt(anchor, fake.__lookup("국민").matches);
-    check("panel advertises a native resize handle",
-      api.panelStyle("resize") === "both", api.panelStyle("resize"));
+    var gripEl = api.query(".card").getRootNode().querySelector(".panel + .grip");
+    check("a drawn grip marks the resize corner and takes no clicks",
+      !!gripEl && getComputedStyle(gripEl).pointerEvents === "none" &&
+      Math.abs(gripEl.getBoundingClientRect().right - api.hostRect().right) <= 2 &&
+      Math.abs(gripEl.getBoundingClientRect().bottom - api.hostRect().bottom) <= 2 &&
+      api.panelStyle("resize") === "none", api.panelStyle("resize"));
     check("panel starts at the default size and is not user-sized",
       !api.isUserSized() && Math.abs(api.panelSize().width - 340) < 2,
       JSON.stringify(api.panelSize()));
@@ -2261,11 +2267,11 @@
         bubbles: true, composed: true, cancelable: true, clientX: x, clientY: y
       }));
     }
-    pressPanel(corner.x, corner.y);
-    check("pressing the resize handle does not dismiss the popup",
+    api.dragResize(corner.x, corner.y, [[4, 4]]);
+    check("dragging the resize corner does not dismiss the popup",
       api.isVisible(), "visible=" + api.isVisible());
-    check("pressing the handle arms the drag guard", api.isResizing());
-    releasePanel(corner.x + 40, corner.y + 40);
+    check("dragging the corner arms the drag guard", api.isResizing());
+    releasePanel(corner.x + 4, corner.y + 4);
     api.queryAll(".reading-row")[0].click();   // the click that ends the drag
     await wait(120);
     check("the click ending a drag does not trigger row navigation",
@@ -2278,6 +2284,30 @@
     await wait(120);
     check("the very next click navigates normally",
       api.viewDepth() === depthBeforeDrag + 1, "depth=" + api.viewDepth());
+
+    // A click in the corner without a drag is for what is under it, and leaves
+    // the size alone: the popup used to keep that height for every later card.
+    api.resetPanelSize();
+    api.showAt(anchor, fake.__lookup("국").matches);
+    corner = api.resizeCorner();
+    pressPanel(corner.x, corner.y);
+    window.dispatchEvent(new MouseEvent("mousemove", {   // a hand is never quite still
+      bubbles: true, clientX: corner.x + 1, clientY: corner.y + 1, buttons: 1
+    }));
+    releasePanel(corner.x + 1, corner.y + 1);
+    check("a plain click in the corner does not size the popup",
+      !api.isUserSized() && !api.isResizing(), JSON.stringify(api.panelSize()));
+    api.queryAll(".reading-row")[0].click();
+    await wait(120);
+    check("and the row under it opens", api.viewDepth() === 2, "depth=" + api.viewDepth());
+    // The button went up where no event of it arrived, as over a frame.
+    api.showAt(anchor, fake.__lookup("국").matches);
+    corner = api.resizeCorner();
+    pressPanel(corner.x, corner.y);
+    window.dispatchEvent(new MouseEvent("mousemove", {
+      bubbles: true, clientX: corner.x + 60, clientY: corner.y + 60, buttons: 0
+    }));
+    check("moving with no button down does not size the popup", !api.isUserSized());
 
     // A mousedown away from the corner is an ordinary interaction.
     api.showAt(anchor, fake.__lookup("국").matches);
@@ -3231,7 +3261,7 @@
       !!wordStar && !!charStar && wordStar.className.indexOf("save") === 0);
     check("stars are revealed once savedCheck answers, resting on ☆",
       !!wordStar && !wordStar.classList.contains("save--unknown") &&
-      wordStar.textContent === "☆" && wordStar.getAttribute("aria-pressed") === "false",
+      !fake.__starFilled(wordStar) && wordStar.getAttribute("aria-pressed") === "false",
       wordStar && wordStar.className + " " + wordStar.textContent);
     check("the whole render pass costs ONE savedCheck, carrying every key",
       store.checkCalls() === 1 &&
@@ -3243,7 +3273,7 @@
     wordStar.click();
     await wait(60);
     check("clicking flips the star to ★ and saves the word's canonical spelling",
-      wordStar.textContent === "★" && wordStar.classList.contains("save--on") &&
+      fake.__starFilled(wordStar) && wordStar.classList.contains("save--on") &&
       wordStar.getAttribute("aria-pressed") === "true" &&
       store.state().items.length === 1 &&
       store.state().items[0].kind === "word" && store.state().items[0].key === "國民",
@@ -3260,7 +3290,7 @@
     escape();
     await wait(30);
     check("Escape closes the bubble and LEAVES THE POPUP OPEN",
-      !api.saveBubble() && api.isVisible() && wordStar.textContent === "★",
+      !api.saveBubble() && api.isVisible() && fake.__starFilled(wordStar),
       "bubble=" + !!api.saveBubble() + " visible=" + api.isVisible());
     escape();
     await wait(30);
@@ -3271,12 +3301,12 @@
     await wait(60);
     wordStar = starFor(".card");
     check("the saved word comes back ★ on a fresh render",
-      wordStar.textContent === "★" && wordStar.classList.contains("save--on"),
+      fake.__starFilled(wordStar) && wordStar.classList.contains("save--on"),
       wordStar.className);
     wordStar.click();
     await wait(60);
     check("unsaving clears the item and shows NO bubble",
-      wordStar.textContent === "☆" && !api.saveBubble() &&
+      !fake.__starFilled(wordStar) && !api.saveBubble() &&
       store.state().items.length === 0,
       JSON.stringify(store.state().items));
 
@@ -3337,7 +3367,7 @@
     var syncWordStar = api.query(".card .save");
     var syncCharStar = api.queryAll(".component-list > .card.component .save")[1];
     check("test setup: both stars render unsaved",
-      syncWordStar.textContent === "☆" && syncCharStar.textContent === "☆");
+      !fake.__starFilled(syncWordStar) && !fake.__starFilled(syncCharStar));
 
     // Saved somewhere else entirely — no click here, no re-render here.
     await fake.sendMessage({ type: "savedToggle", kind: "word", key: "國民" });
@@ -3345,7 +3375,7 @@
     var callsBefore = store.checkCalls();
     await syncStars();
     check("a save made elsewhere flips the rendered stars in place",
-      syncWordStar.textContent === "★" && syncCharStar.textContent === "★" &&
+      fake.__starFilled(syncWordStar) && fake.__starFilled(syncCharStar) &&
       syncWordStar.getAttribute("aria-pressed") === "true" &&
       syncWordStar.classList.contains("save--on") &&
       api.query(".card .save") === syncWordStar,   // the same node, not a redraw
@@ -3358,9 +3388,9 @@
     await fake.sendMessage({ type: "savedToggle", kind: "word", key: "國民" });
     await syncStars();
     check("an unsave made elsewhere flips them back",
-      syncWordStar.textContent === "☆" &&
+      !fake.__starFilled(syncWordStar) &&
       syncWordStar.getAttribute("aria-pressed") === "false" &&
-      syncCharStar.textContent === "★",
+      fake.__starFilled(syncCharStar),
       syncWordStar.textContent + syncCharStar.textContent);
 
     // Stars from a view that has been replaced must not linger in the registry.
@@ -3381,12 +3411,12 @@
     check("test setup: the save opened a bubble", !!api.saveBubble());
     await syncStars();
     check("a sync that confirms the current state leaves the bubble alone",
-      !!api.saveBubble() && bubbleStar.textContent === "★",
+      !!api.saveBubble() && fake.__starFilled(bubbleStar),
       "bubble=" + !!api.saveBubble());
     await fake.sendMessage({ type: "savedToggle", kind: "word", key: "國民" });
     await syncStars();
     check("a sync that flips the bubbled star closes the bubble with it",
-      !api.saveBubble() && bubbleStar.textContent === "☆",
+      !api.saveBubble() && !fake.__starFilled(bubbleStar),
       "bubble=" + !!api.saveBubble() + " star=" + bubbleStar.textContent);
 
     api.hide();
@@ -4203,7 +4233,7 @@
     // savedCheck, and the word's star saves 加工 as its own card would.
     var ntvStar = ntvWordHead.querySelector(".save");
     check("the nested stars are revealed by the render pass, resting on ☆, its savedCheck carrying the nested identities",
-      !ntvStar.classList.contains("save--unknown") && ntvStar.textContent === "☆" &&
+      !ntvStar.classList.contains("save--unknown") && !fake.__starFilled(ntvStar) &&
       api.queryAll(".card.native .save").length === 5 &&
       store.lastCheckKeys().join(",") === "n:가공되다,w:加工,c:加,c:工,n:되다",
       ntvStar.className + " " + (store.lastCheckKeys() || []).join(","));
@@ -4214,16 +4244,17 @@
       return store.state().items.some(function (it) { return it.kind === kind && it.key === key; });
     }
     check("the nested star saves 加工 through the saved-words path, bubble anchored in the nested head",
-      ntvStar.textContent === "★" && ntvStar.classList.contains("save--on") &&
+      fake.__starFilled(ntvStar) && ntvStar.classList.contains("save--on") &&
       store.state().items.length === ntvSavedBefore + 1 && savedHas("word", "加工") &&
-      !!api.saveBubble() && api.saveBubble().parentNode === ntvWordHead,
+      !!api.saveBubble() &&
+      api.saveBubble().parentNode === ntvWordHead.querySelector(".headacts"),
       JSON.stringify(store.state().items));
     escape();
     await wait(30);
     ntvStar.click();
     await wait(60);
     check("...and unsaves it again, leaving the store as it was",
-      ntvStar.textContent === "☆" && !savedHas("word", "加工") &&
+      !fake.__starFilled(ntvStar) && !savedHas("word", "加工") &&
       store.state().items.length === ntvSavedBefore && api.isVisible(),
       JSON.stringify(store.state().items));
     // Chips and rows on the nested card behave as on a lead word card.
@@ -5235,7 +5266,8 @@
         Array.prototype.slice.call(koBubble.querySelector(".savebubble-folder").options).pop()
           .textContent === "새 폴더…" &&
         starFor(".card").title === "저장됨" &&
-        starFor(".card").getAttribute("aria-label") === "國民 저장 취소",
+        starFor(".card").getAttribute("aria-label") === "國民 저장" &&
+        starFor(".card").getAttribute("aria-pressed") === "true",
         koBubble && koBubble.textContent);
       sweepView("국민 bubble");
       var koFolderSel = koBubble.querySelector(".savebubble-folder");
@@ -6066,6 +6098,502 @@
     hostile.remove();
     api.hide();
     getSelection().removeAllRanges();
+
+    // --- Only the reader drives the popup, and what a page can read of it ----
+    api.setSettings(null);
+    api.hide();
+    api.setRealInputOnly(true);
+    var callsMade = fake.__calls;
+    selectReadingSyllable();
+    key("keyup", "a");
+    document.dispatchEvent(new Event("selectionchange"));
+    await wait(450);
+    check("real input: what a script selects and clicks looks nothing up and opens nothing",
+      !api.isVisible() && fake.__calls === callsMade, "calls " + callsMade + " → " + fake.__calls);
+    api.setRealInputOnly(false);
+    selectReadingSyllable();
+    await wait(60);
+    api.setRealInputOnly(true);
+    key("keydown", "Escape");
+    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    document.dispatchEvent(new Event("scroll"));
+    check("real input: nor do a script's events close it", api.isVisible());
+    api.setRealInputOnly(false);
+
+    store.reset();
+    api.showAt(anchor, fake.__lookup("國民").matches, "國民");
+    await wait(60);
+    function starSeen(star) {
+      var box = star.getBoundingClientRect();
+      var drawing = star.querySelector("svg").outerHTML;
+      return [star.textContent, drawing, box.left, box.top, box.width, box.height,
+        star.getAttribute("aria-label"), api.hostRect().height].join("|");
+    }
+    var pageStar = api.query(".head .save");
+    var unsavedStar = starSeen(pageStar);
+    pageStar.click();
+    await wait(60);
+    key("keydown", "Escape");   // the bubble's
+    var savedStar = starSeen(pageStar);
+    check("saved words: a filled star has the same text, drawing, name, size and place as a hollow one",
+      fake.__starFilled(pageStar) && savedStar === unsavedStar && pageStar.textContent === "" &&
+      pageStar.getAttribute("aria-label") === "Save 國民", unsavedStar + " then " + savedStar);
+    getSelection().removeAllRanges();
+    check("saved words: the page can search the card's text and finds no star in it",
+      window.find("citizens of a nation", false, false, true) &&
+      !window.find("★", false, false, true) && !window.find("☆", false, false, true));
+    getSelection().removeAllRanges();
+
+    // The save bubble's width does not tell how long a folder's name is.
+    api.showAt(anchor, fake.__lookup("學").matches, "學");
+    await wait(60);
+    api.query(".head .save").click();
+    await wait(60);
+    var shortNames = api.saveBubble().getBoundingClientRect().width;
+    var folderList = api.saveBubble().querySelector(".savebubble-folder");
+    folderList.options[0].textContent = "A folder with a very long name indeed, longer than the popup is wide";
+    check("saved words: the save bubble is as wide whatever the folders are called",
+      api.saveBubble().getBoundingClientRect().width === shortNames, String(shortNames));
+    folderList.value = "okp:new-folder";
+    folderList.dispatchEvent(new Event("change", { bubbles: true }));
+    var foldersBefore = store.state().folders.length;
+    api.saveBubble().querySelector(".savebubble-name").value = "  ";
+    api.saveBubble().querySelector(".savebubble-create").click();
+    await wait(30);
+    check("a folder without a name: the popup says so in the interface's language and sends nothing",
+      api.saveBubble().querySelector(".savebubble-error").textContent === "A folder needs a name." &&
+      store.state().folders.length === foldersBefore,
+      api.saveBubble().querySelector(".savebubble-error").textContent);
+    key("keydown", "Escape");   // the bubble's
+    store.reset();
+
+    // --- Fonts: nothing a page can define ------------------------------------
+    var sheet = new CSSStyleSheet();
+    sheet.replaceSync(api.stylesheet);
+    var rules = [];
+    (function walk(list, media) {
+      Array.prototype.forEach.call(list, function (rule) {
+        if (rule.cssRules && rule.cssRules.length && !rule.selectorText) {
+          walk(rule.cssRules, rule.conditionText || rule.name || "");
+        } else if (rule.selectorText) rules.push({ media: media, rule: rule });
+      });
+    })(sheet.cssRules, "");
+    var families = {};
+    rules.forEach(function (r) {
+      var list = r.rule.style.fontFamily;
+      if (list) list.split(",").forEach(function (name) { families[name.trim()] = 1; });
+    });
+    check("fonts: the popup names only the browser's own fonts and its private ones",
+      rules.length > 200 && Object.keys(families).sort().join(",") ===
+        "inherit,initial,okpyeon-han,okpyeon-ko,sans-serif,system-ui", Object.keys(families).join(","));
+    var ourFaces = Array.from(document.fonts).filter(function (f) { return /okpyeon-/.test(f.family); });
+    check("fonts: the private ones are fonts of the reader's system, four faces added once",
+      ourFaces.length === 4, ourFaces.map(function (f) { return f.family + " " + f.status; }).join(","));
+
+    // --- Focus and high contrast ----------------------------------------------
+    var hiddenFocus = rules.filter(function (r) {
+      return /:focus/.test(r.rule.selectorText) && !/outline: 2px solid/.test(r.rule.cssText);
+    });
+    check("focus: every control shows it with an outline, which high contrast keeps",
+      hiddenFocus.length === 0, hiddenFocus.map(function (r) { return r.rule.selectorText; }).join(" ; "));
+    var chosen = rules.filter(function (r) {
+      return /forced-colors/.test(r.media) && r.rule.selectorText === ".spell-chip.sel";
+    })[0];
+    check("high contrast: the chosen spelling takes the system's color for a chosen thing",
+      !!chosen && /^highlight$/i.test(chosen.rule.style.backgroundColor) &&
+      /^highlighttext$/i.test(chosen.rule.style.color));
+    check("print: the popup is not on paper", rules.filter(function (r) {
+      return r.media === "print" && r.rule.style.display === "none";
+    }).map(function (r) { return r.rule.selectorText; }).join(",") === ".panel:not(.embed),.grip");
+
+    // --- Contrast: every text on every background it stands on ---------------
+    // Each view is drawn again in both color schemes, once as it is and once
+    // with all its rows hovered, and each text is measured against what is
+    // painted behind it.
+    var schemeHosts = ["light", "dark"].map(function (scheme) {
+      var box = document.createElement("div");
+      box.style.cssText = "position:absolute;left:0;top:0;width:340px;color-scheme:" + scheme;
+      document.body.appendChild(box);
+      var root = box.attachShadow({ mode: "open" });
+      var style = document.createElement("style");
+      style.textContent = api.stylesheet
+        .replace(/\(prefers-color-scheme: dark\)/g, scheme === "dark" ? "all" : "not all")
+        .replace(/\.(reading-row|part-row|entry-row\.nav|chip\.nav|spell-chip):hover(?=[ ,{])/g, ".hovered .$1") +
+        ".view, .flash { animation: none !important; }";
+      root.appendChild(style);
+      return { scheme: scheme, box: box, root: root };
+    });
+    var canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    function rgba(color) {
+      canvas.clearRect(0, 0, 1, 1);
+      canvas.fillStyle = color;
+      canvas.fillRect(0, 0, 1, 1);
+      return Array.from(canvas.getImageData(0, 0, 1, 1).data);
+    }
+    function over(top, under) {
+      var a = top[3] / 255;
+      return [0, 1, 2].map(function (i) { return top[i] * a + under[i] * (1 - a); }).concat(255);
+    }
+    function luminance(c) {
+      return [0.2126, 0.7152, 0.0722].reduce(function (sum, weight, i) {
+        var v = c[i] / 255;
+        return sum + weight * (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+      }, 0);
+    }
+    var weak = {};
+    var measured = 0;
+    function measureContrast(what) {
+      var shown = (api.query(".view") || api.query(".siteoff")).getRootNode().querySelector(".panel");
+      schemeHosts.forEach(function (h) {
+        [false, true].forEach(function (hovered) {
+          var copy = shown.cloneNode(true);
+          copy.style.cssText = "position:static";
+          var wrap = document.createElement("div");
+          if (hovered) wrap.className = "hovered";
+          wrap.appendChild(copy);
+          h.root.appendChild(wrap);
+          var walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            var node = walker.currentNode.parentElement;
+            if (!walker.currentNode.data.trim() || node.closest("option, [hidden]")) continue;
+            var layers = [];
+            var opacity = 1;
+            for (var up = node; up && up !== wrap; up = up.parentElement) {
+              var look = getComputedStyle(up);
+              layers.unshift(rgba(look.backgroundColor));
+              opacity *= parseFloat(look.opacity);
+            }
+            var under = layers.reduce(function (paint, layer) { return over(layer, paint); },
+              h.scheme === "dark" ? [0, 0, 0, 255] : [255, 255, 255, 255]);
+            var ink = rgba(getComputedStyle(node).color);
+            ink[3] *= opacity;
+            var a = luminance(over(ink, under)), b = luminance(under);
+            var ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+            measured++;
+            if (ratio < 4.5) {
+              weak[h.scheme + (hovered ? " hovered" : "") + " ." + node.className + " " + ratio.toFixed(2)] = what;
+            }
+          }
+          wrap.remove();
+        });
+      });
+    }
+    api.setSettings({ nativeWords: true, jaReadings: true, zhReadings: true });
+    for (var text of ["국민", "학생", "學", "사기", "가장", "국", "가공되다", "하늘", "靴", "沙器", "먹었어", "크리스마스", "무리", "明日"]) {
+      var answer = await sendNative(text);
+      api.showAt(anchor, answer.matches || [], text, null, answer.nativeMatches);
+      await wait(40);
+      api.queryAll(".madeof-row").forEach(function (row) { row.click(); });
+      if (api.isVisible()) measureContrast(text);
+      if (text === "국민") {
+        api.query(".head .save").click();
+        await wait(40);
+        measureContrast("save bubble");
+        key("keydown", "Escape");   // the bubble's
+        api.query(".menu-button").click();
+        measureContrast("menu");
+        api.query(".menu-site").click();
+        await wait(60);
+        measureContrast("site turned off");
+      } else if (text === "학생") {
+        api.query(".usedin-row").click();
+        await wait(60);
+        measureContrast("used in");
+      }
+    }
+    store.reset();
+    siteStore.reset();
+    schemeHosts.forEach(function (h) { h.box.remove(); });
+    check("contrast: every text is at least 4.5:1, light and dark, hovered or not",
+      measured > 1500 && Object.keys(weak).length === 0, measured + " measured; " +
+      Object.keys(weak).slice(0, 12).map(function (k) { return k + " (" + weak[k] + ")"; }).join("; "));
+
+    // --- Card heads: no word is broken that fits on a line ---------------------
+    function longNative(hanja, hangul, tail, pos) {
+      return [{ kind: "native", word: hangul + tail, pos: pos, glosses: ["x"], origin: "hybrid", parts: [
+        { hanja: hanja, hangul: hangul, glosses: [] }, { hangul: tail, glosses: [] }] }];
+    }
+    function linesOf(node) {
+      var range = document.createRange();
+      range.selectNodeContents(node);
+      return linesIn(range);
+    }
+    function linesIn(range) {
+      var middles = [];
+      Array.prototype.forEach.call(range.getClientRects(), function (r) {
+        var middle = (r.top + r.bottom) / 2;
+        if (r.width > 1 && !middles.some(function (m) { return Math.abs(m - middle) < 8; })) middles.push(middle);
+      });
+      return middles.length;
+    }
+    var headFaults = [];
+    var headsSeen = 0;
+    function lookAtHeads(what) {
+      var panelNode = api.query(".view").getRootNode().querySelector(".panel");
+      for (var width = 280; width <= 700; width += 20) {
+        panelNode.style.maxWidth = "none";
+        panelNode.style.width = width + "px";
+        api.queryAll(".head").forEach(function (head) {
+          headsSeen++;
+          var room = head.getBoundingClientRect();
+          var acts = head.querySelector(".headacts").getBoundingClientRect();
+          Array.prototype.forEach.call(
+            head.querySelectorAll(".surface, .hangul, .hybrid-spelling, .native-meta"), function (part) {
+              var box = part.getBoundingClientRect();
+              var chars = Array.from(part.textContent).length * parseFloat(getComputedStyle(part).fontSize) * 1.1;
+              if (linesOf(part) > 1 && chars < room.width) headFaults.push(what + " " + width + " breaks " + part.className);
+              if (box.right > room.right + 1 ||
+                  (box.right > acts.left + 1 && box.top < acts.bottom && box.bottom > acts.top)) {
+                headFaults.push(what + " " + width + " runs into something: " + part.className);
+              }
+            });
+        });
+      }
+      panelNode.style.removeProperty("width");
+      panelNode.style.removeProperty("max-width");
+    }
+    for (var headLanguage of ["en", "ko"]) {
+      api.setSettings({ language: headLanguage, nativeWords: true });
+      await wait(60);
+      [["不可能", "불가능", "하다", "adj"], ["自然", "자연", "스럽다", "adj"], ["民主化", "민주화", "되다", "verb"]]
+        .forEach(function (w) {
+          api.showAt(anchor, [], w[1] + w[2], null, longNative(w[0], w[1], w[2], w[3]));
+          if (api.query(".hybrid-spelling").textContent !== w[0] + w[2]) headFaults.push("no mixed spelling");
+          lookAtHeads(headLanguage + " " + w[1] + w[2]);
+        });
+      for (var headText of ["국민", "學", "하늘", "크리스마스", "가공되다"]) {
+        var headAnswer = await sendNative(headText);
+        api.showAt(anchor, headAnswer.matches || [], headText, null, headAnswer.nativeMatches);
+        lookAtHeads(headLanguage + " " + headText);
+      }
+    }
+    check("heads: at every width from 280 to 700 px, in both languages, no part of a head breaks or overlaps",
+      headsSeen > 400 && headFaults.length === 0, headsSeen + " heads; " + headFaults.slice(0, 6).join("; "));
+    api.setSettings(null);
+    await wait(60);
+
+    // --- A character beside a word leads with the reading the word uses -------
+    function charMatch(ch, names, glosses, ko) {
+      return { kind: "char", surface: ch, canonical: ch, eumhun: names.map(function (n) {
+        return { hun: n.split(" ").slice(0, -1).join(" "), eum: n.split(" ").pop() };
+      }), readings: names.map(function (n) { return n.split(" ").pop(); }), glosses: glosses,
+        compounds: [], ko: ko };
+    }
+    function wordOf(hanja, hangul) {
+      return { kind: "word", surface: hangul, canonical: hanja, hangul: hangul, glosses: ["x"],
+        chars: Array.from(hanja) };
+    }
+    function rowsFor(hanja, hangul, chars) {
+      api.showAt(anchor, [wordOf(hanja, hangul)].concat(chars), hangul);
+      return api.queryAll(".char-rows .reading-row").map(function (row) { return row.textContent; });
+    }
+    var turtle = charMatch("龜", ["거북 귀", "땅 이름 구", "터질 균"], ["tortoise; turtle", "crack"],
+      { d: ["파충강 거북목의 동물."], s: 1 });
+    var music = charMatch("樂", ["노래 악", "즐길 락"], ["music"]);
+    var notChar = charMatch("不", ["아닐 불", "아닐 부"], ["not"]);
+    api.setWordLayout("rows");
+    var crackRow = rowsFor("龜裂", "균열", [turtle])[0];
+    check("word rows: 龜 in 균열 leads with 터질 균, and the turtle's meaning is left out",
+      crackRow === "龜터질 균 · 거북 귀 · 땅 이름 구", crackRow);
+    check("word rows: in 귀갑 it is the turtle, meaning and all",
+      rowsFor("龜甲", "귀갑", [turtle])[0] === "龜거북 귀 · 땅 이름 구 · 터질 균  tortoise; turtle",
+      rowsFor("龜甲", "귀갑", [turtle])[0]);
+    check("word rows: a reading in its word-initial form is still that reading (樂 in 낙원 is 락)",
+      rowsFor("樂園", "낙원", [music])[0] === "樂즐길 락 · 노래 악", rowsFor("樂園", "낙원", [music])[0]);
+    check("word rows: two readings under one name share its meaning (不 in 부족)",
+      rowsFor("不足", "부족", [notChar])[0] === "不아닐 부 · 아닐 불  not", rowsFor("不足", "부족", [notChar])[0]);
+    api.setSettings({ language: "ko" });
+    await wait(60);
+    check("word rows: the same for the Korean definitions",
+      rowsFor("龜裂", "균열", [turtle])[0] === "龜터질 균 · 거북 귀 · 땅 이름 구" &&
+      rowsFor("龜甲", "귀갑", [turtle])[0].indexOf("파충강") > 0, rowsFor("龜裂", "균열", [turtle])[0]);
+    api.setSettings(null);
+    await wait(60);
+    api.setWordLayout("full");
+    rowsFor("龜裂", "균열", [turtle]);
+    check("word chips: a chip leads with the word's reading too, and the character's own card keeps its order",
+      api.query(".chip-text").textContent === "터질 균 · 거북 귀 · 땅 이름 구" &&
+      api.query(".card.component .eumhun").textContent.indexOf("거북 귀") === 0,
+      api.query(".chip-text").textContent);
+
+    // --- Lines end between Korean words ----------------------------------------
+    api.setSettings({ language: "ko" });
+    await wait(60);
+    api.resizePanel(280, 220);
+    var koreanText = "사람의 팔목 끝에 달린 부분. 손등, 손바닥, 손목으로 나뉘며 그 끝에 다섯 개의 손가락이 있어 무엇을 만지거나 잡는다.";
+    api.showAt(anchor, [charMatch("手", ["손 수"], ["hand"], { d: [koreanText], s: 1 })], "手");
+    var koreanGloss = api.query(".gloss-text");
+    var clampedLines = linesOf(koreanGloss);
+    var clampedBox = koreanGloss.getBoundingClientRect().height;
+    koreanGloss.classList.add("expanded");
+    var letters = koreanGloss.firstChild;
+    var broken = [];
+    for (var at = 1; at < letters.data.length; at++) {
+      var pair = document.createRange();
+      pair.setStart(letters, at - 1);
+      pair.setEnd(letters, at + 1);
+      if (/^[가-힣]{2}$/.test(pair.toString()) && linesIn(pair) > 1) broken.push(pair.toString());
+    }
+    check("wrapping: a Korean definition breaks at its spaces and still clamps to two lines",
+      broken.length === 0 && linesOf(koreanGloss) > 2 && clampedBox < 2.5 * 19, broken.join(",") + " box " + clampedBox);
+    var runs = ["무궁화꽃이피었습니다".repeat(6), "漢".repeat(60), "だいかんみんこく".repeat(8), "Donaudampfschifffahrts".repeat(5)];
+    var outside = runs.filter(function (run) {
+      api.showAt(anchor, [charMatch("手", ["손 수"], [run], { d: [run], s: 1 })], "手");
+      var gloss = api.query(".gloss-text");
+      gloss.classList.add("expanded");
+      return gloss.scrollWidth > gloss.clientWidth + 1 || linesOf(gloss) < 2 ||
+        gloss.getBoundingClientRect().right > api.hostRect().right;
+    });
+    check("wrapping: at 280 px a run with no spaces still wraps inside the card",
+      outside.length === 0, outside.join(" ; ").slice(0, 80));
+    api.resetPanelSize();
+    api.setSettings(null);
+    await wait(60);
+
+    // --- Language and names for screen readers -------------------------------
+    api.setSettings({ nativeWords: true, jaReadings: true, zhReadings: true });
+    var soy = fake.__lookup("국민").matches;
+    var sino = await fake.sendMessage({ type: "lookup", text: "學", sino: true });
+    api.showAt(anchor, sino.matches, "學");
+    function langOf(sel) {
+      var node = api.query(sel);
+      return node && node.closest("[lang]").lang;
+    }
+    check("lang: hanja and hangul are Korean, kana Japanese, pinyin Chinese in Latin letters, the rest English",
+      langOf(".surface") === "ko" && langOf(".hun") === "ko" && langOf(".kana") === "ja" &&
+      langOf(".sino-reading:not(.kana)") === "zh-Latn" && langOf(".gloss-text") === "en" &&
+      langOf(".label") === "en",
+      [".surface", ".hun", ".kana", ".sino-reading:not(.kana)", ".gloss-text", ".label"].map(langOf).join(","));
+    var origins = ["native", "loan", "hybrid", ""].map(function (origin) {
+      api.showAt(anchor, soy, "국민", null, [{ kind: "native", word: "국민", pos: "noun",
+        glosses: ["x"], origin: origin || undefined }]);
+      return api.query(".samesound-row").getAttribute("aria-label");
+    });
+    check("Same sound rows: the name says the origin the entry has",
+      origins.join(" ; ") === "국민, native: x ; 국민, loan: x ; 국민, hybrid: x ; 국민: x", origins.join(" ; "));
+
+    // Escape gives the focus back to what had it.
+    var field = document.createElement("button");
+    document.body.appendChild(field);
+    selectReadingSyllable();
+    await wait(60);
+    field.focus({ preventScroll: true });   // a scroll would close the popup
+    api.query(".reading-row").focus();
+    var insideFocus = document.activeElement === hostEl;
+    key("keydown", "Escape");
+    check("focus: Escape inside the popup gives the focus back to what had it",
+      insideFocus && !api.isVisible() && document.activeElement === field,
+      insideFocus + " " + document.activeElement.nodeName);
+    field.remove();
+
+    // --- Text a page writes letter by letter ------------------------------------
+    async function selectText(text) {
+      var line = document.createElement("p");
+      line.textContent = text;
+      document.body.appendChild(line);
+      getSelection().selectAllChildren(line);
+      window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      await wait(60);
+      var shown = api.isVisible();
+      line.remove();
+      await wait(400);   // the selection went with it
+      return shown;
+    }
+    api.hide();
+    var decomposed = await selectText("국민".normalize("NFD"));
+    check("decomposed hangul opens the word it spells", decomposed && fake.__lastText === "국민", fake.__lastText);
+
+    // --- The host on the page -----------------------------------------------------
+    var topLayer = typeof HTMLElement.prototype.showPopover === "function";
+    selectReadingSyllable();
+    await wait(60);
+    check("placement: the popup stands in the browser's top layer",
+      !topLayer || hostEl.matches(":popover-open"));
+    hostEl.style.setProperty("--darkreader-inline-bgcolor", "#111");
+    await wait(20);
+    check("host: a custom property, as dark mode extensions set, changes nothing", api.isVisible());
+    hostEl.style.setProperty("opacity", "0", "important");
+    await wait(20);
+    check("host: a page that makes the popup invisible gets it taken away", !api.isVisible());
+    selectReadingSyllable();
+    await wait(60);
+    check("host: and the next one is dressed anew", api.isVisible() && getComputedStyle(hostEl).opacity === "1");
+    var trap = document.createElement("div");
+    trap.style.cssText = "transform:translate(300px,200px)";
+    document.body.appendChild(trap);
+    trap.appendChild(hostEl);
+    await wait(20);
+    check("host: moved to another place in the page, it is taken away too", !api.isVisible());
+    trap.remove();
+
+    // Inside a dialog that moves or clips what it holds, and in a popover.
+    async function placedIn(box, open) {
+      box.textContent = "국민";
+      document.body.appendChild(box);
+      open(box);
+      getSelection().selectAllChildren(box);
+      window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      await wait(60);
+      var r = api.hostRect(), word = getSelection().getRangeAt(0).getBoundingClientRect();
+      var hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height - 12);
+      var ok = api.isVisible() && hit === hostEl && Math.abs(r.left - word.left) < 40 &&
+        (r.top >= word.bottom - 1 || r.bottom <= word.top + 1) && r.right <= vw && r.bottom <= vh && r.top >= 0;
+      var seen = Math.round(r.left) + "," + Math.round(r.top) + " word " + Math.round(word.left) + "," + Math.round(word.bottom) +
+        " " + (hit && hit.nodeName);
+      api.hide();
+      box.remove();
+      return ok ? "" : seen;
+    }
+    if (topLayer) {
+      var movedDialog = document.createElement("dialog");
+      movedDialog.style.cssText = "position:fixed;top:50%;left:50%;margin:0;width:260px;height:60px;" +
+        "overflow:hidden;transform:translate(-50%,-50%);backdrop-filter:blur(2px)";
+      var inDialog = await placedIn(movedDialog, function (d) { d.showModal(); });
+      check("placement: in a moved and clipping dialog the popup is beside the word, whole and clickable",
+        inDialog === "", inDialog);
+      var pop = document.createElement("div");
+      pop.setAttribute("popover", "auto");
+      pop.style.cssText = "margin:0;left:80px;top:80px;width:300px;height:200px";
+      var inPopover = await placedIn(pop, function (d) { d.showPopover(); });
+      check("placement: beside a word in the page's own popover it is on top of that", inPopover === "", inPopover);
+    }
+    document.documentElement.style.zoom = "1.5";
+    var zoomWord = document.createElement("p");
+    zoomWord.style.cssText = "position:fixed;left:200px;top:100px;margin:0";
+    var inZoom = await placedIn(zoomWord, function () {});
+    selectReadingSyllable();
+    document.documentElement.style.zoom = "";
+    check("placement: a page that zooms itself neither scales the popup nor moves it off the word",
+      inZoom === "", inZoom);
+    api.hide();
+
+    // --- A frame nobody looks at costs nothing --------------------------------------
+    var idle = await openFrame("left:0;top:0;width:600px;height:400px",
+      "<span id=w>국민</span><script>" +
+      "var gets = 0, listeners = [], record = { nativeWords: false, offSites: ['" + pageHostName + "'] };" +
+      "var chrome = { storage: {" +
+      "  local: { get: function (k, done) { gets++; setTimeout(function () { done({ okpSettings: record }); }, 5); } }," +
+      "  onChanged: { addListener: function (f) { if (listeners.indexOf(f) < 0) listeners.push(f); }," +
+      "    removeListener: function (f) { listeners = listeners.filter(function (x) { return x !== f; }); } } } };" +
+      "</" + "script>");
+    var idleWin = idle.contentWindow;
+    await wait(50);
+    check("idle frames: at load no settings are read and no listener waits for changes",
+      idleWin.gets === 0 && idleWin.listeners.length === 0, idleWin.gets + " reads, " + idleWin.listeners.length);
+    var idleApi = await selectIn(idle);
+    check("idle frames: a site turned off holds from the first selection",
+      idleWin.gets > 0 && !idleApi.isVisible() && idleWin.__hanjaHoverTestRuntime.__calls === 0 &&
+      idleWin.listeners.length === 0);
+    idleWin.record = { nativeWords: true, offSites: [] };
+    await selectIn(idle);
+    check("idle frames: the settings are read again for the next selection, and changes heard while the popup is up",
+      idleApi.isVisible() && idleWin.listeners.length === 1 && idleWin.__hanjaHoverTestRuntime.__nativeCalls > 0,
+      idleApi.isVisible() + " " + idleWin.listeners.length);
+    idleApi.hide();
+    check("idle frames: and no longer once it is closed", idleWin.listeners.length === 0);
+    idle.remove();
+    siteStore.reset();   // the recent checks below start from nothing
 
     api.setSettings(null);
     // Two rows tapped before the first is answered: only the second opens.

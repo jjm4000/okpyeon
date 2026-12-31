@@ -674,7 +674,7 @@
     var embWordStar = embWord.querySelector(".head .save");
     var embCharStar = embWord.querySelector(".component-list > .card .save");
     check("the nested stars render revealed and unsaved",
-      !!embWordStar && !embWordStar.classList.contains("save--unknown") && embWordStar.textContent === "☆" &&
+      !!embWordStar && !embWordStar.classList.contains("save--unknown") && !fake.__starFilled(embWordStar) &&
       !!embCharStar && embCharStar.getAttribute("aria-label") === "Save 加",
       (embWordStar || {}).className + " " + (embCharStar || {}).className);
     embWordStar.click();
@@ -685,7 +685,7 @@
     var embSavedWord = embSavedItems.filter(function (it) { return it.kind === "word" && it.key === "加工"; })[0];
     var embSavedChar = embSavedItems.filter(function (it) { return it.kind === "char" && it.key === "加"; })[0];
     check("the nested stars save 加工 and 加 as the lead cards' stars would",
-      embWordStar.textContent === "★" && embCharStar.textContent === "★" &&
+      fake.__starFilled(embWordStar) && fake.__starFilled(embCharStar) &&
       !!embSavedWord && !!embSavedChar,
       JSON.stringify(embSavedItems));
     var embExport = await send({
@@ -705,7 +705,7 @@
     embCharStar.click();
     await wait(TAIL);
     check("...and unsave them again",
-      embWordStar.textContent === "☆" && embCharStar.textContent === "☆" &&
+      !fake.__starFilled(embWordStar) && !fake.__starFilled(embCharStar) &&
       !fake.__savedStore.state().items.some(function (it) { return it.key === "加工" || it.key === "加"; }),
       JSON.stringify(fake.__savedStore.state().items));
     embHanjaSeg.click();
@@ -1903,13 +1903,13 @@
     check("an answered star is revealed and resting on ☆",
       visibilityOf(wordStar) === "visible" &&
       !wordStar.classList.contains("save--unknown") &&
-      wordStar.textContent === "☆" && wordStar.getAttribute("aria-pressed") === "false",
+      !fake.__starFilled(wordStar) && wordStar.getAttribute("aria-pressed") === "false",
       wordStar.className + " visibility=" + visibilityOf(wordStar));
 
     wordStar.click();
     await wait(TAIL);
     check("clicking flips the star to ★ and saves the canonical spelling",
-      wordStar.textContent === "★" && wordStar.classList.contains("save--on") &&
+      fake.__starFilled(wordStar) && wordStar.classList.contains("save--on") &&
       wordStar.getAttribute("aria-pressed") === "true" &&
       store.state().items.length === 1 &&
       store.state().items[0].kind === "word" && store.state().items[0].key === "國民",
@@ -1936,7 +1936,7 @@
     check("saving from another card replaces the bubble: one at a time, always",
       api.queryAll(".savebubble").length === 1 &&
       api.saveBubble().parentNode === charStar.parentNode &&
-      charStar.textContent === "★" && store.state().items.length === 2 &&
+      fake.__starFilled(charStar) && store.state().items.length === 2 &&
       store.state().items[1].kind === "char" && store.state().items[1].key === "國",
       "bubbles=" + api.queryAll(".savebubble").length);
 
@@ -1944,7 +1944,7 @@
     await wait(TAIL);
     check("Escape closes the bubble, and in embed there is nothing else to close",
       !api.saveBubble() && api.isVisible() && api.cardCount() === 3 &&
-      charStar.textContent === "★",
+      fake.__starFilled(charStar),
       "bubble=" + !!api.saveBubble() + " visible=" + api.isVisible());
 
     var charStar2 = api.queryAll(".component-list > .card.component")[1]
@@ -1952,20 +1952,20 @@
     charStar2.click();
     await wait(TAIL);
     check("a second character saves and opens a bubble of its own",
-      !!api.saveBubble() && charStar2.textContent === "★" &&
+      !!api.saveBubble() && fake.__starFilled(charStar2) &&
       store.state().items.length === 3 && store.state().items[2].key === "民",
       JSON.stringify(store.state().items));
     document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
     await wait(TAIL);
     check("a mousedown outside dismisses the bubble and leaves the save standing",
-      !api.saveBubble() && charStar2.textContent === "★" &&
+      !api.saveBubble() && fake.__starFilled(charStar2) &&
       store.state().items.length === 3,
       "bubble=" + !!api.saveBubble());
 
     charStar2.click();
     await wait(TAIL);
     check("unsaving removes the item and shows NO bubble",
-      charStar2.textContent === "☆" && !charStar2.classList.contains("save--on") &&
+      !fake.__starFilled(charStar2) && !charStar2.classList.contains("save--on") &&
       !api.saveBubble() && store.state().items.length === 2,
       JSON.stringify(store.state().items));
 
@@ -1976,7 +1976,7 @@
     if (removeLink) removeLink.click();
     await wait(TAIL);
     check("the bubble's Remove undoes the save and closes the bubble with it",
-      !!removeLink && charStar2.textContent === "☆" &&
+      !!removeLink && !fake.__starFilled(charStar2) &&
       !charStar2.classList.contains("save--on") && !api.saveBubble() &&
       store.state().items.length === 2 &&
       !store.state().items.some(function (it) { return it.key === "民"; }),
@@ -1986,7 +1986,7 @@
     charStar2.click();
     await wait(TAIL);
     check("a refused toggle puts the star back and saves nothing",
-      charStar2.textContent === "☆" && !charStar2.classList.contains("save--on") &&
+      !fake.__starFilled(charStar2) && !charStar2.classList.contains("save--on") &&
       charStar2.getAttribute("aria-pressed") === "false" &&
       !api.saveBubble() && store.state().items.length === 2,
       charStar2.className + " " + JSON.stringify(store.state().items));
@@ -2024,14 +2024,14 @@
     var syncWordStar = starIn(".card");
     var syncCharStar = api.queryAll(".component-list > .card.component .save")[1];
     check("test setup: both stars render unsaved on this surface",
-      syncWordStar.textContent === "☆" && syncCharStar.textContent === "☆");
+      !fake.__starFilled(syncWordStar) && !fake.__starFilled(syncCharStar));
 
     await send({ type: "savedToggle", kind: "word", key: "國民" });
     await send({ type: "savedToggle", kind: "char", key: "民" });
     var syncCallsBefore = store.checkCalls();
     await syncStars();
     check("a save made on the other surface flips these stars in place",
-      syncWordStar.textContent === "★" && syncCharStar.textContent === "★" &&
+      fake.__starFilled(syncWordStar) && fake.__starFilled(syncCharStar) &&
       syncWordStar.getAttribute("aria-pressed") === "true" &&
       starIn(".card") === syncWordStar,       // the same node, not a redraw
       syncWordStar.textContent + syncCharStar.textContent);
@@ -2044,9 +2044,9 @@
     await send({ type: "savedToggle", kind: "char", key: "民" });
     await syncStars();
     check("an unsave made there flips them back here",
-      syncCharStar.textContent === "☆" &&
+      !fake.__starFilled(syncCharStar) &&
       syncCharStar.getAttribute("aria-pressed") === "false" &&
-      syncWordStar.textContent === "★",
+      fake.__starFilled(syncWordStar),
       syncWordStar.textContent + syncCharStar.textContent);
 
     syncWordStar.click();                     // unsave, then save for a bubble
@@ -2056,12 +2056,12 @@
     check("test setup: the save opened a bubble", !!api.saveBubble());
     await syncStars();
     check("a sync that confirms the current state leaves the bubble alone",
-      !!api.saveBubble() && syncWordStar.textContent === "★",
+      !!api.saveBubble() && fake.__starFilled(syncWordStar),
       "bubble=" + !!api.saveBubble());
     await send({ type: "savedToggle", kind: "word", key: "國民" });
     await syncStars();
     check("a sync that flips the bubbled star closes the bubble with it",
-      !api.saveBubble() && syncWordStar.textContent === "☆",
+      !api.saveBubble() && !fake.__starFilled(syncWordStar),
       "bubble=" + !!api.saveBubble() + " star=" + syncWordStar.textContent);
     store.reset();
 
