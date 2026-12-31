@@ -510,6 +510,22 @@
   "search_error": {
     "message": "Lookup failed. Try again."
   },
+  "search_count_one": {
+    "message": "$COUNT$ result",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "search_count_other": {
+    "message": "$COUNT$ results",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "scope_all": {
     "message": "All words"
   },
@@ -697,6 +713,48 @@
   "csv_desc": {
     "message": "Spreadsheet with every field"
   },
+  "csv_kind": {
+    "message": "kind"
+  },
+  "csv_key": {
+    "message": "key"
+  },
+  "csv_hangul": {
+    "message": "hangul"
+  },
+  "csv_eumhun": {
+    "message": "eumhun"
+  },
+  "csv_readings": {
+    "message": "readings"
+  },
+  "csv_definitions": {
+    "message": "definitions"
+  },
+  "csv_level": {
+    "message": "level"
+  },
+  "csv_japanese": {
+    "message": "japanese"
+  },
+  "csv_chinese": {
+    "message": "chinese"
+  },
+  "csv_folder": {
+    "message": "folder"
+  },
+  "csv_added": {
+    "message": "added"
+  },
+  "csv_kind_word": {
+    "message": "word"
+  },
+  "csv_kind_char": {
+    "message": "char"
+  },
+  "csv_kind_native": {
+    "message": "native"
+  },
   "saved_exportUnavailable": {
     "message": "Export is not available."
   },
@@ -711,6 +769,14 @@
   },
   "saved_nameNeeded": {
     "message": "A folder needs a name."
+  },
+  "saved_nameLong": {
+    "message": "A folder name can have up to $MAX$ characters.",
+    "placeholders": {
+      "max": {
+        "content": "$1"
+      }
+    }
   },
   "saved_deleteFolder": {
     "message": "Delete $FOLDER$?",
@@ -902,6 +968,30 @@
       }
     }
   },
+  "backup_unknown": {
+    "message": "$COUNT$ left out: not in the dictionary.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backup_shortened_one": {
+    "message": "$COUNT$ folder name shortened.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backup_shortened_other": {
+    "message": "$COUNT$ folder names shortened.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "backup_invalid": {
     "message": "That file isn't an Okpyeon backup."
   },
@@ -1040,6 +1130,9 @@
   },
   "example_roman": {
     "message": "romanized: 국민"
+  },
+  "example_homonym": {
+    "message": "words that sound the same"
   },
   "example_page": {
     "message": "On a page, highlight a word or $KEY$+click it.",

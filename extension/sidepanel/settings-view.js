@@ -15,10 +15,16 @@
  * Every control writes through `settingsSet` the moment it changes: there is no
  * save button, and no local copy of the settings that could drift.
  *
+ * The page is built when it is shown and when the language changes. A setting
+ * that changes while it shows, by a control here or on another surface, is
+ * painted into the control that is already there (sync), so nothing scrolls
+ * and the keyboard stays where it was.
+ *
  * Exposed for the test harness as globalThis.__okpyeonSettingsView:
  *
  *   schema        the live SETTINGS_SCHEMA array
  *   render()      re-read settings + folders and rebuild the controls
+ *   sync()        paint the settings as last read into the controls
  *   settings()    the settings object as last read
  *   folders()     the folders as last read
  *   lastBackup()  the file Save backup last made, {filename, body}
@@ -299,6 +305,10 @@
     return "okp-set-" + String(key).split(".").join("-");
   }
 
+  function labelId(key) {
+    return controlId(key) + "-label";
+  }
+
   /* ------------------------------------------------------------------ *
    * State
    * ------------------------------------------------------------------ */
@@ -309,17 +319,40 @@
   var folders = [];
   var available = true;
 
+  // One per control on the page: {key, paint}. paint() shows the current value.
+  var controls = [];
+  // One per action button: makes it ready again.
+  var actions = [];
+  // key -> writes under way. The control already shows what the reader chose,
+  // and an older value that arrives meanwhile must not undo it.
+  var writing = Object.create(null);
+
+  function sync() {
+    controls.forEach(function (control) {
+      if (!writing[control.key]) control.paint();
+    });
+    updateSealRoom();
+  }
+
+  // Sends a change of one entry. The answer holds the settings as stored, and
+  // painting them puts a control back when its write failed.
+  function send(entry, message) {
+    writing[entry.key] = (writing[entry.key] || 0) + 1;
+    return sendToWorker(message).then(function (res) {
+      writing[entry.key]--;
+      if (res && res.ok === true && res.settings) {
+        settings = res.settings;
+        // The language takes effect from the answer itself, ahead of the
+        // storage event every other surface waits for.
+        if (I18N) I18N.setLanguage(settings.language);
+      }
+      sync();
+      return res;
+    });
+  }
+
   function write(entry, value) {
-    return sendToWorker({ type: "settingsSet", patch: buildPatch(entry.key, value) })
-      .then(function (res) {
-        if (res && res.ok === true && res.settings) {
-          settings = res.settings;
-          // The language takes effect from the answer itself, ahead of the
-          // storage event every other surface waits for.
-          if (I18N) I18N.setLanguage(settings.language);
-        }
-        return res;
-      });
+    return send(entry, { type: "settingsSet", patch: buildPatch(entry.key, value) });
   }
 
   /* ------------------------------------------------------------------ *
@@ -342,45 +375,69 @@
     var select = document.createElement("select");
     select.id = controlId(entry.key);
     select.className = "settings-select";
-    var options = optionsFor(entry);
-    for (var i = 0; i < options.length; i++) {
-      var option = document.createElement("option");
-      option.value = String(options[i].value);
-      option.textContent = String(options[i].label);
-      select.appendChild(option);
-    }
-    select.value = String(currentValue(entry));
+    var drawn = "";
+    controls.push({ key: entry.key, paint: function () {
+      var options = optionsFor(entry);
+      // The list may be open: it is only made again when it differs.
+      if (JSON.stringify(options) !== drawn) {
+        drawn = JSON.stringify(options);
+        while (select.firstChild) select.removeChild(select.firstChild);
+        options.forEach(function (spec) {
+          var option = document.createElement("option");
+          option.value = String(spec.value);
+          option.textContent = String(spec.label);
+          select.appendChild(option);
+        });
+      }
+      select.value = String(currentValue(entry));
+    } });
     select.addEventListener("change", function () { write(entry, select.value); });
     return select;
   }
 
   // A segmented control: every option visible as a button, exactly one
-  // pressed. Reads back through `.value` like a select, so the harness and
-  // the storage.onChanged re-render treat the two alike; a click writes the
-  // option and the re-render paints the pressed state.
+  // pressed. Reads back through `.value` like a select. To a screen reader it
+  // is a group of radio buttons, so it has their keys: Tab goes to the pressed
+  // one and the arrows move the choice.
   function buildSegmented(entry) {
     var box = document.createElement("div");
     box.id = controlId(entry.key);
     box.className = "settings-segmented";
     box.setAttribute("role", "radiogroup");
-    var options = optionsFor(entry);
-    var current = String(currentValue(entry));
-    for (var i = 0; i < options.length; i++) {
+    box.setAttribute("aria-labelledby", labelId(entry.key));
+    function press(value) {
+      buttons.forEach(function (button) {
+        var on = button.getAttribute("data-value") === value;
+        button.setAttribute("aria-checked", on ? "true" : "false");
+        button.tabIndex = on ? 0 : -1;
+      });
+    }
+    function choose(value) {
+      if (value === box.value) return;
+      press(value);
+      write(entry, value);
+    }
+    var buttons = optionsFor(entry).map(function (option) {
       var button = document.createElement("button");
       button.type = "button";
       button.className = "settings-segment";
       button.setAttribute("role", "radio");
-      button.setAttribute("data-value", String(options[i].value));
-      button.setAttribute("aria-checked", String(options[i].value) === current ? "true" : "false");
-      button.textContent = String(options[i].label);
-      button.addEventListener("click", (function (value) {
-        return function () {
-          if (value === box.value) return;
-          write(entry, value);
-        };
-      })(String(options[i].value)));
+      button.setAttribute("data-value", String(option.value));
+      button.textContent = String(option.label);
+      button.addEventListener("click", function () { choose(String(option.value)); });
       box.appendChild(button);
-    }
+      return button;
+    });
+    box.addEventListener("keydown", function (e) {
+      var step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      var at = buttons.indexOf(e.target);
+      if (!step || at < 0) return;
+      e.preventDefault();
+      var next = buttons[(at + step + buttons.length) % buttons.length];
+      next.focus();
+      choose(next.getAttribute("data-value"));
+    });
+    controls.push({ key: entry.key, paint: function () { press(String(currentValue(entry))); } });
     Object.defineProperty(box, "value", {
       get: function () {
         var pressed = box.querySelector('.settings-segment[aria-checked="true"]');
@@ -394,9 +451,9 @@
     var box = document.createElement("div");
     box.id = controlId(entry.key);
     box.className = "settings-checkset";
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-labelledby", labelId(entry.key));
     var options = optionsFor(entry);
-    var value = currentValue(entry);
-    var chosen = Array.isArray(value) ? value : [];
     var boxes = [];
     for (var i = 0; i < options.length; i++) {
       var label = document.createElement("label");
@@ -406,7 +463,6 @@
       input.className = "settings-check";
       input.value = String(options[i].value);
       input.setAttribute("data-value", String(options[i].value));
-      input.checked = chosen.indexOf(options[i].value) >= 0;
       var text = document.createElement("span");
       text.textContent = String(options[i].label);
       label.appendChild(input);
@@ -414,6 +470,12 @@
       box.appendChild(label);
       boxes.push(input);
     }
+    controls.push({ key: entry.key, paint: function () {
+      var chosen = currentValue(entry);
+      boxes.forEach(function (input) {
+        input.checked = Array.isArray(chosen) && chosen.indexOf(input.value) >= 0;
+      });
+    } });
     // The written value keeps the schema's option order, not the click order,
     // so the exported card fields come out in a stable arrangement.
     box.addEventListener("change", function () {
@@ -432,56 +494,67 @@
     input.setAttribute("role", "switch");
     input.className = "settings-switch";
     input.id = controlId(entry.key);
-    input.checked = currentValue(entry) === true;
+    controls.push({ key: entry.key, paint: function () {
+      input.checked = currentValue(entry) === true;
+    } });
     input.addEventListener("change", function () { write(entry, input.checked); });
     return input;
   }
 
   // Popup off per site ADDENDUM: the sites the page popup is off on, each
   // with "Enable", and a box to add one by name. Both write through
-  // siteSet, the worker's one read-change-write of the list, and the page
-  // re-renders from its answer.
-  function setSite(entry, site, off) {
-    return sendToWorker({ type: "siteSet", site: site, off: off }).then(function (res) {
-      if (res && res.ok === true && res.settings) {
-        settings = res.settings;
-        renderSchema();
-        updateSealRoom();
-      }
-      return res;
-    });
-  }
-
+  // siteSet, the worker's one read-change-write of the list.
   function buildSiteList(entry) {
+    function setSite(site, off) {
+      return send(entry, { type: "siteSet", site: site, off: off });
+    }
+
     var box = document.createElement("div");
     box.className = "settings-sites";
-    var value = currentValue(entry);
-    var sites = Array.isArray(value) ? value : [];
     var list = document.createElement("div");
     list.className = "settings-site-list";
-    if (!sites.length) {
-      var empty = document.createElement("p");
-      empty.className = "settings-site-empty";
-      empty.textContent = t("sites.empty");
-      list.appendChild(empty);
-    }
-    sites.forEach(function (site) {
+    box.appendChild(list);
+
+    function siteRow(site, i) {
       var row = document.createElement("div");
       row.className = "settings-site";
       row.setAttribute("data-site", site);
       var name = document.createElement("span");
       name.className = "settings-site-name";
+      name.id = controlId(entry.key) + "-" + i;
       name.textContent = site;
       var on = document.createElement("button");
       on.type = "button";
       on.className = "settings-site-on";
+      on.id = name.id + "-on";
       on.textContent = t("sites.on");
-      on.addEventListener("click", function () { setSite(entry, site, false); });
+      // "Enable news.example.com": the button alone does not say which.
+      on.setAttribute("aria-labelledby", on.id + " " + name.id);
+      on.addEventListener("click", function () { setSite(site, false); });
       row.appendChild(name);
       row.appendChild(on);
-      list.appendChild(row);
-    });
-    box.appendChild(list);
+      return row;
+    }
+
+    controls.push({ key: entry.key, paint: function () {
+      var value = currentValue(entry);
+      var sites = Array.isArray(value) ? value : [];
+      // The keyboard may be on a button that is about to go: it moves to the
+      // one that takes its place, or to the box below.
+      var held = [].indexOf.call(list.querySelectorAll("button"), document.activeElement);
+      while (list.firstChild) list.removeChild(list.firstChild);
+      if (!sites.length) {
+        var empty = document.createElement("p");
+        empty.className = "settings-site-empty";
+        empty.textContent = t("sites.empty");
+        list.appendChild(empty);
+      }
+      sites.forEach(function (site, i) { list.appendChild(siteRow(site, i)); });
+      if (held >= 0) {
+        var buttons = list.querySelectorAll("button");
+        (buttons[Math.min(held, buttons.length - 1)] || input).focus({ preventScroll: true });
+      }
+    } });
 
     var add = document.createElement("div");
     add.className = "settings-site-add";
@@ -490,7 +563,6 @@
     input.id = controlId(entry.key);
     input.className = "settings-site-input";
     input.placeholder = t("sites.add.placeholder");
-    input.setAttribute("aria-label", t("sites.add.placeholder"));
     input.setAttribute("autocomplete", "off");
     input.setAttribute("spellcheck", "false");
     var button = document.createElement("button");
@@ -499,17 +571,18 @@
     button.textContent = t("sites.add");
     var error = document.createElement("p");
     error.className = "settings-site-error";
-    error.textContent = t("sites.invalid");
+    error.setAttribute("role", "alert");
     error.hidden = true;
     function submit() {
       var typed = input.value.trim();
       if (!typed) return;
-      setSite(entry, typed, true).then(function (res) {
+      setSite(typed, true).then(function (res) {
         if (res && res.ok === true) {
-          var again = document.getElementById(controlId(entry.key));
-          if (again) again.focus();
+          input.value = "";
+          input.focus();
           return;
         }
+        error.textContent = t("sites.invalid");
         error.hidden = false;
       });
     }
@@ -529,9 +602,9 @@
   // the worker supplies the text and does the merge.
   var REVOKE_MS = 60000; // as in saved-view.js: a Save dialog may be open
   var lastBackup = null;
-  // The result line, as {text: () => string, failed}. A load that adds a
-  // folder re-renders this page, so the line is drawn from here, in the
-  // language of the moment, until the view is next opened.
+  // The result line, as {text: () => string, failed}. A language change
+  // builds the page again, so the line is drawn from here, in the language of
+  // the moment, until the view is next opened.
   var backupResult = null;
 
   function sayBackup(text, failed) {
@@ -599,14 +672,24 @@
     return box;
   }
 
+  // Every word the dictionary has makes a file of under 10 MB, so a larger one
+  // is something else, and is not read.
+  var BACKUP_BYTES_MAX = 20 * 1024 * 1024;
+
   function loadBackup(chosen) {
+    if (chosen.size > BACKUP_BYTES_MAX) {
+      sayBackup(said("backup.invalid"), true);
+      return Promise.resolve();
+    }
     return chosen.text().then(function (text) {
       return sendToWorker({ type: "backupLoad", text: text });
     }).then(function (res) {
       if (res && res.ok === true) {
         sayBackup(function () {
           return t("backup.added", { COUNT: res.added }) +
-            (res.already ? " " + t("backup.already", { COUNT: res.already }) : "");
+            (res.already ? " " + t("backup.already", { COUNT: res.already }) : "") +
+            (res.unknown ? " " + t("backup.unknown", { COUNT: res.unknown }) : "") +
+            (res.shortened ? " " + t("backup.shortened", { COUNT: res.shortened }) : "");
         });
         return;
       }
@@ -619,22 +702,26 @@
   }
 
   // A schema entry's optional one-shot action (Clear list): sends its
-  // message, then reads its done label until the next render.
+  // message, then reads its done label until something is added again. It stays
+  // enabled, since a disabled button drops the keyboard, but does nothing more.
   function buildAction(action) {
     var button = document.createElement("button");
     button.type = "button";
     button.className = "settings-action";
-    button.textContent = t(action.labelKey);
+    var done = false;
+    function paint() {
+      button.textContent = t(done ? action.doneKey : action.labelKey);
+      button.setAttribute("aria-disabled", done ? "true" : "false");
+    }
     button.addEventListener("click", function () {
-      button.disabled = true;
+      if (done) return;
       sendToWorker(action.message).then(function (res) {
-        if (res && res.ok === true && action.doneKey) {
-          button.textContent = t(action.doneKey);
-        } else {
-          button.disabled = false;
-        }
+        done = !!res && res.ok === true;
+        paint();
       });
     });
+    actions.push(function () { done = false; paint(); });
+    paint();
     return button;
   }
 
@@ -665,8 +752,30 @@
    * The generic renderer
    * ------------------------------------------------------------------ */
 
+  // Builds the page. The reader keeps their place: the scroll offset, and the
+  // control in use, found again as the same one of its row's controls.
   function renderSchema() {
+    var top = body.scrollTop;
+    var used = body.contains(document.activeElement) ? document.activeElement : null;
+    var usedRow = used && used.closest("[data-key]");
+    var at = usedRow ? [].indexOf.call(usedRow.querySelectorAll(CONTROLS), used) : -1;
+    var rendered = buildSchema();
+    sync();
+    body.scrollTop = top;
+    if (at >= 0) {
+      var row = body.querySelector('[data-key="' + usedRow.getAttribute("data-key") + '"]');
+      var again = row && row.querySelectorAll(CONTROLS)[at];
+      if (again) again.focus({ preventScroll: true });
+    }
+    return rendered;
+  }
+
+  var CONTROLS = "button, input, select";
+
+  function buildSchema() {
     while (body.firstChild) body.removeChild(body.firstChild);
+    controls = [];
+    actions = [];
 
     if (!available) {
       var note = document.createElement("p");
@@ -700,6 +809,7 @@
       var label = document.createElement("label");
       label.className = "settings-label";
       label.textContent = entry.label == null ? entry.key : String(entry.label);
+      label.id = labelId(entry.key);
       label.setAttribute("for", controlId(entry.key));
       var control = document.createElement("div");
       control.className = "settings-control";
@@ -799,7 +909,6 @@
         settings = {};
         folders = [];
         renderSchema();
-        updateSealRoom();
         return false;
       }
       available = true;
@@ -808,7 +917,6 @@
         ? savedRes.folders
         : [];
       renderSchema();
-      updateSealRoom();
       return true;
     });
   }
@@ -851,24 +959,24 @@
     });
   }
 
-  // Another surface can write while this page shows: a second window, or a
-  // page popup turning a site off. A control here holds the value it was
-  // rendered with, and a checkset writes all of its boxes, so a stale page
-  // would undo the other write. Re-read, except while a site is being typed.
+  // A write by this page or by another surface: a second window, or a page
+  // popup turning a site off. A control here holds the value it was painted
+  // with, and a checkset writes all of its boxes, so a stale page would undo
+  // the other write. The worker is the only writer and the events come in its
+  // order, so the last one is what is stored.
   function handleStorageChanged(changes, area) {
-    if (area !== "local" || !changes) return false;
+    if (area !== "local" || !changes || !body || !shown || !available) return false;
     if (!changes.okpSettings && !changes.okpSaved && !changes.okpRecent) return false;
-    if (!body || !shown || sameSettings(changes)) return false;
-    var focused = document.activeElement;
-    if (focused && body.contains(focused) && focused.type === "text") return false;
-    render();
+    var saved = changes.okpSaved && changes.okpSaved.newValue;
+    if (saved && Array.isArray(saved.folders)) folders = saved.folders;
+    var stored = changes.okpSettings && changes.okpSettings.newValue;
+    if (stored) settings = stored;
+    var recent = changes.okpRecent && changes.okpRecent.newValue;
+    if (recent && Array.isArray(recent.items) && recent.items.length) {
+      actions.forEach(function (reset) { reset(); });
+    }
+    sync();
     return true;
-  }
-
-  // The event of a write this page made itself, already on screen.
-  function sameSettings(changes) {
-    return !!changes.okpSettings && !changes.okpSaved && !changes.okpRecent &&
-      JSON.stringify(changes.okpSettings.newValue) === JSON.stringify(settings);
   }
 
   var shown = false;
@@ -897,7 +1005,6 @@
       body.id = "okp-settings";
       body.className = "settings-body";
       container.appendChild(body);
-      render();
     },
     onHide: function () {
       shown = false;
@@ -914,6 +1021,7 @@
   globalThis.__okpyeonSettingsView = {
     schema: SETTINGS_SCHEMA,
     render: render,
+    sync: sync,
     handleStorageChanged: handleStorageChanged,
     settings: function () { return settings; },
     folders: function () { return folders.slice(); },
