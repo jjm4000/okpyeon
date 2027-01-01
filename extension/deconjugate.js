@@ -174,6 +174,8 @@ export const endsAdjectiveOnly = (ending) => /^(ㄴ|은)가요?$/.test(ending);
 export function endingCost(ending, lemma) {
   // 지다 makes 졌어. 지었어 is 짓다's.
   if (/^[어었]/.test(ending) && lemma && isOpenI(lemma[lemma.length - 2])) return 3;
+  // 주심 is 主審 before it is 주시다's.
+  if (/^으?시ㅁ$/.test(ending)) return 13;
   // An honorific, 세요 aside.
   if (/^으?[시십셨셔세]/.test(ending) && !/^으?세요$/.test(ending)) return 6;
   const plain = ending.endsWith("요") && ending !== "요" ? ending.slice(0, -1) : ending;

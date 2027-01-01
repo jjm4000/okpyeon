@@ -151,7 +151,6 @@
    "why": "The run is a hanja word that is seldom met beside a noun and its particle (두 개의, 문은 닫혔다, 우리 측은). A common hanja word leads its run, for that is what is looked up (수도, 화가).",
    "runs": {
     "개의": "개",
-    "판이": "판",
     "문은": "문",
     "문도": "문",
     "양은": "양",
@@ -199,10 +198,9 @@
    }
   },
   {
-   "why": "Words in 的. 目的 is a noun itself and takes every particle, as the others do not (18 hangul are a word in 的 and another word). 전기적 is 電氣 with 적, and 傳奇的 is rare. The one other noun that is far more common than an -적 word made of no noun in the tables is 전사 (戰士), and there 全社的 is meant.",
+   "why": "Words in 的. 目的 is a noun itself and takes every particle, as the others do not (18 hangul are a word in 的 and another word).",
    "runs": {
-    "목적*": "目的",
-    "전기적*": "전기"
+    "목적*": "目的"
    }
   }
  ],
