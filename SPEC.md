@@ -5006,7 +5006,7 @@ whose hangul has several headwords. A loanword goes by its foreign word.
 Terms with spaces. Wiktionary's titles of several words (국제 통화 기금) are kept
 without the spaces: 183 terms.
 Words only the Korean dictionaries have. Wiktionary has no entry for 결재, 위법 or
-촉구. pipeline/corpus_words.py adds 16,434 words from 우리말샘. 13,774 of them open
+촉구. pipeline/corpus_words.py adds 15,172 words from 우리말샘. 12,802 of them open
 a hangul that opened nothing before. The score is the sum of
   2 when Korean Wiktionary writes the hangul with this hanja,
   ln(1 + other 우리말샘 headwords that contain the word),
@@ -5070,7 +5070,7 @@ Measured on the data with the 16,434 new words.
 
 ## Words without English, and the review link (ADDENDUM 2026-12-31, user-directed)
 
-Words without English. About 26,000 hanja words have no English definition, and
+Words without English. About 25,000 hanja words have no English definition, and
 nearly all of them have a Korean one. In the English interface the card of such
 a word shows the Korean definition where the English one would be, with no label,
 and links to its 우리말샘 entry, since Wiktionary often lacks the word. A word
@@ -5085,6 +5085,48 @@ English interface reads no other Korean table.
 Review link. Settings end with "Write a review" on a line of its own under the
 about line. It opens the reviews page of the store the browser uses: Mozilla's
 in Firefox, the Chrome Web Store in the others.
+
+## Added words read by use (ADDENDUM 2026-12-31, second adversarial round)
+
+An added word never makes a card worse than it was without it. A word the reader
+does not mean is worse than no card.
+Headwords that contain the word. 우리말샘 marks where a headword divides (협심-증).
+A headword counts only when it divides inside the word where the word itself does:
+狹心症 is not evidence for 心症. The intermediate keeps the marks as `joints`.
+The count in the subtitles can add as much as the other evidence together, and a
+common Japanese word is part of that evidence. So 心證 passes, and 心症 does not.
+Forms. A hangul stays out when it is a word with 인 (일부+인, not 日附印) or when
+우리말샘 has a verb or adjective that is the hangul with 다 (중시하 of 중시하다).
+Words that end in 인 or 하 and are everyday words were read and are in "lead"
+(發信人, 過負荷).
+A native or borrowed word of the same hangul. Wiktionary has no entry for 엄살, a
+pretence, so the data cannot tell that the word is not 掩殺. 우리말샘 can. Where it has
+a headword of the same hangul without hanja, an added word joins only when it was
+read: 430 were, about 140 joined.
+Everyday words that share a hangul with a hanja word, and that Wiktionary lacks, are
+in native_rows.json, "words", with our English: 입안 the inside of the mouth before
+立案, 비전 a vision before 祕傳. So are three that begin like a hanja word (발차기 a
+kick, 發車) and the three of 1.5.0 that had lost their entry (시안화수소).
+Order. The added words that lead most often were read by use, in the subtitles and
+in the definitions, with the other 우리말샘 words of the same hangul. The everyday
+one goes in and leads: 各級 before 刻急, 檢算 before 劍山, 舊型 before 球形 and 求刑.
+An added word that was not read follows every word that was: 有利 before 有理. It is
+flagged `lessCommon` there.
+Parts of speech. Where a hangul is a verb and an adjective, native_rows.json,
+"first", names the everyday one: 정하다 is 定 before 淨, 가하다 is 加 before 可. All
+251 headwords with several parts of speech were read and 56 have an entry.
+`do`. A row of words.json has `do: 1` when 우리말샘 makes a verb of the word with
+하다, 되다 or 시키다, and another word of the same hangul has no such verb. 인상 is
+印象 first, 인상했다 is 引上. lookup.js puts the marked words first before those
+endings and keeps the order of the data among them. 2,496 rows have it, 17 KB
+(4 KB compressed).
+Measured on samples of 200 uses, drawn by use from the runs an added word leads.
+Wrong is a word the text does not mean. Five of the wrong uses were corrected after
+the count.
+                     subtitles                      definitions
+  runs led           29,064 uses, now 25,257        383,564, now 361,991
+  wrong              25 of 200, now 11              18 of 200, now 4
+  a piece of a name  27 of 200, now 6               12 of 200, now 13
 
 ## Saved words the build moved (ADDENDUM 2026-12-31, second adversarial round)
 
@@ -5125,7 +5167,7 @@ The suite is `test/firefox.test.mjs`. All three were tried in Firefox 140 and 15
 지원하다 is 支援하다, to support, and 志願하다, to apply. It was one row with the
 hanja 支援 and both meanings. A row of native.json is now one word: its meanings,
 its hanja and its Korean definition belong together. 93 rows became 206 (17,724
-rows in all, 17,347 headwords as before), and two had been split already.
+rows in all, 17,347 headwords as before, 17,364 since the second round), and two had been split already.
 Which hanja an entry has. Wiktionary's tagged form comes first (願하다), also when
 it leaves out the ending (滯 for 체하다), then the compound in the etymology,
 지원(支援) + -하다. Entries of one part of speech with different hanja are

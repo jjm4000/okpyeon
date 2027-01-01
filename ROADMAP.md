@@ -119,7 +119,7 @@ current review clears.
   need it.
 - **Listing, screenshots and short descriptions** redone after eight reviewers read
   them. The Privacy tab needs a contextMenus justification.
-- **16,000 words Wiktionary lacks**, chosen from 우리말샘 by how much they are used.
+- **15,000 words Wiktionary lacks**, chosen from 우리말샘 by how much they are used.
   결재 and 소극적 found nothing. They show a Korean definition in both interfaces.
 - **Readings weighed by use.** A noun and a verb form of the same letters are compared
   by how often each is met, and a long run is split as a whole. See SPEC "Weighing the
@@ -720,7 +720,7 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
     already. Ranked by sense order and subtitle counts, 학교, 물, 먹다 and 눈
     all lead; "mom" finds nothing useful, since 엄마 says "mum". An English
     word can also be a typed sound ("son" is 손), so both have to show.
-  - English definitions for the 26,000 hanja words that have none (결재, 고엽),
+  - English definitions for the 25,000 hanja words that have none (결재, 고엽),
     translated from their 우리말샘 definitions, not from memory. The commonest first.
     A second reader checks each one without seeing the first one's reasons, and where
     the two disagree the card keeps the Korean definition. Measure the errors on a

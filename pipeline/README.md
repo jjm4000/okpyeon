@@ -395,12 +395,20 @@ not a part of longer words. Their definitions go to `ko-words.json`.
 The words that were read are in `homographs.json`, "added":
 
     lead   "증시": "證市"      comes first, also before a word Wiktionary has
-    after  "입고": "入庫"      comes after the verb form, flagged `rare`
+    after  "입고": "入庫"      comes after the verb form or the native word, flagged
+                              `rare` or `lessCommon`
     out    "이건 보성 ..."     hangul that no added word opens
 
-A word in lead or after joins whatever its score. An entry that changes nothing
-stops the build. `MIN_SCORE` is the bar. After changing it, read the words that
-share a hangul with a verb form, since the check looks at five of them only.
+A word in lead or after joins whatever its score. Three kinds stay out by rule, and
+join only when lead or after names them: a form the build knows, a word with 인, and
+a hangul that is also a native or borrowed headword in 우리말샘. An entry that changes
+nothing stops the build. `MIN_SCORE` is the bar. After changing it or the count in
+`inside()`, list the added words that lead, by use, and read the most used ones
+beside the other 우리말샘 words of the same hangul.
+
+`do: 1` on a row says that 우리말샘 has the hangul with 하다, 되다 or 시키다 and this
+hanja. It is written only where another word of the hangul has no such verb. The
+lookup puts the marked words first before those endings (인상했다 is 引上).
 
 ## The `f` frequency bucket
 
@@ -616,6 +624,8 @@ These files were written by reading, beside `homographs.json` and `pairs.json`:
     native_rows.json   hanja: "수교하다|verb": "修交"      the hanja of a row
                        senses: "임하다|verb": {"任": [...]}  the meanings of each word
                        order: "구하다|verb": "求 救"      the everyday word first
+                       words: "입안": a native or mixed word Wiktionary lacks, with our English
+                       first: "가하다": "verb"      the part of speech that leads
 
 After changing `ko_words` or `ko_natives`, rerun `python pipeline/urimalsaem.py preprocess` (about a
 minute). A changed name can leave notes in `ko_hun_senses.json` without effect; the
@@ -776,7 +786,8 @@ pseudo-POS 지명 as well as under 명사, and `POS_MAP` maps 지명 to `name`,
 so a place row gets its Korean definition and 우리말샘 link
 (`서울|name`). The survival rule is unchanged on the noun key. The
 natives-lane definitions come from the dominant headword only. The
-intermediate is version 4; an older cache aborts with a rerun message.
+intermediate is version 10 and holds `joints`, the places where a headword
+divides (협심-증). An older cache aborts with a rerun message.
 
 The verify step anchors 서울 (native), 런던, 몽골 and 부탄 (loan) as place
 rows, 미국, 나라, 지난 and 가자 as absent from the lane, 가드 loan, 하늘
