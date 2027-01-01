@@ -934,6 +934,26 @@ def etym_forms(o, hangul):
     return []
 
 
+def add_read_words():
+    """Put the words native_rows.json gives in full among Wiktionary's, and
+    stop at an entry of `words` or `first` that changes nothing."""
+    idle = []
+    for hangul, rows in NATIVE_ROWS["words"].items():
+        if hangul in native_entries:
+            idle.append("words " + hangul)
+        for pos, (form, glosses) in rows.items():
+            native_entries.setdefault(hangul, {})[pos] = [glosses]
+            entry_forms[hangul, pos] = [([form] if form else [], None)]
+            if form:
+                mixed_forms[hangul, pos] = [form]
+    for hangul, first in NATIVE_ROWS["first"].items():
+        have = [pos for pos, lists in native_entries.get(hangul, {}).items() if any(lists)]
+        if first not in have or first == min(have):
+            idle.append("first " + hangul)
+    if idle:
+        raise SystemExit("native_rows.json: nothing to do for " + ", ".join(idle))
+
+
 def split_entries(hangul, pos, lists, canonical):
     """The words behind one headword and part of speech -> [(forms, gloss
     lists)]. 지원하다 is 支援 and 志願: entries with different hanja are
@@ -2557,6 +2577,9 @@ def order_homographs(ranked, native_words, count):
     return by_hangul
 
 
+# Every verb and adjective of 우리말샘, filled by main().
+ko_verbs = set()
+
 # Particles by the end of the word they follow.
 PARTICLES_ANY = "의 에 도 만 요 부터 까지 에서 에게 께 한테 들 보다 처럼 마다".split()
 PARTICLES_VOWEL = "는 가 를 로 와 나 야 라".split()
@@ -2564,15 +2587,17 @@ PARTICLES_CONSONANT = "은 이 을 과 으로 이나 이야 이요 이라".split
 
 
 def is_other_form(hangul, by_hangul, native_words):
-    """True when a page that has this hangul may mean a verb form (하고) or a
-    shorter word with its particle (말+은). One syllable is always a word."""
+    """True when a page that has this hangul may mean a verb form (하고, or
+    대조하 of 대조하다) or a shorter word with its particle (말+은) or with 이다
+    (일부+인). One syllable is always a word before a particle, and never
+    before 인, which ends many words (시인)."""
     if (hangul in verb_forms or hangul in inflected_hangul
-            or hangul + "다" in native_words):
+            or hangul + "다" in native_words or hangul + "다" in ko_verbs):
         return True
     for i in range(1, len(hangul)):
         stem, tail = hangul[:i], hangul[i:]
         open_end = (ord(stem[-1]) - 0xAC00) % 28 in ((0, 8) if tail == "로" else (0,))
-        if (tail in PARTICLES_ANY
+        if (tail in PARTICLES_ANY or tail == "인" and i > 1
                 or tail in (PARTICLES_VOWEL if open_end else PARTICLES_CONSONANT)):
             if i == 1 or stem in by_hangul or any(
                     row["pos"] in ("noun", "pron", "num", "name", "proper")
@@ -2590,7 +2615,29 @@ def one_word(a, b):
         for x, y in zip(a, b))
 
 
-def add_corpus_words(chosen, words_out, by_hangul, native_words, ranks):
+# What makes a verb of a hanja word.
+DO_ENDINGS = ("하다", "되다", "시키다")
+
+
+def mark_verbs(words_out, by_hangul, ko_inter, canonical):
+    """Put `do` on the words 우리말샘 makes a verb of, where they share the
+    hangul with one it does not: 인상하다 is 引上, and 印象 leads 인상.
+    -> [(spelling, hangul)]"""
+    verbs = {(canonical(segs[0][0]), key.partition("|")[0][:len(segs[0][0])])
+             for key, found in ko_inter["native_heads"].items()
+             for _, segs, _ in found
+             if len(segs) == 2 and segs[0][1] == "한자" and segs[1][0] in DO_ENDINGS}
+    marked = []
+    for hangul, spellings in by_hangul.items():
+        have = [sp for sp in spellings if (sp, hangul) in verbs]
+        if len(have) < len(spellings):
+            for sp in have:
+                next(s for s in words_out[sp] if s["hangul"] == hangul)["do"] = 1
+                marked.append((sp, hangul))
+    return marked
+
+
+def add_corpus_words(chosen, words_out, by_hangul, native_words, ranks, beside):
     """Put words of corpus_words.select into words.json's tables, after the
     words that are there -> the ones that are in.
 
@@ -2622,7 +2669,7 @@ def add_corpus_words(chosen, words_out, by_hangul, native_words, ranks):
                 and is_other_form(hangul, dictionary, native_words)):
             continue
         if not (lead and ranked[hangul][:len(leads)] == [(s, False) for s in leads]
-                and hangul not in dictionary
+                and hangul not in dictionary and hangul not in beside
                 and not is_other_form(hangul, dictionary, native_words)):
             unused.discard((hangul, sp))
         added.append((sp, hangul, rows))
@@ -2648,6 +2695,11 @@ def add_corpus_words(chosen, words_out, by_hangul, native_words, ranks):
             common = (inside >= RARE_INBOUND_K and hangul in native_words
                       and "rare" not in flags)
             sense["lessCommon" if common else "rare"] = True
+        elif "lessCommon" in [flag_of(o, hangul) for o in LEADS.get(hangul, ())
+                              if o in others and o not in LAST.get(hangul, ())]:
+            # It follows the words that were read (유리 is 有利 before 有理),
+            # but not those that nothing vouches for.
+            sense["lessCommon"] = True
         others.append(sp)
         others.sort(key=lambda o: ("", "lessCommon", "rare").index(flag_of(o, hangul)))
     if unused:
@@ -4230,6 +4282,8 @@ def main(argv):
     # it here. --force-download does not re-fetch it (run
     # `python pipeline/urimalsaem.py fetch --force` when the mirror moves).
     ko_inter = urimalsaem.ensure_intermediate()
+    ko_verbs.update(key.partition("|")[0] for key in ko_inter["native_heads"]
+                    if key.endswith(("동사", "형용사")))
 
     # The subtitle counts are parsed before the stream so that the lemma
     # frequency pass (collect_lemma_forms) can keep only counted forms.
@@ -4700,10 +4754,12 @@ def main(argv):
     def canonical(stem):
         return "".join(variant_map.get(c, c) for c in stem)
 
+    add_read_words()
     native_words = {}
     for hangul, by_pos in native_entries.items():
         rows = []
-        for p, lists in sorted(by_pos.items()):
+        first = NATIVE_ROWS["first"].get(hangul)
+        for p, lists in sorted(by_pos.items(), key=lambda t: (t[0] != first, t[0])):
             for forms, own in split_entries(hangul, p, lists, canonical):
                 g = merge_etymologies(own)
                 if g:
@@ -5219,11 +5275,12 @@ def main(argv):
     # ---- words only the Korean dictionaries have (corpus_words.py) ----
     # Chosen here, where every other word of the dictionary is known, and
     # added after everything that is computed from Wiktionary's words.
+    beside = corpus_words.not_hanja(ko_inter) - set(by_hangul) - set(native_words)
     chosen = corpus_words.select(
         ko_inter, canon_sp, words_out, by_hangul, native_words,
         lambda h: is_other_form(h, by_hangul, native_words), ext_freq, KO_PARTICLES,
         urimalsaem.parse_equivalence(unihan_text),
-        corpus_words.kowikt_pairs(KOWIKT_FILE, canon_sp), ja_rank, idioms,
+        corpus_words.kowikt_pairs(KOWIKT_FILE, canon_sp), ja_rank, idioms, beside,
         {(sp, h) for part in ADDED.values() for h, row in part.items() for sp in row})
     by_source = collections.Counter(
         "우리말샘" if (h + "|" + urimalsaem.PLACE_POS in ko_natives_keys
@@ -5517,7 +5574,10 @@ def main(argv):
            format(kr["english_only_no_ko"], ",")))
 
     n_before = len(by_hangul)
-    added = add_corpus_words(chosen, words_out, by_hangul, native_words, ranks)
+    added = add_corpus_words(chosen, words_out, by_hangul, native_words, ranks, beside)
+    verbs = mark_verbs(words_out, by_hangul, ko_inter, canon_sp)
+    log("  words that make a verb, beside one that does not: %s"
+        % format(len(verbs), ","))
     words_obj["maxWordLen"] = max(map(len, words_out))
     words_obj["maxHangulLen"] = max(map(len, by_hangul))
     # 勞苦 was only 로고, the North's spelling and rare; 노고 is not rare.

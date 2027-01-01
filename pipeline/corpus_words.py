@@ -22,6 +22,10 @@ dictionary has. homographs.json has the ones this gets wrong.
 The idioms of four characters (溫故知新) are too rare in those places. They
 join when Wiktionary's Chinese entries or JMdict call them idioms too.
 
+No count says whether a reader means the hanja word or the native or borrowed
+word of the same hangul (엄살 a pretence, 掩殺 a surprise attack). Where
+우리말샘 has both, the hanja word joins only when homographs.json names it.
+
 These words have no meaning in English: an English reader sees the hanja
 and what each character means. So a word stays out when the page shows a
 part of it that has one (手術 "surgery" in 手術室).
@@ -104,22 +108,49 @@ def shows_part(spelling, hangul, words, by_hangul, native):
 
 def inside(inter, spellings, canon):
     """spelling -> how many other headwords contain it, 한자 parts of mixed
-    words included (결재하다)."""
+    words included (결재하다). A headword does not count where the spelling
+    takes a piece of two of its parts: 狹心症 is 협심-증, and says nothing
+    about 心症."""
     heads = {(row[2], canon(key)) for key, rows in inter["words"].items()
              for row in rows}
     for key, found in inter["native_heads"].items():
         for _, segs, _ in found:
             if any(t == "한자" for _, t in segs):
                 heads.add((key.rpartition("|")[0], "".join(
-                    canon(urimalsaem.RE_WS.sub("", o)) if t == "한자" else " "
-                    for o, t in segs)))
+                    canon(text) if t == "한자" else " " * len(text)
+                    for o, t in segs for text in (urimalsaem.RE_WS.sub("", o),))))
+    joints = inter["joints"]
+
+    def cuts_across(hangul, start, end):
+        cuts = (0, *joints.get(hangul, ()), len(hangul))
+        if start in cuts and end in cuts:
+            return False
+        at = max(cut for cut in cuts if cut <= start)
+        to = min(cut for cut in cuts if cut > start)
+        return end > to or len(cuts) > 2 and cuts_across(
+            hangul[at:to], start - at, end - at)
+
     lens = sorted({len(sp) for sp in spellings})
     counts = collections.Counter()
-    for _, whole in heads:
+    for hangul, whole in heads:
+        aligned = len(hangul) == len(whole)
         counts.update({whole[i:i + n] for n in lens
                        for i in range(len(whole) - n + 1)
-                       if n < len(whole) and whole[i:i + n] in spellings})
+                       if n < len(whole) and whole[i:i + n] in spellings
+                       and not (aligned and cuts_across(hangul, i, i + n))})
     return counts
+
+
+# 우리말샘 headwords that are no word of a sentence by themselves.
+NOT_A_WORD = {urimalsaem.NAME_POS, urimalsaem.PLACE_POS, "접사", "어미", "조사"}
+
+
+def not_hanja(inter):
+    """Hangul of the ordinary words 우리말샘 has without any hanja."""
+    return {hangul for key, found in inter["native_heads"].items()
+            for hangul, _, pos in (key.rpartition("|"),)
+            if pos not in NOT_A_WORD
+            and any(wtype in ("고유어", "외래어") for wtype, _, _ in found)}
 
 
 def definition_counts(inter, particles):
@@ -144,15 +175,15 @@ def in_japanese(rank):
 
 
 def select(inter, canon, words, by_hangul, native, is_form, subtitles,
-           particles, twins, wikt, japanese, idioms, read):
+           particles, twins, wikt, japanese, idioms, beside, read):
     """The words to add -> [(spelling, hangul, rows, headwords that contain
     it, whether it is in only because it was read)], likeliest first.
     `words`, `by_hangul`, `native`: the dictionary as it is; `is_form`:
     whether a hangul is also a form of one of its words; `twins`:
     urimalsaem.parse_equivalence; `wikt`: kowikt_pairs; `japanese`: spelling
     -> its sino.jmdict_rank; `idioms`: the four-character idioms of Chinese
-    and Japanese; `read`: words that were read and go in whatever their
-    score."""
+    and Japanese; `beside`: hangul of which only the words in `read` go in
+    (not_hanja); `read`: words that were read and go in whatever their score."""
     found = candidates(inter, canon, words, by_hangul, twins)
     had = {(sp, hangul) for _, hangul in found for sp in by_hangul.get(hangul, ())}
     counts = inside(inter, {sp for sp, _ in [*found, *had]}, canon)
@@ -170,10 +201,12 @@ def select(inter, canon, words, by_hangul, native, is_form, subtitles,
         if (order == best[hangul]
                 and all(likely[sp, hangul] < order for sp in by_hangul.get(hangul, ()))
                 and hangul not in native and not is_form(hangul)):
-            score += (min(score, math.log1p(subtitles.get(hangul, 0)))
+            score += (min(order, math.log1p(subtitles.get(hangul, 0)))
                       + math.log1p(texts[hangul]))
         earned = spelling in idioms or score >= MIN_SCORE and not shows_part(
             spelling, hangul, words, by_hangul, native)
+        if hangul in beside and (spelling, hangul) not in read:
+            continue
         if earned or (spelling, hangul) in read:
             ranked.append((order, spelling, hangul, not earned))
     out, seen = [], {}
