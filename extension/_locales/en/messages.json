@@ -599,6 +599,9 @@
   "omnibox_suggestion": {
     "message": "Search Okpyeon for <match>%s</match>"
   },
+  "omnibox_plain": {
+    "message": "Search Okpyeon"
+  },
   "menu_lookup": {
     "message": "Look up “%s” in Okpyeon"
   },

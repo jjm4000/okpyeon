@@ -545,6 +545,9 @@
   "omnibox_suggestion": {
     "message": "옥편에서 <match>%s</match> 검색"
   },
+  "omnibox_plain": {
+    "message": "옥편에서 검색"
+  },
   "menu_lookup": {
     "message": "옥편에서 ‘%s’ 찾기"
   },

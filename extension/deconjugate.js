@@ -477,6 +477,10 @@ export function deconjugate(surface, opts) {
   return conjugatedReadings(surface, opts).map((reading) => reading.lemma);
 }
 
+/** The latest answers of conjugatedReadings: the lookup asks for a tail again in each of its rules. */
+const readingsMemo = new Map();
+const READINGS_MEMO_MAX = 2000;
+
 /** deconjugate, with the ending each lemma was reached through ("" for none). */
 export function conjugatedReadings(surface, opts) {
   // The two-syllable floor keeps a lone syllable in the reading-browse
@@ -487,11 +491,23 @@ export function conjugatedReadings(surface, opts) {
   // full inventory (있긴, 좋군); the caller asks only when that found nothing.
   const floor = opts && opts.minSyllables === 1 ? 1 : 2;
   if (typeof surface !== "string" || surface.length < floor) return [];
+  const contracted = Boolean(opts && opts.contracted === true);
+  const key = contracted ? surface + "+" : surface;
+  let readings = readingsMemo.get(key);
+  if (readings === undefined) {
+    readings = readConjugated(surface, contracted);
+    if (readingsMemo.size >= READINGS_MEMO_MAX) readingsMemo.clear();
+    readingsMemo.set(key, readings);
+  }
+  return readings.slice();
+}
+
+function readConjugated(surface, contracted) {
   for (const ch of surface) {
     if (!isSyllable(ch)) return [];
   }
   const asIs = surface + "다";
-  const found = [...candidates(surface, opts && opts.contracted === true ? CONTRACTED_ENDINGS : FINAL)];
+  const found = [...candidates(surface, contracted ? CONTRACTED_ENDINGS : FINAL)];
   found.sort((a, b) => {
     if (a[0] === asIs) return 1;
     if (b[0] === asIs) return -1;

@@ -145,6 +145,7 @@
     "scope_aria": "Search scope",
     "folder_default": "Saved",
     "omnibox_suggestion": "Search Okpyeon for <match>%s</match>",
+    "omnibox_plain": "Search Okpyeon",
     "menu_lookup": "Look up “%s” in Okpyeon",
     "saved_filter": "Filter by folder",
     "saved_newFolder": "New folder",
