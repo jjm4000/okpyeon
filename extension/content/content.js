@@ -1796,6 +1796,7 @@
       saveCurrentViewState();
       renderCurrentView();
       refreshLayout();
+      wordStates.forEach(fetchSpellingChars);
     });
   }
 
@@ -5320,6 +5321,11 @@
     if (!view) return;
     view.scrollTop = scroller().scrollTop;
     view.selection = wordStates.map(function (state) { return state.index; });
+    // The crumb names the spelling the reader chose, not the first one.
+    wordStates.forEach(function (state) {
+      var named = state.items.some(function (m) { return m.canonical === view.label; });
+      if (named) view.label = state.items[state.index].canonical;
+    });
   }
 
   /* ---- Breadcrumbs ------------------------------------------------------ *
@@ -5784,7 +5790,12 @@
     syncWordCard(state);
     renderCharRegions();
     refreshLayout();
+    fetchSpellingChars(state);
+  }
 
+  // The answer to a hangul has the characters of its first spelling only.
+  function fetchSpellingChars(state) {
+    var index = state.index;
     var needed = uniqStrings(asArray(state.items[index].chars)).filter(function (ch) {
       return !charDataIndex[ch];
     });
