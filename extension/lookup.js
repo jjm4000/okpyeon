@@ -321,6 +321,8 @@ const SPLIT = {
   // an ending after a syllable no word covers: the first of the run, another
   // one, and one that makes a word with the syllable after it (위기 + 에).
   ending: 0.5, short: 1.5, likeWord: 2, unlikely: 4, adjectival: 2.7, verb: 2, cut: 2, afterFirst: 1.5, afterBare: 0.5, rival: 2,
+  // A last syllable that makes a word with the one before it (경제성 + 장).
+  torn: 1,
 };
 
 /**
@@ -432,6 +434,9 @@ function cheapestSplit(run, bundle, native, maxLen) {
       const { price, hanja, kind } = wordPrice(surface, bundle, native);
       if (price + Math.min(SPLIT.ending, best[at].price) > Math.max(best[i].price, lead[i].price)) continue;
       const tried = withRest(at, price, { start: i, length, surface, hanja }, at === count ? null : endingAt(at, kind));
+      // 경제성 + 장 is no better than 경제 + 성장. (심리학 + 적 is.)
+      if (length === 3 && at < count && run[at] !== "적" && tried.ending === null && best[at].word === null &&
+        isAttested(surface.slice(0, 2), bundle, true) && isAttested(run[at - 1] + run[at], bundle, true)) tried.price += SPLIT.torn;
       const beats = (found) => tried.price < found.price || (found.word === null && tried.price === found.price);
       if (beats(best[i])) best[i] = tried;
       // 류진호 is a name and no 鎭護: a word of two syllables that only a word

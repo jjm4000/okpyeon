@@ -728,8 +728,8 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
     that these are machine translations. They need a file of their own (5 MB limit),
     and search in English needs them. About 8,700 words left out because a part of
     them has a meaning (손해배상, 공소시효) could then join.
-  - Verbs and other native words with no entry, found while testing the lookup: 살아나다,
-    딛다, 건들다, 서둘다, 써먹다, 들여보내다, 메마르다, 끈적거리다, 어딨다, 이딴, 그딴.
+  - Verbs and other native words with no entry, found while testing the lookup:
+    딛다, 건들다, 서둘다, 어딨다, 이딴, 그딴. Ten others joined in 1.6.
   - Finding a character by its parts: 氵靑 offers 淸. Common characters have to
     come first, since 人 and 木 together match over a thousand.
   - English meanings that are missing or broken for about 60 characters: 革 has no

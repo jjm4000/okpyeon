@@ -78,7 +78,7 @@ full words of some short forms and the hanja and origin of some entries.
   of `ko.json`, `ko-natives.json` and `ko-words.json`: the Korean definitions
   shown for words, native words and single characters when the extension's
   language is 한국어, and in English for the words without an English one. It
-  is the only source of 15,121 of the words in `words.json`. The data was obtained
+  is the only source of 15,123 of the words in `words.json`. The data was obtained
   through the spellcheck-ko/korean-dict-nikl mirror on GitHub
   (https://github.com/spellcheck-ko/korean-dict-nikl, `opendict/`), a
   redistribution of NIKL's bulk download; the mirror is provenance only, and

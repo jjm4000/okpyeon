@@ -5006,7 +5006,7 @@ whose hangul has several headwords. A loanword goes by its foreign word.
 Terms with spaces. Wiktionary's titles of several words (국제 통화 기금) are kept
 without the spaces: 183 terms.
 Words only the Korean dictionaries have. Wiktionary has no entry for 결재, 위법 or
-촉구. pipeline/corpus_words.py adds 15,172 words from 우리말샘. 12,802 of them open
+촉구. pipeline/corpus_words.py adds 15,174 words from 우리말샘. 12,804 of them open
 a hangul that opened nothing before. The score is the sum of
   2 when Korean Wiktionary writes the hangul with this hanja,
   ln(1 + other 우리말샘 headwords that contain the word),
@@ -5138,6 +5138,42 @@ the saved and the recent list. Five old pairs were no words and have no entry.
 `pipeline/check_saved_keys.mjs v1.5.0` repairs every key of a release and lists the
 ones that are lost. It is run before each release.
 
+## Lookup rules (ADDENDUM 2026-12-31, second adversarial round)
+
+Words in 的. Before 인, 으로, 이고, 이며 and 이지 the spelling in 的 leads (성적인 性的, 성적이
+成績). Before 이다 at the end of a sentence the order stays, because print has 成績 and 指摘
+there. 적 alone follows any noun: 전기적인 is 電氣.
+하다. A row of words.json with `do: 1` is a spelling that takes 하다. Before a form of 하다,
+되다 or 시키다 those spellings go first (인상했다 引上, 인상을 印象), also at the end of a
+compound.
+Endings. deconjugate.js knows the endings of print and of old speech (고자, 도다, 므로, 나니,
+거늘). They count as rare, and only the copula and a run nothing else reads take them.
+다시피 is a common one. 마 follows 주 alone.
+Short copula. After a vowel the copula loses its 이: 고양이지, 고양이고, 고양이든, 고양이라니. A
+word that makes a verb with the same letters is that verb (여기고 여기다).
+Compounds. After a syllable no word covers, an ending costs more where that syllable and
+the next make a word: 경제위기에 is 經濟 and 危機 + 에, not 위 + 기에. A verb that is the end
+of a longer word costs more too (물주머니 is 주머니).
+A word of three syllables costs more where its last one makes a word with the next
+syllable and the first two are a word: 경제성장 is 經濟 and 成長, not 經濟性 + 장. 적 is
+left out, since it follows any noun.
+Word lists. A word of two syllables whose rows have no `glosses` key does not lead a card
+when it starts after letters no word covers (류진호, 괴산군에). It may where one prefix
+stands before it, it ends the run, and the prefix makes no word with the next syllable
+(부총재, but 무용단 is 舞踴). Longer words may (레닌주의자).
+Lists of readings. A selection of several runs that finds a word leaves the lists out
+(사진을 벽에). One run keeps its list (전에).
+Short headwords. A noun or adverb of one or two syllables that is also a form of a verb at
+least 16 times as common has the verb under it (비게 비다). Where a single syllable is the
+verb's own -어 form, the verb leads (켜, 써). Nominals in 기 and ㅁ are left as they are.
+Rare forms. 시 + ㅁ (주심이), a noun in 기 with the copula (사기다), and 는 or 를 run into a
+noun hardly met in speech (골문) give way to other words or show nothing. 안 + X하다 goes
+under the hanja word 안X (안일한 安逸).
+weights.js. Every native noun has a weight. WEIGHED is a hash of words.json, native.json,
+hanja.json and run_leads.json. The test fails when it no longer fits: run weigh.mjs.
+Order of the cards. A noun and the verbs it is a form of stand in the lookup's order,
+also above a rare hanja word: 가지 (kind) before 가다, 죽다 before 죽지 (shoulder blade).
+
 ## Firefox (ADDENDUM 2026-12-31, second adversarial round)
 
 1. Firefox shows an address bar suggestion as it is, tags and all, and reads the
@@ -5167,7 +5203,7 @@ The suite is `test/firefox.test.mjs`. All three were tried in Firefox 140 and 15
 지원하다 is 支援하다, to support, and 志願하다, to apply. It was one row with the
 hanja 支援 and both meanings. A row of native.json is now one word: its meanings,
 its hanja and its Korean definition belong together. 93 rows became 206 (17,724
-rows in all, 17,347 headwords as before, 17,364 since the second round), and two had been split already.
+rows in all, 17,347 headwords as before, 17,374 since the second round), and two had been split already.
 Which hanja an entry has. Wiktionary's tagged form comes first (願하다), also when
 it leaves out the ending (滯 for 체하다), then the compound in the etymology,
 지원(支援) + -하다. Entries of one part of speech with different hanja are

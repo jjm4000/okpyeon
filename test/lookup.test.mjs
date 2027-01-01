@@ -7593,6 +7593,14 @@ await testAsync("the likelier reading of a run leads, and a plausible second one
   // The last noun of a compound, with its particle.
   for (const [run, noun] of [["경제위기에", "危機"], ["국제질서는", "秩序"], ["국민복지만", "福祉"], ["국가안보는", "安保"],
     ["세면도구와", "道具"], ["외국인투자자는", "投資者"]]) assert.ok(say(run).includes(noun), `${run}: ${say(run)}`);
+  // A last syllable that belongs to the next word: 경제성 + 장. 적 follows any.
+  for (const [run, words] of [["경제성장", ["經濟", "成長"]], ["경제성장률을", ["經濟", "成長"]], ["학습장애", ["學習", "障礙"]]]) {
+    for (const word of words) assert.ok(say(run).includes(word), `${run}: ${say(run)}`);
+  }
+  shows("심리학적인", "心理學");
+  // Everyday words with an entry of their own.
+  for (const [run, lead] of [["꺾였다", "꺾이다"], ["미지근한", "미지근하다"], ["살아났다", "살아나다"], ["집값이", "집값"],
+    ["완제품을", "完製品"], ["시사하는", "示唆"]]) shows(run, lead);
   // The endings of print and of old speech.
   for (const [run, lead] of [["도입하고자", "導入"], ["개최하고자", "開催"], ["역전하였으나", "逆轉"], ["제안이므로", "提案"], ["과일임을", "과일"],
     ["크도다", "크다"], ["아름답도다", "아름답다"], ["보시다시피", "보다"], ["고양이지", "고양이"], ["고양이고", "고양이"], ["고양이든", "고양이"],

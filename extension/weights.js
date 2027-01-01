@@ -53,7 +53,7 @@ export const LEMMA_WEIGHTS = table({
 });
 
 /** The tables these numbers were written for (pipeline/weighed.mjs). */
-export const WEIGHED = "9c379f0a255ae660";
+export const WEIGHED = "1a7746c781e6c56e";
 
 /** Runs that are a noun with a particle and a verb's form, and the word that leads where the weights say another. */
 export const RUN_LEADS = new Map(Object.entries({

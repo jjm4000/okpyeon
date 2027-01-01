@@ -4741,6 +4741,25 @@
       formNotes().join("|") + " " + api.viewKeys().join(",") + " " + api.panelText());
     check("recent lookups record the card that leads",
       !!bvRecent && bvRecent.kind === "native" && bvRecent.q === "가다", JSON.stringify(bvRecent));
+    // 가지 is a noun and two verbs' form, and a rare hanja word: the lookup's order.
+    var gaji = [{ kind: "word", surface: "가지", canonical: "可知", hangul: "가지", glosses: ["being able to know"],
+      lessCommon: true, chars: [], source: "hangul" }];
+    var gajiNoun = { kind: "native", word: "가지", pos: "noun", glosses: ["a kind"], origin: "native" };
+    var gajiVerb = { kind: "native", word: "가다", pos: "verb", glosses: ["to go"], origin: "native", form: "가지" };
+    var heads = function () {
+      return api.queryAll(".view > .card .surface").map(function (s) { return s.textContent; }).join(" ");
+    };
+    for (var gajiOrder of [[gajiNoun, gajiVerb], [gajiVerb, gajiNoun]]) {
+      bvAdds = fake.__savedStore.recentAddCalls().length;
+      api.showAt(anchor, gaji, "가지", undefined, gajiOrder);
+      await wait(60);
+      var gajiRecent = fake.__savedStore.recentAddCalls()[bvAdds];
+      check("a noun and the verb it is a form of stand in the lookup's order: " + gajiOrder[0].word,
+        heads() === gajiOrder[0].word + " " + gajiOrder[1].word && !!gajiRecent && gajiRecent.q === gajiOrder[0].word,
+        heads() + " " + JSON.stringify(gajiRecent));
+    }
+    api.showAt(anchor, bvGo.matches, "가면", undefined, bvGo.nativeMatches);
+    await wait(60);
     var bvStar = api.query(".card.native .save");
     await wait(120);
     bvStar.click();

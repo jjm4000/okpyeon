@@ -2022,10 +2022,14 @@
     if (list.length) {
       var m = list[0];
       var key = nonEmptyString(m.canonical);
-      // The native card that leads (가다 for 가면, 서울 in 서울여행) is what was
-      // looked up.
+      // The native card that leads (가다 for 가면, 서울 in 서울여행, 거리 before the
+      // rarer 距離) is what was looked up.
+      var hedged = m.kind === "word" && isHedged(list.filter(function (other) {
+        return other.kind === "word" && other.surface === m.surface;
+      }));
       var leading = nativeRenderOn() ? asArray(view.native).filter(function (entry) {
-        return m.kind === "word" ? leadsWord(entry, nonEmptyString(m.surface))
+        return m.kind === "word" ? leadsWord(entry, nonEmptyString(m.surface)) ||
+            (hedged && entry.word === m.hangul && !nonEmptyString(entry.form))
           : m.kind === "char" && !!nonEmptyString(entry.before);
       })[0] : null;
       if (leading) return nativeRecentEntry(leading);
@@ -5136,9 +5140,14 @@
 
     groups.forEach(function (group) {
       var surface = nonEmptyString(group[0].surface);
-      count += appendNativeCards(function (native) {
-        return leadsWord(native.entries[0], surface);
-      });
+      var nativeGroup = claimNativeGroup(nonEmptyString(group[0].hangul));
+      var nativeLeads = !!nativeGroup && isHedged(group);
+      var leads = function (native) { return leadsWord(native.entries[0], surface); };
+      // The lookup's order stands between a noun and the verbs it is a form
+      // of: 가지 "kind" before 가다, but 죽다 before 죽지 "shoulder blade".
+      var nounFirst = nativeLeads && viewNativeGroups.indexOf(nativeGroup) <
+        viewNativeGroups.indexOf(viewNativeGroups.filter(leads)[0]);
+      if (!nounFirst) count += appendNativeCards(leads);
       // LEAD RULE per word group: the best unflagged hanja spelling leads
       // exactly as today; a hedge-worthy group (every spelling rare or
       // lessCommon, hangul surface) with a native entry hands the lead to
@@ -5148,8 +5157,7 @@
       // native lead: the hedged word card is never built, so its banner
       // cannot render, and the Same sound row states what the banner used
       // to guess.
-      var nativeGroup = claimNativeGroup(nonEmptyString(group[0].hangul));
-      if (nativeGroup && isHedged(group)) {
+      if (nativeLeads) {
         group.forEach(function (m) {
           uniqStrings(asArray(m.chars)).forEach(function (ch) {
             nativeOwnedChars[ch] = true;
@@ -5157,6 +5165,7 @@
         });
         viewRoot.appendChild(buildNativeCard(nativeGroup.word, nativeGroup.entries, group));
         count++;
+        if (nounFirst) count += appendNativeCards(leads);
         return;
       }
       var state = {
