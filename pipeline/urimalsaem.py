@@ -80,7 +80,7 @@ RAW_URL = ("https://raw.githubusercontent.com/spellcheck-ko/korean-dict-nikl/"
            "master/opendict/%s")
 
 CAP = 2                       # definitions per entry (SPEC: numbered, cap two)
-INTERMEDIATE_VERSION = 9
+INTERMEDIATE_VERSION = 10
 
 # Sense selection (SPEC, user-approved). Senses of any type but 일반어 are
 # dropped (방언, 옛말, 북한어). PROPER_NOUN_CATS drops the encyclopedic
@@ -120,6 +120,14 @@ RE_TAG = re.compile(r"</?[A-Za-z][A-Za-z0-9]*(?:\s[^>]*)?/?>")
 RE_TRAILER = re.compile(r"\s*⇒\s*규범 표기는.*$")
 RE_WS = re.compile(r"\s+")
 RE_WORD_MARK = re.compile(r"[-^\s]+")
+
+
+def word_joints(headword):
+    """Where a headword divides, in syllables: 협심-증 -> [2]."""
+    ends = list(itertools.accumulate(map(len, RE_WORD_MARK.split(headword))))
+    return [end for end in ends if 0 < end < ends[-1]]
+
+
 # Surname senses (integrator rule): never dropped (for 姜 or 金 the
 # surname IS a meaning) but sorted after every non-surname sense on the
 # same key before the first-two cap, so 玉 leads with the stone.
@@ -563,6 +571,7 @@ def preprocess(chunks=None):
     # could lose every sense to the first.
     nheads = {}
     nhead_idx = {}
+    joints = {}     # headword with hanja -> word_joints
     # Definitions of the KO_OVERRIDES codes, collected before any filter.
     override_rows = {lane: {} for lane in KO_OVERRIDES}
     # The senses sense_order.json names, by code: [headword, definition].
@@ -621,6 +630,9 @@ def preprocess(chunks=None):
                     el.clear()
                     continue
                 routable += 1
+                parts = word_joints(wi.findtext("word") or "")
+                if parts and any(t == "한자" for a in alts for _, t in a):
+                    joints[word] = parts
                 d = clean_definition(si.findtext("definition"))
                 # Override codes are collected before any filter: the
                 # curator may point at a sense the rules would drop.
@@ -811,7 +823,7 @@ def preprocess(chunks=None):
     seconds = time.time() - t0
     obj = {"version": INTERMEDIATE_VERSION, "report": report,
            "words": words, "natives": natives, "chars": chars,
-           "native_heads": native_heads,
+           "native_heads": native_heads, "joints": joints,
            "rescued": rescued, "overrides": override_rows, "named": named}
     tmp = INTERMEDIATE + ".part"
     # Key order is corpus order and order-bearing (first survivor first),
