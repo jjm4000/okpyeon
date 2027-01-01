@@ -331,7 +331,7 @@ const SPLIT = {
  */
 const NOUN_PREFIXES = new Set("비무초재반순탈총준항범신미고역불부과");
 const DETERMINERS = new Set("이그저내제한두세네몇");
-const NOUN_SUFFIXES = new Set("적자기성사화제장법인지학가원부관소수증선권대어물력병계식국금점체전차도서실론품범감량비형회시주상문표업염과판율심군구석률분애명중쪽씨날" +
+const NOUN_SUFFIXES = new Set("적자기성사화제장법인지학가원부관소수증선권대어물력병계식국금점체전차도서실론품범감량비형회시주상문표업염과판율심군구석률분애명중단쪽씨날" +
   "속후때앞뒤밖안위하밤");
 
 /** The splits and the endings already read, per bundle, as readMemos holds the runs. */
@@ -436,9 +436,11 @@ function cheapestSplit(run, bundle, native, maxLen) {
       if (beats(best[i])) best[i] = tried;
       // 류진호 is a name and no 鎭護: a word of two syllables that only a word
       // list has (isListed) needs more than letters before it. A longer one is
-      // hardly met by chance (레닌주의자), and 부총재 is 副 + 總裁. (저농축: 低.)
+      // hardly met by chance (레닌주의자). And 부총재 is 副 + 總裁, where 무용단
+      // has 무용 and is no 無 + 溶斷. (저농축: 低.)
       const last = at === count || tried.ending !== null;
-      const stray = i > 0 && length === 2 && hanja && !(i === 1 && last && (NOUN_PREFIXES.has(run[0]) || run[0] === "저")) && isListed(surface, bundle);
+      const prefixed = i === 1 && last && (NOUN_PREFIXES.has(run[0]) || run[0] === "저") && !isAttested(run[0] + run[1], bundle, true);
+      const stray = i > 0 && length === 2 && hanja && !prefixed && isListed(surface, bundle);
       if (!stray && beats(lead[i])) lead[i] = tried;
     }
   }

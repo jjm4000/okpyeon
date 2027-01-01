@@ -7630,6 +7630,8 @@ await testAsync("the likelier reading of a run leads, and a plausible second one
   shows("불통기성", "通氣性");
   shows("고함수율", "含水率");
   shows("부총재", "總裁");
+  assert.ok(!say("무용단의").includes("溶斷"), "無用 and 舞踴 are words");
+  shows("사절단은", "使節");
   shows("레닌주의자로서", "主義者");
 });
 
