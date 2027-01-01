@@ -161,7 +161,8 @@ body {
 }
 
 .nav:empty,
-.nav--hidden { display: none; }
+.nav--hidden,
+.actions:empty { display: none; }
 
 /* Tabs and header actions are the same kind of control in the same row, so
    they share their metrics; only the selected state is a tab's own. */
@@ -198,6 +199,13 @@ body {
 
 .tab--disabled:hover,
 .tab:disabled:hover { background: none; }
+
+/* Firefox lets the sidebar be as narrow as 168px. The tabs all fit there. */
+@media (max-width: 215px) {
+  .header { gap: 4px; padding-inline: 6px 0; }
+  .nav { gap: 0; }
+  .tab { padding-inline: 3px; }
+}
 
 /* ---- header actions ---------------------------------------------------
    Ships empty — zero-size until the HEADER_ACTIONS registry has an entry. */
