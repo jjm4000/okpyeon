@@ -977,6 +977,23 @@ test("usedInCount: present when larger words exist, absent otherwise", () => {
   assert.equal("usedInCount" in nation, false, "nothing contains the longest word");
 });
 
+test("buildUsedIn: a character without a cw list reads the word list once", () => {
+  const row = (hangul) => ({ hangul, glosses: [hangul] });
+  let scans = 0;
+  const table = { 夢想: row("몽상"), 夢想家: row("몽상가"), 惡夢: row("악몽"), 白日夢想: row("백일몽상"), 夢想夢想: row("몽상몽상") };
+  const data = (chars) => ({
+    hanja: { chars },
+    words: { words: new Proxy(table, { ownKeys: (t) => { scans += 1; return Reflect.ownKeys(t); } }) },
+  });
+  const bare = data({ 夢: { cw: null }, 惡: {} });
+  const found = (word, from = bare) => buildUsedIn(word, from).map((r) => r.hanja);
+  assert.deepEqual(found("夢想"), ["夢想家", "白日夢想", "夢想夢想"], "in the table's order, each once");
+  assert.deepEqual(found("想家"), ["夢想家"], "a character with no card too");
+  assert.deepEqual(found("惡夢"), []);
+  assert.equal(scans, 1);
+  assert.deepEqual(found("夢想", data({ 夢: { cw: ["夢想家"] } })), ["夢想家"], "a cw list goes first");
+});
+
 test("buildUsedIn: ranked rows, self excluded, unknowns skipped", () => {
   assert.deepEqual(buildUsedIn("學生", data), [
     { hanja: "學生會", hangul: "학생회", gloss: "student council" },
@@ -5508,6 +5525,36 @@ await testAsync("ko: the definitions merge from their three files (ko.json, ko-n
     const word = async (text) => (await bg.handleLookup(text, false, true, false, true)).matches[0];
     assert.deepEqual((await word("士氣")).ko, added, "a definition from the third file");
     assert.deepEqual((await word("學生")).ko, koMain.words["學生"], "the main file's words stay");
+  } finally {
+    globalThis.fetch = realFetch;
+    delete globalThis.chrome;
+  }
+});
+
+await testAsync("words without English: the English interface reads ko-words.json and no other Korean table", async () => {
+  const bg = await import("../extension/background.js?ko-words-only");
+  const realFetch = globalThis.fetch;
+  const entry = { d: ["확인하기 위한 뜻."], s: 1 };
+  const read = [];
+  globalThis.fetch = async (url) => {
+    const name = /\/data\/([\w-]+)\.json$/.exec(url)?.[1];
+    read.push(name);
+    const file = { hanja, variants, native: workerNative, ko,
+                   words: { words: { 決裁: { hangul: "결재" }, 學生: words.words.學生 },
+                            byHangul: { 결재: ["決裁"], 학생: ["學生"] }, maxWordLen: 2 },
+                   "ko-words": { version: 1, words: { 決裁: entry } } }[name] ?? null;
+    return { ok: file !== null, status: file ? 200 : 404, json: async () => file };
+  };
+  globalThis.chrome = { runtime: { getURL: (path) => `chrome-extension://okp/${path}` } };
+  const korean = () => read.filter((name) => name.startsWith("ko"));
+  try {
+    await bg.handleLookup("학생", false, true, false, false);
+    assert.deepEqual(korean(), [], "a word with English needs none");
+    const res = await bg.handleLookup("결재", false, true, false, false);
+    assert.deepEqual(res.matches[0].ko, entry);
+    assert.deepEqual(korean(), ["ko-words"]);
+    await bg.handleLookup("학생", false, true, false, true);
+    assert.deepEqual(korean().sort(), ["ko", "ko-natives", "ko-words"], "한국어 reads the other two, and none twice");
   } finally {
     globalThis.fetch = realFetch;
     delete globalThis.chrome;

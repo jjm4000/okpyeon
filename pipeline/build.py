@@ -2718,6 +2718,16 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
     add("data files: every JSON file under 5 MB (Firefox store linter)",
         not big, " ".join("%s=%.2fMB" % (n, b / 1e6) for n, b in sizes.items()))
 
+    # The English interface reads ko-words.json and no other Korean table.
+    with open(os.path.join(OUT, "ko.json"), "r", encoding="utf-8") as fh:
+        elsewhere = json.load(fh)["words"]
+    unread = [sp for sp, lst in words_out.items()
+              if sp in elsewhere and any(not s.get("glosses") for s in lst)]
+    unread += [w for w, lst in (native_obj or {"words": {}})["words"].items()
+               if any(not s.get("glosses") for s in lst)]
+    add("ko-words.json has every definition the English interface shows",
+        not unread, str(unread[:10]))
+
     # Repeated meanings ADDENDUM.
     repeats = [sp for sp, lst in words_out.items() for s in lst
                if "glosses" in s and drop_repeats(s["glosses"]) != s["glosses"]]
@@ -5549,8 +5559,11 @@ def main(argv):
     # Firefox ADDENDUM: Mozilla's linter refuses text files over 5 MB, and
     # ko.json had grown to 6.5 MB. Its natives table (2.4 MB) is written to
     # its own file; the worker fetches both and merges them, so every reader
-    # downstream sees the one object it always did. The words of
-    # corpus_words.py have a third file for the same reason.
+    # downstream sees the one object it always did. The words without English
+    # have a third file, the only one the English interface reads.
+    for sp, rows in words_out.items():
+        if sp in ko_obj["words"] and any(not r.get("glosses") for r in rows):
+            ko_added[sp] = ko_obj["words"].pop(sp)
     s_k = (write_json("ko.json", {k: v for k, v in ko_obj.items() if k != "natives"})
            + write_json("ko-natives.json", {"version": ko_obj["version"],
                                             "natives": ko_obj["natives"]})

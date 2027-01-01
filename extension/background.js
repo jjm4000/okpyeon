@@ -91,7 +91,10 @@ const KO_DATA_FILE = "data/ko.json";
  * after it see the one object they always did.
  */
 const KO_NATIVES_DATA_FILE = "data/ko-natives.json";
-/** The words only the Korean dictionaries have, in a third file for the same reason. */
+/**
+ * The definitions of the words that have no English one, in a third file. The
+ * English interface shows these and reads no other.
+ */
 const KO_WORDS_DATA_FILE = "data/ko-words.json";
 
 /**
@@ -637,6 +640,18 @@ function getSino() {
  * @type {Promise<object>|null}
  */
 let koPromise = null;
+let koWordsPromise = null;
+
+/** The third file alone, as a ko table. */
+function getKoWords() {
+  if (koWordsPromise === null) {
+    koWordsPromise = fetchJson(KO_WORDS_DATA_FILE).then(guardKo);
+    koWordsPromise.catch(() => {
+      koWordsPromise = null;
+    });
+  }
+  return koWordsPromise;
+}
 
 function getKo() {
   if (koPromise === null) {
@@ -644,13 +659,13 @@ function getKo() {
       fetchJson(KO_DATA_FILE),
       // A missing file costs only its own definitions.
       fetchJson(KO_NATIVES_DATA_FILE).catch(() => null),
-      fetchJson(KO_WORDS_DATA_FILE).catch(() => null),
+      getKoWords().catch(() => guardKo(null)),
     ]).then(([main, natives, added]) => {
       const ko = guardKo(main);
       // The natives file wins when it loaded; otherwise whatever the main
       // file carries stands (an older single-file ko.json still works).
       if (natives !== null) ko.natives = guardKo(natives).natives;
-      Object.assign(ko.words, guardKo(added).words);
+      Object.assign(ko.words, added.words);
       return ko;
     });
     koPromise.catch(() => {
@@ -663,6 +678,11 @@ function getKo() {
 /** The ko table for a flagged request; a missing or malformed file reads as empty. */
 function koForRequest() {
   return getKo().catch(() => guardKo(null));
+}
+
+/** The ko table for an answer in English, which needs it for words without English. */
+function koForWords() {
+  return getKoWords().catch(() => guardKo(null));
 }
 
 /**
@@ -801,7 +821,7 @@ export async function handleLookup(text, interpret, native, sino, ko, at) {
     };
     const answer = answerLookup(text, { interpret, native: flagged, at }, bundle, tables);
     return ko !== true && wantsKoForWords(answer)
-      ? attachKoToWords(answer, await koForRequest())
+      ? attachKoToWords(answer, await koForWords())
       : answer;
   } catch (err) {
     return { ok: false, error: toErrorMessage(err) };
@@ -1187,7 +1207,7 @@ async function joinSaved(items, data, ko) {
   if (ko === true) return joinItems(items, { ...data, ko: await koForRequest() });
   const rows = joinItems(items, data);
   if (!rows.some(lacksEnglish)) return rows;
-  const korean = joinItems(items, { ...data, ko: await koForRequest() });
+  const korean = joinItems(items, { ...data, ko: await koForWords() });
   return rows.map((row, i) => (lacksEnglish(row) ? korean[i] : row));
 }
 

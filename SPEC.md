@@ -5078,8 +5078,9 @@ with an English definition is unchanged. The same holds for a word nested in a
 hybrid's card, for the saved list, and for the definitions field of both exports.
 Rows that name a word in a list (compounds, component words, used in) stay as
 they are, and so do characters, whose hun is on the card.
-The worker adds `ko` to those matches only, and loads the Korean tables only when
-an answer has one, so no other lookup reads them.
+The worker adds `ko` to those matches only. Their definitions are in a file of
+their own, `ko-words.json`, which it loads when an answer has such a word. The
+English interface reads no other Korean table.
 
 Review link. Settings end with "Write a review" on a line of its own under the
 about line. It opens the reviews page of the store the browser uses: Mozilla's
@@ -5107,6 +5108,17 @@ ones that are lost. It is run before each release.
    It removes the old script's popup first.
 
 The suite is `test/firefox.test.mjs`. All three were tried in Firefox 140 and 159.
+
+## Speed (ADDENDUM 2026-12-31, second adversarial round)
+
+1. The words that contain a word come from the `cw` list of its first character. A
+   character without one had the whole word list scanned for each such word, 416
+   words by then, and "junjungyeolseung" took 350 ms. `unlistedWords` reads the list
+   once and keeps the spellings of every such character.
+2. `conjugatedReadings` keeps its last 2,000 answers, since several rules ask for the
+   same tail.
+3. In the English interface a word without English loads `ko-words.json` and not all
+   three Korean tables.
 
 ## A row for each word (ADDENDUM 2026-12-31, user-directed)
 
