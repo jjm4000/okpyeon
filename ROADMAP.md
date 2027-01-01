@@ -119,6 +119,16 @@ current review clears.
   need it.
 - **Listing, screenshots and short descriptions** redone after eight reviewers read
   them. The Privacy tab needs a contextMenus justification.
+- **16,000 words Wiktionary lacks**, chosen from 우리말샘 by how much they are used.
+  결재 and 소극적 found nothing. They show a Korean definition in both interfaces.
+- **Readings weighed by use.** A noun and a verb form of the same letters are compared
+  by how often each is met, and a long run is split as a whole. See SPEC "Weighing the
+  readings of a run".
+- **Two rounds of hostile testing** (2026-12-31), eight testers each. A page can no
+  longer open the popup, click its star through a cover, or fill Recent lookups. In
+  Firefox the address bar suggestions have no markup in them, copying out of a row works,
+  and an update leaves no dead popup. Searches in romanization that took up to 0.9
+  seconds take a twentieth of that.
 
 ## 1.5: packaged, submitted to Mozilla
 
@@ -727,6 +737,11 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
     穫, 臺, 辱, 漫畵 and 飮食 has leftovers of Wiktionary templates.
   - Names for the characters that still have none: about 850 advanced ones, in one or
     two words each, and most rare ones.
+
+- **The popup in a frame of its own.** Firefox opens closed shadow roots to the page, so
+  a page can read the card there, and whether the word is saved. The privacy policy says
+  so. A frame from the extension would close it, at the cost of positioning and speed.
+- **A popup on a .svg file in Firefox.** The host gets no box there. Chrome shows it.
 
 - **Grammar labels on the form note.** Deconjugation itself is done
   (Since 1.3). Mockup C from that round: "먹었어 → form of 먹다 ·
