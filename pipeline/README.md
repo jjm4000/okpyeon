@@ -51,6 +51,8 @@ node pipeline/weigh.mjs
 It writes `extension/weights.js`: how common each noun and verb is that shares a run
 of hangul with another (우는 is 울다, not 右 + 는), from the subtitle list. It exits 1
 and names the runs nobody has read and the entries of `run_leads.json` that do nothing.
+The file also holds a hash of the tables and of `run_leads.json`; `test/lookup.test.mjs`
+fails when they have changed since.
 `--show 우는 자를` prints what the counts say about a run.
 
 Before a release, run `node pipeline/check_saved_keys.mjs v1.5.0` with the tag of

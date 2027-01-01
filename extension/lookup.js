@@ -316,7 +316,10 @@ const SPLIT = {
   first: 4.5, determiner: 3, prefix: 3.5, middle: 3.5, last: 4, suffix: 2.5,
   // What follows the last word (endingOf). likeWord is an ending that is also
   // a hanja word (여자가요 and 歌謠), unlikely one that seldom is an ending
-  // (시대 and 時代), afterFirst one after a lone first syllable.
+  // (시대 and 時代), short a copula of one syllable (취급자 is no 취급 + 자).
+  // cut is for a verb that is the end of a word (주머니). The last three are for
+  // an ending after a syllable no word covers: the first of the run, another
+  // one, and one that makes a word with the syllable after it (위기 + 에).
   ending: 0.5, short: 1.5, likeWord: 2, unlikely: 4, adjectival: 2.7, verb: 2, cut: 2, afterFirst: 1.5, afterBare: 0.5, rival: 2,
 };
 
@@ -2467,7 +2470,9 @@ function nounReading(chars, bundle) {
       }
       continue;
     }
-    const cost = copula || particleCost(particles, word);
+    // 신고자 is 申告 + 者, and not only 신다 + 고자.
+    const person = particles === "자" && length > 1 && word.endsWith("고") && isAttested(word, bundle);
+    const cost = person ? 0 : copula || particleCost(particles, word);
     if (hasOwn(BASE_CONTRACTIONS, word) && !PRONOUN_CONTRACTIONS.has(word)) continue;
     // 말기 alone is 말다's, and yet 말기에 is 末期 as often.
     const known = isAttested(word, bundle) ? UNKNOWN_NOUN_WEIGHT : 0;

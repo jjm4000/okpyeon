@@ -7560,6 +7560,102 @@ await testAsync("the likelier reading of a run leads, and a plausible second one
   assert.deepEqual(say("안내"), ["案內"]);
   // ㄴ가 asks of an adjective and of the honorific only.
   shows("계신가요", "계시다");
+  // 마 promises, and only 주다 is said so; 아 calls after a consonant.
+  shows("해주마", "하다", ["주다"]);
+  shows("가지마", "가다", ["말다"], ["가지다"]);
+  shows("이놈들아", "이놈", [], ["들다"]);
+  // The end of a word and its particle make no verb.
+  shows("존경심을", "尊敬", [], ["심다"]);
+  shows("추적기를", "追跡", [], ["기르다"]);
+  shows("물주머니", "주머니", [], ["物主", "멀다"]);
+  // A stem with no ending is hardly a form.
+  shows("다니", "달다", ["다니다"]);
+  shows("비치", "備置");
+  // One syllable and an ending is the last way to split a run (손 + 해보는).
+  shows("손해보는", "損害");
+  shows("아들이자", "아들");
+
+  // A word in 的 goes before the other word where 인, 으로 or 이고 follows.
+  for (const end of ["인", "으로", "이고", "이며"]) {
+    shows("성적" + end, "性的", ["成績"]);
+    shows("지적" + end, "知的", ["指摘"]);
+    shows("종적" + end, "縱的", ["蹤跡"]);
+    shows("정적" + end, "靜的", ["政敵"]);
+  }
+  shows("성적이", "成績", ["性的"]);
+  shows("지적을", "指摘");
+  shows("실적으로", "實績");
+  shows("학적이", "學籍");
+  shows("목적으로", "目的");
+  // 적 follows any noun.
+  shows("전기적인", "電氣", ["傳記", "轉機"]);
+
+  // The last noun of a compound, with its particle.
+  for (const [run, noun] of [["경제위기에", "危機"], ["국제질서는", "秩序"], ["국민복지만", "福祉"], ["국가안보는", "安保"],
+    ["세면도구와", "道具"], ["외국인투자자는", "投資者"]]) assert.ok(say(run).includes(noun), `${run}: ${say(run)}`);
+  // The endings of print and of old speech.
+  for (const [run, lead] of [["도입하고자", "導入"], ["개최하고자", "開催"], ["역전하였으나", "逆轉"], ["제안이므로", "提案"], ["과일임을", "과일"],
+    ["크도다", "크다"], ["아름답도다", "아름답다"], ["보시다시피", "보다"], ["고양이지", "고양이"], ["고양이고", "고양이"], ["고양이든", "고양이"],
+    ["안개지", "안개"], ["세대지", "世代"], ["사람커녕", "사람"]]) shows(run, lead);
+  // The word that takes 하다 leads before a form of it, also at the end of a compound.
+  shows("인상했다", "引上", ["印象"]);
+  shows("인상을", "印象");
+  shows("금리인상했다", "金利", ["引上"]);
+  shows("조장하는", "助長");
+  shows("사모하는", "思慕");
+  // A list of hanja gives way to the words of the same selection.
+  for (const run of ["전에 설명서를", "사진을 벽에"]) assert.ok(!say(run).some((card) => card.startsWith("[")), `${run}: ${say(run)}`);
+  assert.deepEqual(say("전에"), ["[전]"]);
+  // A rare headword keeps the verb it is a form of.
+  shows("졸라", "조르다", ["졸라"]);
+  shows("싸인", "싸이다", ["싸인"]);
+  shows("비게", "비게", ["비다"]);
+  shows("켜", "켜다", ["켜"]);
+  shows("써", "쓰다", ["써"]);
+  shows("봄", "봄");
+  for (const noun of ["나라", "노래", "피자"]) assert.deepEqual(say(noun), [noun]);
+  shows("안일한", "安逸");
+  shows("신고자", "申告");
+  shows("가고자", "가다");
+  shows("가지", "가지", ["가다"]);
+  shows("이간질하는", "이간질");
+  // Rare forms: the honorific as a noun, a noun in 기 with the copula, 는 run into a rare noun.
+  shows("주심이", "主審");
+  shows("사기다", "詐欺");
+  assert.deepEqual(say("골문"), []);
+  shows("소릴", "소리");
+
+  // A word of two syllables that only a word list has, after letters no word covers.
+  for (const name of ["류진호", "괴산군", "영천시에", "키지마", "관타나모", "타임지"]) assert.deepEqual(say(name), [], name);
+  shows("불통기성", "通氣性");
+  shows("고함수율", "含水率");
+  shows("부총재", "總裁");
+  shows("레닌주의자로서", "主義者");
+});
+
+await testAsync("`do` marks the spelling that takes 하다, and decides only before a form of it", async () => {
+  const entry = (hangul, more) => [{ hangul, glosses: ["x"], ...more }];
+  const bundle = {
+    hanja: { chars: {} }, native: { words: { 하다: [{ pos: "verb", glosses: ["to do"], f: 0 }] } }, variants: { map: {} },
+    words: { maxWordLen: 2, words: { 印象: entry("인상"), 引上: entry("인상", { do: 1 }) }, byHangul: { 인상: ["印象", "引上"] } },
+  };
+  const first = (run) => lookup(run, bundle, { native: true }).matches.find((m) => m.kind === "word").canonical;
+  assert.equal(first("인상했다"), "引上");
+  assert.equal(first("인상하는"), "引上");
+  assert.equal(first("인상이"), "印象");
+  assert.equal(first("인상"), "印象");
+});
+
+test("saved native words: a row without hanja is a word of its own, or has the spelling of the row before it", () => {
+  const word = (glosses, more) => ({ pos: "noun", glosses: [glosses], ...more });
+  const parts = [{ hangul: "현자", hanja: "賢者" }, { hangul: "타임" }];
+  const saved = [{ id: "i0", kind: "native", key: "현자타임", folderId: "f0", addedAt: 1 }];
+  const spellings = (rows) => {
+    const [row] = joinItems(saved, { hanja, words, variants, native: { words: { 현자타임: rows } } });
+    return row.words === undefined ? [row.mixed] : row.words.map((w) => w.mixed);
+  };
+  assert.equal(spellings([word("a", { origin: "hybrid", parts }), word("b")]).length, 2, "the second of its part of speech");
+  assert.equal(spellings([word("a", { origin: "hybrid", parts }), { ...word("b"), pos: "verb" }]).length, 1);
 });
 
 await testAsync("every headword answers with itself (real data)", async () => {
@@ -8414,6 +8510,43 @@ test("exports: the words are the message table's, and follow the language passed
   const anki = { anki: { charFront: "char", charBack: ["lvl"] } };
   assert.equal(tsvLines(buildAnkiTsv(rows, anki, folders, ko))[3], "國\t중학\tSaved");
   assert.equal(tsvLines(buildAnkiTsv(rows, anki, folders))[3], "國\tMiddle school\tSaved");
+});
+
+await testAsync("saved rows: Korean for those without English only, and the export in the stored language (background.js)", async () => {
+  const { handleSavedGet, handleSavedExport } = await import("../extension/background.js?saved-korean");
+  const realFetch = globalThis.fetch;
+  const koWords = { words: { 學生: { d: ["가"] }, 無英: { d: ["나"] } }, chars: {} };
+  const table = structuredClone(words);
+  table.words.無英 = [{ hangul: "무영", glosses: [] }];
+  const messages = { "en": EN_FILE, "ko": KO_FILE };
+  globalThis.fetch = async (url) => {
+    const locale = /_locales\/(\w+)\/messages\.json$/.exec(url)?.[1];
+    const name = /\/data\/([\w-]+)\.json$/.exec(url)?.[1];
+    const file = messages[locale] ?? { hanja, words: table, variants, "ko-words": koWords }[name] ?? null;
+    return { ok: file !== null, status: file ? 200 : 404, json: async () => file };
+  };
+  const item = (i, key, kind = "word") => ({ id: "i" + i, kind, key, folderId: "f0", addedAt: 1 });
+  const store = {
+    okpSaved: { v: 1, folders: [{ id: "f0", name: "Saved" }], items: [item(0, "學生"), item(1, "無英"), item(2, "學", "char")], nextFolder: 1, nextItem: 3 },
+    okpSettings: normalizeSettings({ language: "en" }),
+  };
+  globalThis.chrome = {
+    runtime: { getURL: (path) => `chrome-extension://okp/${path}` },
+    storage: { local: { get: async (key) => ({ [key]: store[key] }), set: async (obj) => { Object.assign(store, obj); } } },
+  };
+  try {
+    const { items } = await handleSavedGet();
+    assert.deepEqual(items.map((row) => row.ko?.d?.[0]), [undefined, "나", undefined]);
+    const rows = async (language) => {
+      store.okpSettings = normalizeSettings({ language });
+      return (await handleSavedExport({ all: true }, "csv")).tsv;
+    };
+    assert.ok((await rows("en")).startsWith(EN_FILE.csv_kind.message + ","));
+    assert.ok((await rows("ko")).startsWith(KO_FILE.csv_kind.message + ","));
+  } finally {
+    globalThis.fetch = realFetch;
+    delete globalThis.chrome;
+  }
 });
 
 await testAsync("a saved word says what its card says, also where the spelling has two readings (real data)", async () => {

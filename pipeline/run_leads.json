@@ -191,6 +191,12 @@
    }
   },
   {
+   "why": "The noun 가지 (kind, branch), which print has far more often than 가다 and 가지다: 여러 가지, 세 가지.",
+   "runs": {
+    "가지": "가지"
+   }
+  },
+  {
    "why": "末期 is what print has (고려 말기, 말기 암). In the subtitles the run is mostly 말다 (하지 말기).",
    "runs": {
     "말기": "말기",
