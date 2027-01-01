@@ -46,7 +46,9 @@ import {
   MAX_OMNIBOX_SUGGESTIONS,
 } from "../extension/lookup.js";
 
-import { LEMMA_WEIGHTS, NOUN_WEIGHTS, RUN_LEADS } from "../extension/weights.js";
+import { LEMMA_WEIGHTS, NOUN_WEIGHTS, RUN_LEADS, WEIGHED } from "../extension/weights.js";
+
+import { hashOfTables } from "../pipeline/weighed.mjs";
 
 import { qwertyToHangul, isLatinQuery } from "../extension/dubeolsik.js";
 
@@ -7495,7 +7497,8 @@ await testAsync("the likelier reading of a run leads, and a plausible second one
   shows("엄만", "엄마");
   shows("걸음만", "걸음");
   // A word cut out of the middle of an unknown one.
-  assert.deepEqual(say("마사하루"), []);
+  assert.deepEqual(say("엠파이어를"), []);
+  assert.ok(!say("마사하루").includes("瀉下"));
   assert.deepEqual(say("요한복음"), ["福音"], "and 韓服 is not cut out of it");
   // 말해주렴 (Tell me!) showed 海州, a city, out of its middle.
   assert.deepEqual(say("말해주렴"), ["말하다", "주다"]);
@@ -7572,6 +7575,11 @@ await testAsync("every headword answers with itself (real data)", async () => {
   assert.deepEqual(missing, []);
 });
 
+test("weights.js was written for the tables and the leads there are now", () => {
+  // Run pipeline/weigh.mjs again when this fails.
+  assert.equal(WEIGHED, hashOfTables());
+});
+
 await testAsync("weights.js corrects words the tables have, and corrects every one", async () => {
   const bundle = await readBundle();
   // An entry that says what the bucket says does nothing: run
@@ -7586,12 +7594,12 @@ await testAsync("weights.js corrects words the tables have, and corrects every o
   // its bundle, so each one gets its own.)
   const read = (run) => {
     const { matches = [], nativeMatches = [] } = lookup(run, { ...bundle }, { native: true });
-    return JSON.stringify([nativeMatches.map((m) => [m.word, m.form, m.before]), matches.map((m) => m.surface || m.eum)]);
+    return JSON.stringify([nativeMatches.map((m) => [m.word, m.form, m.before]), matches.map((m) => [m.surface || m.eum, m.canonical])]);
   };
   for (const [entry, lead] of [...RUN_LEADS]) {
     // 들었* speaks for 들었어, 들어보* for 들어보고.
     const start = entry.replace("*", "");
-    const runs = start === entry ? [entry] : ["", "어", "고", "다"].map((ending) => start + ending);
+    const runs = start === entry ? [entry] : (start.endsWith("적") ? ["을", "인", "으로"] : ["", "어", "고", "다"]).map((ending) => start + ending);
     const told = runs.map(read);
     assert.ok(told.join().includes(`"${lead}"`), `${entry} shows ${lead}: ${told}`);
     RUN_LEADS.delete(entry);

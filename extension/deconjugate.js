@@ -98,8 +98,10 @@ const ENDINGS_RAW = `
 
 // What someone said, asked or proposed goes on as a quotation does: 하라는,
 // 가자니까, 하냐면서. (다는 and the like, met far more, are listed above.)
-const QUOTING_ENDINGS = ["라", "으라", "자", "냐"].flatMap((said) =>
-  ["는", "니", "니까", "네", "며", "면", "면서", "던데"].map((rest) => said + rest));
+const QUOTING_ENDINGS = [
+  ...["라", "으라", "자", "냐"].flatMap((said) => ["는", "니", "니까", "네", "며", "면", "면서", "던데"].map((rest) => said + rest)),
+  ...["다", "ㄴ다", "는다", "라", "으라", "자", "냐"].flatMap((said) => ["는데", "든지", "든가"].map((rest) => said + rest)),
+];
 
 // The endings speech contracts to one syllable: 지는 is 진 (싶진 않아), 기는
 // 긴, 다는 단, 라는 란, 고는 곤, 지를 질, 기를 길, and the bare exclamation 군. Each is
@@ -147,7 +149,7 @@ const ENDINGS = longestFirst([...ENDINGS_RAW, ...QUOTING_ENDINGS]);
 // How much rarer an ending is than 는, 고 or 지, in powers of two, measured on
 // the subtitle list. What is left of a noun and its particles is often a rare
 // one: 지구만 as 지다 + 구만, 도시는 as 돌다 + 시 + 는, 사진 as 사다 + 지는.
-const RARE_ENDINGS = new Set([...CONTRACTED_ENDINGS, ...QUOTING_ENDINGS, ...LATER_ENDINGS.filter((e) => !COMMON_IN_PRINT.includes(e)), "구만", "는구만", "려", "으려", "려는", "으려는",
+const RARE_ENDINGS = new Set([...CONTRACTED_ENDINGS, ...QUOTING_ENDINGS, ...LATER_ENDINGS.filter((e) => !COMMON_IN_PRINT.includes(e) && !ENDINGS_RAW.includes(e)), "구만", "는구만", "려", "으려", "려는", "으려는",
   "고서", "소", "소서", "으소서", "오", "우", "구려", "대", "ㄴ대", "ㅁ", "음", "여", "여서", "여도", "여야",
   "지도", "지는", "지를", "지조차", "렴", "으렴", "마", "으마", "더구나",
   "건대", "자꾸나", "옵니다", "옵니까", "옵소서"]);

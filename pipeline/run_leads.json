@@ -143,7 +143,8 @@
     "잘들어": "듣다",
     "못들었어": "듣다",
     "안나야": "나다",
-    "지어도": "짓다"
+    "지어도": "짓다",
+    "끌게": "끌다"
    }
   },
   {
@@ -184,6 +185,13 @@
    }
   },
   {
+   "why": "末期 is what print has (고려 말기, 말기 암). In the subtitles the run is mostly 말다 (하지 말기).",
+   "runs": {
+    "말기": "말기",
+    "말기에": "말기"
+   }
+  },
+  {
    "why": "Words in 的. 目的 is a noun itself and takes every particle, as the others do not (18 hangul are a word in 的 and another word). 전기적 is 電氣 with 적, and 傳奇的 is rare. The one other noun that is far more common than an -적 word made of no noun in the tables is 전사 (戰士), and there 全社的 is meant.",
    "runs": {
     "목적*": "目的",
@@ -202,6 +210,7 @@
   "갖다": "갖은",
   "개": "개가 개나 개는 개도 개야 개와",
   "개요": "개요",
+  "경도": "경도",
   "거칠다": "거친",
   "건의": "건의",
   "걷다": "걸을",

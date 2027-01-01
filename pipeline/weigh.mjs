@@ -257,6 +257,10 @@ for (const word of Object.keys(words.byHangul)) {
   if (word.endsWith("보")) nouns.add(word).add(word.slice(0, -1));
 }
 
+// A native noun has no bucket at all, and a long run is split by what its words
+// weigh (지난이야기 has 이야기 in it, not 難易).
+for (const word of Object.keys(native)) if (isNoun(word)) nouns.add(word);
+
 for (const word of Object.keys(native)) {
   if (word.length > 1 && word.endsWith("이") && isNoun(word) && isNoun(word.slice(0, -1))) nouns.add(word).add(word.slice(0, -1));
 }
