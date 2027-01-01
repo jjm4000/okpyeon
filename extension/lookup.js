@@ -546,6 +546,11 @@ function followsNoun(word, tail, bundle) {
   const any = /^(.+)든지?$/.exec(tail);
   if (any !== null && particlesFollow(word, any[1])) return true;
   if (copulaCost(word, tail, nativeWords) !== null) return true;
+  return isOfLightVerb(tail, bundle);
+}
+
+/** True for the forms of 하다, 되다 and 시키다 and of the few others typed against a noun: 했던, 해주고, 하기에. */
+function isOfLightVerb(tail, bundle) {
   if (!AFTER_NOUN_FIRST.has(tail[0])) return false;
   if (/^[함됨]/.test(tail) && particlesFollow(tail[0], tail.slice(1))) return true;
   const ofLightVerb = (lemma) => {
@@ -553,7 +558,8 @@ function followsNoun(word, tail, bundle) {
     const helper = /^(해|돼|되어|시켜)(.+)$/.exec(lemma);
     return helper !== null && HELPER_VERBS.has(helper[2]);
   };
-  if ([{}, { rare: true }].some((opts) => conjugatedReadings(tail, opts).some(({ lemma }) => ofLightVerb(lemma)))) return true;
+  const one = { minSyllables: 1 };
+  if ([one, { ...one, rare: true }].some((opts) => conjugatedReadings(tail, opts).some(({ lemma }) => ofLightVerb(lemma)))) return true;
   // 하기에 and 해서는 as well as 했던 and 해주고.
   const claim = deconjugatedClaim([...tail], bundle);
   const rest = claim === null ? "" : tail.slice(claim.spans || claim.length);
@@ -937,6 +943,7 @@ function collapseEntries(entries, hangulSpan) {
     // attested sense is enough to make the spelling a confident match.
     rare: chosen.every((e) => e.rare === true),
     lessCommon: chosen.every((e) => e.lessCommon === true),
+    takesDo: chosen.some((e) => e.do === 1),
     // hp when ANY contributing sense came from the hanja-spelling page: the
     // page's existence is what the link cares about, not which sense won.
     hp: chosen.some((e) => e.hp === true),
@@ -1054,6 +1061,7 @@ export function buildMatches(text, data, native) {
   // Second-pass resolver: a one-syllable hanja noun before a particle (전에)
   // answers with that syllable's reading list, after the words and chars.
   const readingMatches = [];
+  let nativeWord = false;
 
   // Rule 3: the threshold counts Han characters ONLY — hangul (and anything
   // else) is excluded, so 國民이라는 still shows the 國/民 char cards.
@@ -1139,11 +1147,8 @@ export function buildMatches(text, data, native) {
         rest = read.rest;
         // What is left starts where the claim ends, or is the run's own word.
         if (read.claimed < run.chars.length) before = read.claimed;
-        // Beside a native noun (집에) the list joins only when the run is the
-        // whole selection, as it does for the syllable alone: in a longer one
-        // it would stand above every card.
-        const listed = read.reading !== "" && (read.words.length === 0 || runs.length === 1);
-        const reading = listed ? readingMatch(read.reading, bundle) : null;
+        if (read.words.length > 0 || read.form !== null) nativeWord = true;
+        const reading = read.reading !== "" ? readingMatch(read.reading, bundle) : null;
         if (reading !== null) readingMatches.push(reading);
       }
       // Rule 3b: hangul reverse lookup.
@@ -1193,7 +1198,11 @@ export function buildMatches(text, data, native) {
     charMatches.push(buildCharMatch(item, entry));
   }
 
-  return [...wordMatches, ...charMatches, ...readingMatches];
+  // The popup draws a list above every card, which is right beside the words of
+  // the same run (집에). In a longer selection the words are the answer, and
+  // the list of a lone syllable (벽에 in 사진을 벽에) is left out.
+  const answered = runs.length > 1 && (wordMatches.length > 0 || nativeWord);
+  return [...wordMatches, ...charMatches, ...(answered ? [] : readingMatches)];
 }
 
 /**
@@ -1211,11 +1220,15 @@ export function spellingsOf(surface, tail, bundle) {
     const sense = collapseEntries(wordTable[spelling], surface);
     if (sense !== null) resolved.push({ surface, spelling, sense });
   }
-  const ordered = [
+  const byUse = [
     ...resolved.filter((r) => !r.sense.rare && !r.sense.lessCommon),
     ...resolved.filter((r) => r.sense.lessCommon && !r.sense.rare),
     ...resolved.filter((r) => r.sense.rare),
   ];
+  // 인상했다 is 引上, for nobody says 印象하다. The tables mark the words with
+  // 하다 and 되다 (`do`) where a word of the same hangul has neither.
+  const marked = byUse.some((r) => r.sense.takesDo) && isOfLightVerb(tail, bundle);
+  const ordered = marked ? [...byUse.filter((r) => r.sense.takesDo), ...byUse.filter((r) => !r.sense.takesDo)] : byUse;
   return surface.endsWith("적") && ordered.some((r) => r.spelling.endsWith("的")) ? byJeok(ordered, tail, bundle) : ordered;
 }
 
@@ -1344,10 +1357,31 @@ function loneSyllableAnswer(syllable, bundle) {
   // syllable's own words or its reading list only the commonest verbs join
   // (해 and 할 are 하다's, 볼 보다's), never 산 as 살다's.
   if (words.length === 0 && !hasReading(syllable, bundle) && !SECOND_PASS_PARTICLES.includes(syllable)) {
-    return { words, lemmas: forms };
+    return { words, lemmas: forms, verbFirst: false };
   }
-  return { words, lemmas: forms.filter((lemma) => lemmaFrequency(nativeWords, lemma) <= COMMON_LEMMA_F) };
+  // 켜 is 켜다's, and only then a layer. (벼 is no 비어, and 엘 the letter.)
+  const readings = conjugatedReadings(syllable, { minSyllables: 1 });
+  const own = hasReading(syllable, bundle) || usableNativeEntries(nativeWords, syllable).some((e) => e.origin === "loan");
+  const heavier = own ? [] : forms.filter((lemma) =>
+    hidesVerb(syllable, lemma, readings, bundle) && !(infinitiveLemmas(syllable).includes(lemma) && /ᅧ$/.test(syllable.normalize("NFD")) && lemma !== syllable + "다"));
+  if (heavier.length > 0) return { words, lemmas: heavier, verbFirst: true };
+  return { words, lemmas: forms.filter((lemma) => lemmaFrequency(nativeWords, lemma) <= COMMON_LEMMA_F), verbFirst: false };
 }
+
+/**
+ * True for a short headword that is a form of a common verb, and far rarer
+ * than that: 비게 "pork fat" and 비다, 켜 "layer" and 켜다. A nominal is a
+ * noun itself (봄, 보기).
+ */
+function hidesVerb(headword, lemma, readings, bundle) {
+  const nativeWords = (bundle.native && bundle.native.words) || {};
+  const reading = readings.find((r) => r.lemma === lemma);
+  if (reading === undefined || /^(기|음|ㅁ)$/.test(reading.ending)) return false;
+  const bare = lemma === headword + "다" && !endsInCoda(headword) && !infinitiveLemmas(headword).includes(lemma);
+  const weight = lemmaWeight(lemma, nativeWords) - endingCost(reading.ending, lemma) - (bare ? BARE_STEM : 0);
+  return weight >= COMMON_VERB && weight - nounWeight(headword, bundle) >= FAR_MORE_COMMON;
+}
+const COMMON_VERB = 9;
 
 /**
  * Lone verb forms ADDENDUM (2026-11-03): the lemma frequency bucket at or
@@ -1509,10 +1543,17 @@ export function decideRun(chars, bundle) {
       (form === null || form.length < chars.length || form.lemmas[0] === headword))) {
     read.words.push({ word: headword, pos: null });
     // 죽지 is "shoulder blade", and nearly always 죽다's: that verb leads.
-    if (whole === chars.length && RUN_LEADS.has(headword)) {
+    // A short one that is far rarer than the verb has the verb under it.
+    if (whole === chars.length && (RUN_LEADS.has(headword) || whole <= 2)) {
       const form = verbReading(chars, bundle);
-      if (form !== null && form.lemmas.includes(RUN_LEADS.get(headword))) {
+      const told = form !== null && form.lemmas.includes(RUN_LEADS.get(headword));
+      const posOf = usableNativeEntries(nativeWords, headword).map((e) => e.pos);
+      const hidden = form !== null && !told && posOf.some((pos) => pos === "noun" || pos === "adv" || pos === "pron" || pos === "num") &&
+        conjugatingEntries(nativeWords, headword).length === 0 &&
+        hidesVerb(headword, form.lemmas[0], conjugatedReadings(headword), bundle);
+      if (told || hidden) {
         read.form = { surface: headword, lemmas: leadFirst(form.lemmas, headword), helper: form.helper };
+        read.wordsFirst = hidden;
       }
     }
     return take(whole);
@@ -2823,10 +2864,11 @@ export function buildNativeMatches(text, data) {
   if (allRuns.length === 1 && allRuns[0].script === "hangul" && allRuns[0].chars.length === 1) {
     const syllable = allRuns[0].chars[0];
     const lone = loneSyllableAnswer(syllable, bundle);
+    if (lone.verbFirst) joinForm(syllable, lone.lemmas);
     for (const { word, pos } of lone.words) {
       joinEntries(word, pos === null ? entriesOf(word) : entriesWithPos(nativeWords, word, pos), null);
     }
-    if (lone.lemmas.length > 0) joinForm(syllable, lone.lemmas);
+    if (!lone.verbFirst) joinForm(syllable, lone.lemmas);
     return out;
   }
 

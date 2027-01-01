@@ -185,6 +185,13 @@
    }
   },
   {
+   "why": "The headword is slang (졸라) or a spelling the standard has not (싸인 for 사인), and print has the verb: 목을 졸라, 어둠에 싸인.",
+   "runs": {
+    "졸라": "조르다",
+    "싸인": "싸이다"
+   }
+  },
+  {
    "why": "末期 is what print has (고려 말기, 말기 암). In the subtitles the run is mostly 말다 (하지 말기).",
    "runs": {
     "말기": "말기",
