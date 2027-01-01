@@ -251,12 +251,23 @@ export function normalizeSavedState(raw) {
  * saved 뇌졸중 is the key 匘卒中, which today's tables spell 腦卒中; 1.1 and 1.2
  * kept 黄 and 黃 apart. A word the tables no longer know, or a character they
  * file elsewhere, is re-spelled character by character; one that stays
- * unknown is left as it is (the saved view says so). Two items that come out
- * the same keep the first.
+ * unknown is left as it is (the saved view says so). A word that was filed
+ * under another word's hanja (증인 under 証人) is in `moved`, which the build
+ * writes from its corrections; some are native words now (대충). Two items that
+ * come out the same keep the first.
  */
 const RESPELLED = { 匘: "腦" };
 
-/** The key today's tables file an entry under, or the key itself. */
+/** What today's tables file an entry under, as {kind, key}. */
+function currentEntry(kind, key, data) {
+  const moved = data?.variants?.moved ?? {};
+  if (kind === "word" && hasOwn(moved, key)) {
+    const to = moved[key];
+    return to.startsWith("n:") ? { kind: "native", key: to.slice(2) } : { kind, key: to };
+  }
+  return { kind, key: currentKey(kind, key, data) };
+}
+
 function currentKey(kind, key, data) {
   // A native word is its own hangul, which no rebuild re-spells.
   if (kind === "native") return key;
@@ -274,12 +285,12 @@ export function repairSavedKeys(state, data) {
   const seen = new Set();
   const items = [];
   for (const item of state.items) {
-    const key = currentKey(item.kind, item.key, data);
+    const { kind, key } = currentEntry(item.kind, item.key, data);
     if (key !== item.key) changed += 1;
-    const identity = savedMapKey(item.kind, key);
+    const identity = savedMapKey(kind, key);
     if (seen.has(identity)) continue;
     seen.add(identity);
-    items.push(key === item.key ? item : { ...item, key });
+    items.push(key === item.key ? item : { ...item, kind, key });
   }
   return { state: changed > 0 ? { ...state, items } : state, changed };
 }
@@ -288,10 +299,11 @@ export function repairSavedKeys(state, data) {
 export function repairRecentKeys(record, data) {
   let changed = 0;
   const items = normalizeRecent(record).items.map((item) => {
-    const q = currentKey(item.kind, item.q, data);
+    const { kind, key: q } = currentEntry(item.kind, item.q, data);
     if (q === item.q) return item;
     changed += 1;
-    return { ...item, q, head: item.head === item.q ? q : item.head };
+    return { ...item, kind, q, head: item.head === item.q ? q : item.head,
+      sub: kind === item.kind ? item.sub : "" };
   });
   return { state: normalizeRecent({ items }), changed };
 }

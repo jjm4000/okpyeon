@@ -1986,6 +1986,24 @@ await testAsync("worker: siteSet and the recent messages read, change and write 
   }
 });
 
+test("repairSavedKeys: a word the build moved is found under its new key, native words too", () => {
+  const data = {
+    words: { words: { 證人: [{ hangul: "증인" }] } },
+    hanja: { chars: { 大: {} } },
+    native: { words: { 대충: [{ pos: "adv" }] } },
+    variants: { map: {}, moved: { 証人: "證人", 大總: "n:대충", 大: "n:대충" } },
+  };
+  const item = (id, kind, key) => ({ id, kind, key, folderId: "f0", addedAt: 1 });
+  const state = normalizeSavedState({ items: [
+    item("i0", "word", "証人"), item("i1", "word", "大總"), item("i2", "native", "대충"), item("i3", "char", "大"),
+  ] });
+  assert.deepEqual(repairSavedKeys(state, data).state.items.map((i) => [i.id, i.kind, i.key]),
+    [["i0", "word", "證人"], ["i1", "native", "대충"], ["i3", "char", "大"]]);
+  const recent = { items: [{ kind: "word", q: "大總", head: "大總", sub: "대충", at: 5 }] };
+  const { q, kind, head, sub } = repairRecentKeys(recent, data).state.items[0];
+  assert.deepEqual([kind, q, head, sub || ""], ["native", "대충", "대충", ""]);
+});
+
 test("repairSavedKeys: a re-spelled entry is found again, an unknown one is left alone", () => {
   const data = {
     words: { words: { 腦卒中: [{ hangul: "뇌졸중" }], 國民: [{ hangul: "국민" }] } },

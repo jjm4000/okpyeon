@@ -5084,6 +5084,16 @@ Review link. Settings end with "Write a review" on a line of its own under the
 about line. It opens the reviews page of the store the browser uses: Mozilla's
 in Firefox, the Chrome Web Store in the others.
 
+## Saved words the build moved (ADDENDUM 2026-12-31, second adversarial round)
+
+A saved list holds the spellings of its words. 1.5.0 filed 25 words under another
+word's hanja or a Japanese form (증인 under 証人, 대충 under 大總), and the corrections in
+`pairs.json` moved them. `variants.json` has `moved`: the old key and the new one, or
+`n:` and the hangul for a word that is native now. The repair on update uses it for
+the saved and the recent list. Five old pairs were no words and have no entry.
+`pipeline/check_saved_keys.mjs v1.5.0` repairs every key of a release and lists the
+ones that are lost. It is run before each release.
+
 ## A row for each word (ADDENDUM 2026-12-31, user-directed)
 
 지원하다 is 支援하다, to support, and 志願하다, to apply. It was one row with the

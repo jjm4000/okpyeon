@@ -53,6 +53,12 @@ of hangul with another (우는 is 울다, not 右 + 는), from the subtitle list
 and names the runs nobody has read and the entries of `run_leads.json` that do nothing.
 `--show 우는 자를` prints what the counts say about a run.
 
+Before a release, run `node pipeline/check_saved_keys.mjs v1.5.0` with the tag of
+the last one. A saved list holds the spellings of its words, so each word of that
+release must still be found: under its own spelling, through `map`, or through
+`moved` in `variants.json`, which the build writes from `pairs.json`. It lists the
+words that are lost and exits 1.
+
 The cache is a pinned snapshot. A cached source is used as is, whatever the
 server now holds, and only `--force-download` replaces it; a download in
 progress lives in `<file>.part` and only a `.part` is ever resumed. Until

@@ -1295,6 +1295,26 @@ def settle_pair(form, hangul):
     return form, hangul
 
 
+def moved_words(words_out, native_words):
+    """Old key -> where a word pairs.json corrected is now, for the words
+    saved under the old one: a key of words.json, or n: and a native word."""
+    moved, lost = {}, []
+    for pair, now in PAIRS["correct"].items():
+        old = pair.split(" ")[0]
+        if old in words_out:
+            continue
+        form, hangul = now.split(" ")
+        if form in words_out:
+            moved[old] = form
+        elif hangul in native_words:
+            moved[old] = "n:" + hangul
+        else:
+            lost.append(now)
+    log("  words filed under another key than before: %d%s"
+        % (len(moved), "; in no table any more: " + ", ".join(lost) if lost else ""))
+    return moved
+
+
 def get_char(c):
     e = chars.get(c)
     if e is None:
@@ -5521,6 +5541,7 @@ def main(argv):
 
     s_h = write_json("hanja.json", hanja_obj)
     s_w = write_json("words.json", words_obj)
+    variants_obj["moved"] = moved_words(words_out, native_words)
     s_v = write_json("variants.json", variants_obj)
     s_d = write_json("decomp.json", decomp_obj)
     s_n = write_json("native.json", native_obj)
