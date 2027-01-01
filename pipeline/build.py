@@ -3191,10 +3191,14 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
         "part with a meaning", not bad,
         ", ".join(bad[:10]) or "in: %s; out: 하고 말은 이건 수술실 의학적"
         % " ".join(h for h, _ in want))
-    want = [("심증", "心證"), ("온기", "溫氣"), ("유리", "有利"), ("고대", "苦待"),
-            ("감사", "感謝"), ("각급", "各級"), ("견지", "見地"), ("용건", "用件")]
+    want = [("심증", "心證"), ("온기", "溫氣"), ("감사", "感謝"), ("각급", "各級"),
+            ("견지", "見地"), ("용건", "用件")]
     bad = ["%s %s" % (h, sp) for h, sp in want if by_hangul.get(h, [""])[0] != sp
            or flag_of(sp, h)]
+    bad += ["%s %s before %s" % (h, late, sp)
+            for h, sp, late in (("유리", "有利", "有理"), ("고대", "苦待", "高大"))
+            if late not in by_hangul[h]
+            or by_hangul[h].index(sp) > by_hangul[h].index(late)]
     if not flag_of("立案", "입안") or not native_leads("입안", native_out):
         bad.append("입안 立案 before the inside of the mouth")
     add("added words: none stands before the word a reader means", not bad,

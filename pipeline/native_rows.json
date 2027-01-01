@@ -4,7 +4,7 @@
     "hanja: the word behind the row, where Wiktionary gives another word's hanja (수교하다 as 垂敎, to teach) or 우리말샘 has only other words of that spelling (과거하다 as 寡居, to live as a widow).",
     "senses: the meanings of each word, where one Wiktionary entry joins two words (임하다) or puts a meaning under the wrong one.",
     "order: the words of one spelling, the everyday one first, where homographs.json has no order for the hanja and the order of the sources is another.",
-    "words: words Wiktionary has no entry for and a reader needs: a mixed word that it only lists, with another word as its hanja (pairs.json), and a native or borrowed word that is as common as the hanja word of the same hangul (입안 the inside of the mouth, 立案). pos: [the form with its hanja, or \"\"; the meanings]. The English is ours.",
+    "words: words Wiktionary has no entry for and a reader needs: a mixed word that it only lists, with another word as its hanja (pairs.json), and a native or borrowed word that is as common as the hanja word of the same hangul (입안 the inside of the mouth, 立案), and one that begins like a hanja word (발차기 a kick, 發車). pos: [the form with its hanja, or \"\"; the meanings]. The English is ours.",
     "first: the part of speech that comes first, where the everyday word is not the first in the alphabet (가하다 is 加 the verb before 可 the adjective). Every headword with several was read (251).",
     "The build stops on an entry that changes nothing."
   ],
@@ -49,6 +49,8 @@
     "금실": {"noun": ["金실", ["gold thread"]]},
     "대패": {"noun": ["", ["a carpenter's plane"]]},
     "말소리": {"noun": ["", ["the sound of someone talking; a speech sound"]]},
+    "발차기": {"noun": ["", ["a kick"]]},
+    "병마개": {"noun": ["", ["a bottle cap; a stopper"]]},
     "비전": {"noun": ["", ["a vision of the future"]]},
     "샛요기": {"noun": ["샛療飢", ["a snack between meals"]]},
     "수발": {"noun": ["", ["waiting on someone; care"]]},
@@ -58,6 +60,7 @@
     "입안": {"noun": ["", ["the inside of the mouth"]]},
     "제철": {"noun": ["", ["the season when something is at its best"]]},
     "주름살제거성형수술": {"noun": ["주름살除去成形手術", ["rhytidoplasty"]]},
+    "토박이": {"noun": ["", ["a native of a place; a local"]]},
     "푸른강옥": {"noun": ["푸른鋼玉", ["sapphire"]]}
   },
   "first": {

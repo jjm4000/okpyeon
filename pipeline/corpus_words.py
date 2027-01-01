@@ -12,7 +12,7 @@ joins when the evidence that people use it passes MIN_SCORE:
     evidence belongs to one word only, so it counts for the likeliest
     spelling, and not at all when the dictionary has that one. The subtitles
     are full of names (조지, 早知) and endings (있구요, 久要), so their count
-    can at most double the other evidence.
+    can add no more than the other evidence comes to.
 
 Of several spellings of one hangul the likeliest is the one with the most
 other evidence, and being a common word in Japanese counts there too: 용건 is
