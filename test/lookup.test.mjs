@@ -5505,13 +5505,15 @@ await testAsync("ko: the definitions merge from their three files (ko.json, ko-n
   const realFetch = globalThis.fetch;
   const { natives: koNatives, ...koMain } = ko;
   const added = { d: ["확인하기 위한 뜻."], s: 1 };
+  const person = { d: ["확인하기 위한 사람."] };
   const served = [];
   globalThis.fetch = async (url) => {
     served.push(url);
     const name = /\/data\/([\w-]+)\.json$/.exec(url)?.[1];
     const file = { hanja, words, variants, native: workerNative, ko: structuredClone(koMain),
                    "ko-natives": { version: 1, natives: koNatives },
-                   "ko-words": { version: 1, words: { "士氣": added } } }[name] ?? null;
+                   "ko-words": { version: 1, words: { "士氣": added } },
+                   "ko-people": { version: 1, words: { "學問": person } } }[name] ?? null;
     return { ok: file !== null, status: file ? 200 : 404, json: async () => file };
   };
   globalThis.chrome = { runtime: { getURL: (path) => `chrome-extension://okp/${path}` } };
@@ -5526,6 +5528,7 @@ await testAsync("ko: the definitions merge from their three files (ko.json, ko-n
       "a native definition from the separate file reaches the response");
     const word = async (text) => (await bg.handleLookup(text, false, true, false, true)).matches[0];
     assert.deepEqual((await word("士氣")).ko, added, "a definition from the third file");
+    assert.equal(served.filter((u) => /ko-people\.json$/.test(u)).length, 1, "the people are read with them");
     assert.deepEqual((await word("學生")).ko, koMain.words["學生"], "the main file's words stay");
   } finally {
     globalThis.fetch = realFetch;
@@ -5533,7 +5536,7 @@ await testAsync("ko: the definitions merge from their three files (ko.json, ko-n
   }
 });
 
-await testAsync("words without English: the English interface reads ko-words.json and no other Korean table", async () => {
+await testAsync("words without English: the English interface reads ko-words.json, the people, and no other Korean table", async () => {
   const bg = await import("../extension/background.js?ko-words-only");
   const realFetch = globalThis.fetch;
   const entry = { d: ["확인하기 위한 뜻."], s: 1 };
@@ -5554,9 +5557,9 @@ await testAsync("words without English: the English interface reads ko-words.jso
     assert.deepEqual(korean(), [], "a word with English needs none");
     const res = await bg.handleLookup("결재", false, true, false, false);
     assert.deepEqual(res.matches[0].ko, entry);
-    assert.deepEqual(korean(), ["ko-words"]);
+    assert.deepEqual(korean(), ["ko-words", "ko-people"]);
     await bg.handleLookup("학생", false, true, false, true);
-    assert.deepEqual(korean().sort(), ["ko", "ko-natives", "ko-words"], "한국어 reads the other two, and none twice");
+    assert.deepEqual(korean().sort(), ["ko", "ko-natives", "ko-people", "ko-words"], "한국어 reads the other two, and none twice");
   } finally {
     globalThis.fetch = realFetch;
     delete globalThis.chrome;
@@ -7349,17 +7352,17 @@ await testAsync("a hangul run is split where the least is left unexplained (real
   };
   // The longest word from the left broke these: 經濟性 + 장률, 下草, 理順.
   for (const [run, ...surfaces] of [
-    ["경제성장률", "경제", "성장"], ["율하초등학교", "초등학교"], ["우선협상자", "우선", "협상"],
-    ["제시간에", "시간"], ["이순간을", "순간"], ["저사람이"], ["재출혈이", "출혈"], ["재시험을", "시험"],
-    ["전재산을", "재산"], ["부보안관", "보안관"], ["한시간만", "시간"], ["공군기지", "공군", "기지"],
-    ["영화배우", "영화", "배우"], ["비밀문서를", "비밀", "문서"],
+    ["경제성장률", "경제", "성장률"], ["율하초등학교", "초등학교"], ["우선협상자", "우선", "협상자"],
+    ["제시간에", "시간"], ["이순간을", "순간"], ["저사람이"], ["재출혈이", "출혈"], ["재시험을", "재시험"],
+    ["전재산을", "재산"], ["부보안관", "보안관"], ["한시간만", "시간"], ["공군기지", "공군기지"],
+    ["영화배우", "영화배우"], ["비밀문서를", "비밀", "문서"],
     // An ending is no word: 法的, 奇蹟, 沈海, 歌謠, 西部, 去夜 and 介意 came out of these.
-    ["합법적인", "합법"], ["정기적으로", "정기"], ["명심해라", "명심"], ["치사하게", "치사"], ["작동시켜", "작동"],
-    ["일생일대의", "일생", "일대"], ["남자가요", "남자"], ["수십개의", "수십"], ["존경심을", "존경"],
+    ["합법적인", "합법적"], ["정기적으로", "정기적"], ["명심해라", "명심"], ["치사하게", "치사"], ["작동시켜", "작동"],
+    ["일생일대의", "일생일대"], ["남자가요", "남자"], ["수십개의", "수십"], ["존경심을", "존경"],
     ["환자분의", "환자"], ["몇개의"], ["속상한"], ["로날도가"], ["어디서부터"], ["알게될거야"],
   ]) assert.deepEqual(say(run).surfaces, surfaces, run);
   assert.deepEqual(say("감정적인").hanja, ["感情的"], "the word with 的 when there is one");
-  assert.deepEqual(say("비현실적인").hanja, ["現實的"], "one syllable may stand before it");
+  assert.deepEqual(say("비현실적인").hanja, ["非現實的"], "and the word with a prefix");
   // A word stays whole, however rare it is.
   for (const run of ["감정서", "시간적"]) assert.deepEqual(say(run).surfaces, [run], run);
 
@@ -7373,7 +7376,7 @@ await testAsync("a hangul run is split where the least is left unexplained (real
   assert.deepEqual(say("우리보고").native.slice(-1), ["보다"]);
   assert.deepEqual(say("케이트는"), { hanja: [], surfaces: [], native: [] }, "a name, and 트는 no verb of it");
   // Unflagged, the native table has no part in it.
-  assert.deepEqual(say("경제성장률", false).surfaces, ["경제", "성장"]);
+  assert.deepEqual(say("경제성장률", false).surfaces, ["경제", "성장률"]);
 
   // Particles and endings that were read as nothing or as a word.
   for (const [run, word] of [["나로서는", "나"], ["너하고는", "너"], ["너야말로", "너"], ["이제부턴", "이제"],
@@ -7451,7 +7454,7 @@ await testAsync("the likelier reading of a run leads, and a plausible second one
   shows("일이", "일");
   // The copula is no 이다 "to carry on the head".
   assert.deepEqual(say("이라고"), []);
-  shows("신경질적이다", "神經", [], ["이다"]);
+  shows("신경질적이다", "神經質", [], ["이다"]);
   // The lemma that the form is likelier to be.
   shows("마셨다", "마시다");
   shows("지었어", "짓다", ["지다"]);
@@ -7566,7 +7569,7 @@ await testAsync("the likelier reading of a run leads, and a plausible second one
   shows("이놈들아", "이놈", [], ["들다"]);
   // The end of a word and its particle make no verb.
   shows("존경심을", "尊敬", [], ["심다"]);
-  shows("추적기를", "追跡", [], ["기르다"]);
+  shows("추적기를", "追跡器", [], ["기르다"]);
   shows("물주머니", "주머니", [], ["物主", "멀다"]);
   // A stem with no ending is hardly a form.
   shows("다니", "달다", ["다니다"]);
@@ -7591,13 +7594,35 @@ await testAsync("the likelier reading of a run leads, and a plausible second one
   shows("전기적인", "電氣", ["傳記", "轉機"]);
 
   // The last noun of a compound, with its particle.
-  for (const [run, noun] of [["경제위기에", "危機"], ["국제질서는", "秩序"], ["국민복지만", "福祉"], ["국가안보는", "安保"],
+  for (const [run, noun] of [["경제위기에", "危機"], ["국제질서는", "秩序"], ["국민복지만", "福祉"], ["국가안보는", "國家安保"],
     ["세면도구와", "道具"], ["외국인투자자는", "投資者"]]) assert.ok(say(run).includes(noun), `${run}: ${say(run)}`);
   // A last syllable that belongs to the next word: 경제성 + 장. 적 follows any.
-  for (const [run, words] of [["경제성장", ["經濟", "成長"]], ["경제성장률을", ["經濟", "成長"]], ["학습장애", ["學習", "障礙"]]]) {
+  for (const [run, words] of [["경제성장", ["經濟", "成長"]], ["경제성장률을", ["經濟", "成長率"]], ["학습장애", ["學習", "障礙"]]]) {
     for (const word of words) assert.ok(say(run).includes(word), `${run}: ${say(run)}`);
   }
-  shows("심리학적인", "心理學");
+  shows("심리학적인", "心理學的");
+  // Words left out before, and the word a hangul is at the end of a longer one.
+  for (const [run, lead] of [["소상공인", "小商工人"], ["이상형이야", "理想型"], ["부원장", "副院長"], ["군청에", "郡廳"],
+    ["수술실", "手術室"], ["비밀주의", "祕密主義"], ["오일", "오일"], ["말수가", "말수"]]) shows(run, lead);
+  for (const [run, first, then] of [["안전주의", "主義", "注意"], ["국정감사", "監査", "感謝"], ["아파트단지", "團地", "但只"]]) {
+    const said = say(run);
+    assert.ok(said.includes(first) && said.indexOf(first) < said.indexOf(then), `${run}: ${said}`);
+  }
+  assert.ok(say("주의").indexOf("注意") < say("주의").indexOf("主義"), "alone it is the other one");
+  // A number before a word, and a short form.
+  for (const [run, lead] of [["삼형제", "兄弟"], ["오형제는", "兄弟"], ["칠남매", "男妹"], ["땐", "때"], ["그땐", "그때"], ["땔", "때다"]]) shows(run, lead);
+  // A word of the word list does not cut a compound in two.
+  for (const [run, words] of [["선거제도", ["選擧", "制度"]], ["공격기지", ["攻擊", "基地"]], ["불포화용액", ["不飽和", "溶液"]]]) {
+    for (const word of words) assert.ok(say(run).includes(word), `${run}: ${say(run)}`);
+  }
+  for (const [run, lead] of [["다양성과", "多樣性"], ["실용화해", "實用化"], ["광고지만", "廣告"]]) shows(run, lead);
+  // People: whole, with a particle, before another noun, and never in place
+  // of what the run says otherwise.
+  for (const [run, lead] of [["박정희", "朴正熙"], ["박정희는", "朴正熙"], ["노무현", "盧武鉉"], ["이승만은", "李承晩"], ["정약용의", "丁若鏞"],
+    ["김구", "金九"], ["유일한", "유일하다"], ["이상은", "以上"], ["조용하고", "조용하다"]]) shows(run, lead);
+  assert.ok(say("이순신장군").includes("李舜臣") && say("이순신장군").includes("將軍"), say("이순신장군").join(" "));
+  // A name nobody listed is no word with a syllable left over.
+  for (const run of ["송강호", "김민수는", "박지훈"]) assert.deepEqual(say(run), [], run);
   // Everyday words with an entry of their own.
   for (const [run, lead] of [["꺾였다", "꺾이다"], ["미지근한", "미지근하다"], ["살아났다", "살아나다"], ["집값이", "집값"],
     ["완제품을", "完製品"], ["시사하는", "示唆"], ["팀장님", "팀장"]]) shows(run, lead);
@@ -7627,7 +7652,7 @@ await testAsync("the likelier reading of a run leads, and a plausible second one
   shows("봄", "봄");
   for (const noun of ["나라", "노래", "피자"]) assert.deepEqual(say(noun), [noun]);
   shows("안일한", "安逸");
-  shows("신고자", "申告");
+  shows("신고자", "申告者");
   shows("가고자", "가다");
   shows("가지", "가지", ["가다"]);
   shows("이간질하는", "이간질");
@@ -7643,7 +7668,7 @@ await testAsync("the likelier reading of a run leads, and a plausible second one
   shows("고함수율", "含水率");
   shows("부총재", "總裁");
   assert.ok(!say("무용단의").includes("溶斷"), "無用 and 舞踴 are words");
-  shows("사절단은", "使節");
+  shows("사절단은", "使節團");
   shows("레닌주의자로서", "主義者");
 });
 

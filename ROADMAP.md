@@ -119,8 +119,9 @@ current review clears.
   need it.
 - **Listing, screenshots and short descriptions** redone after eight reviewers read
   them. The Privacy tab needs a contextMenus justification.
-- **15,000 words Wiktionary lacks**, chosen from 우리말샘 by how much they are used.
+- **25,000 words Wiktionary lacks**, chosen from 우리말샘 by how much they are used.
   결재 and 소극적 found nothing. They show a Korean definition in both interfaces.
+- **4,582 people with hanja names**, from 우리말샘, and the presidents. 박정희 opened 薄情.
 - **Readings weighed by use.** A noun and a verb form of the same letters are compared
   by how often each is met, and a long run is split as a whole. See SPEC "Weighing the
   readings of a run".
@@ -720,14 +721,14 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
     already. Ranked by sense order and subtitle counts, 학교, 물, 먹다 and 눈
     all lead; "mom" finds nothing useful, since 엄마 says "mum". An English
     word can also be a typed sound ("son" is 손), so both have to show.
-  - English definitions for the 25,000 hanja words that have none (결재, 고엽),
+  - English definitions for the 35,000 hanja words that have none (결재, 고엽),
     translated from their 우리말샘 definitions, not from memory. The commonest first.
     A second reader checks each one without seeing the first one's reasons, and where
     the two disagree the card keeps the Korean definition. Measure the errors on a
     random sample before anything ships. The listing and the data license have to say
     that these are machine translations. They need a file of their own (5 MB limit),
-    and search in English needs them. About 8,700 words left out because a part of
-    them has a meaning (손해배상, 공소시효) could then join.
+    and search in English needs them. 10,000 of them joined on 2027-01-01 (손해배상,
+    공소시효); until then the card shows their parts in English.
   - Verbs and other native words with no entry, found while testing the lookup:
     딛다, 건들다, 서둘다, 어딨다, 이딴, 그딴. Ten others joined in 1.6.
   - Finding a character by its parts: 氵靑 offers 淸. Common characters have to

@@ -321,8 +321,9 @@ const SPLIT = {
   // an ending after a syllable no word covers: the first of the run, another
   // one, and one that makes a word with the syllable after it (위기 + 에).
   ending: 0.5, short: 1.5, likeWord: 2, unlikely: 4, adjectival: 2.7, verb: 2, cut: 2, afterFirst: 1.5, afterBare: 0.5, rival: 2,
-  // A last syllable that makes a word with the one before it (경제성 + 장).
-  torn: 1,
+  // A last syllable that makes a word with the one before it (경제성 + 장), and
+  // the same where that word is met more than the whole (선거제 + 도).
+  torn: 1, tornApart: 3.5,
 };
 
 /**
@@ -333,6 +334,8 @@ const SPLIT = {
  */
 const NOUN_PREFIXES = new Set("비무초재반순탈총준항범신미고역불부과");
 const DETERMINERS = new Set("이그저내제한두세네몇");
+/** Numbers, and 양 "both", which stand before a word so: 삼형제 is 兄弟, 양어깨 어깨. */
+const NUMBERS = new Set("삼사오육칠팔구십양");
 const NOUN_SUFFIXES = new Set("적자기성사화제장법인지학가원부관소수증선권대어물력병계식국금점체전차도서실론품범감량비형회시주상문표업염과판율심군구석률분애명중단쪽씨날" +
   "속후때앞뒤밖안위하밤");
 
@@ -419,7 +422,9 @@ function cheapestSplit(run, bundle, native, maxLen) {
     const closes = i === count - 1 || (ending !== null && ending.price < best[i + 1].price);
     let bare = SPLIT.middle;
     if (i === 0) {
-      bare = DETERMINERS.has(run[0]) ? SPLIT.determiner : NOUN_PREFIXES.has(run[0]) ? SPLIT.prefix : SPLIT.first;
+      // (사장님 is 社長.)
+      const number = NUMBERS.has(run[0]) && !(count > 1 && hanjaBucket(run[0] + run[1], bundle) < RARE_BUCKET);
+      bare = number || DETERMINERS.has(run[0]) ? SPLIT.determiner : NOUN_PREFIXES.has(run[0]) ? SPLIT.prefix : SPLIT.first;
       // 분하고 is 분하다, whether the dictionary has it or not, and not 分下.
       if (closes && run[1] !== "하") bare += SPLIT.afterFirst;
     }
@@ -437,6 +442,14 @@ function cheapestSplit(run, bundle, native, maxLen) {
       // 경제성 + 장 is no better than 경제 + 성장. (심리학 + 적 is.)
       if (length === 3 && at < count && run[at] !== "적" && tried.ending === null && best[at].word === null &&
         isAttested(surface.slice(0, 2), bundle, true) && isAttested(run[at - 1] + run[at], bundle, true)) tried.price += SPLIT.torn;
+      else if (at < count && (at + 1 === count || endingAt(at + 1, "hanja") !== null) &&
+        isCutCompound(surface, run[at], bundle)) tried.price += SPLIT.tornApart;
+      // 불포화용액 is 不飽和 + 溶液, and not 불 + 飽和溶液.
+      if (i === 1 && length > 2 && hasEnglish(run.slice(0, 3).join(""), bundle)) tried.price += SPLIT.torn;
+      // 저수용량 is 貯水 + 容量, and not 저 + 受容量. (고함수율 is 高 + 含水率.)
+      if (i === 1 && length > 2 && hanja && !hasEnglish(surface, bundle) &&
+        (!NOUN_PREFIXES.has(run[0]) || hanjaBucket(run[0] + run[1], bundle) < RARE_BUCKET) &&
+        isAttested(run[0] + run[1], bundle, true) && isAttested(surface.slice(1), bundle, true)) tried.price += SPLIT.tornApart;
       const beats = (found) => tried.price < found.price || (found.word === null && tried.price === found.price);
       if (beats(best[i])) best[i] = tried;
       // 류진호 is a name and no 鎭護: a word of two syllables that only a word
@@ -500,6 +513,9 @@ const bestBucket = (entries) => entries.length === 0 ? 7 : Math.min(...entries.m
 
 /** 報告, which ends compounds (상황보고) and is as often 보다's 보고 (우리보고). */
 const REPORT = "보고";
+
+/** 制度, which ends compounds (선거제도) more than 도 comes after 선거제. */
+const INSTITUTION = "제도";
 
 /** 가지 "kinds" (여러가지), which on its own is 가다's or 가지다's. */
 const KINDS = "가지";
@@ -788,7 +804,7 @@ export function buildWordParts(canonical, wordTable, maxLen = MAX_WORD_LEN) {
 }
 
 function buildWordMatch(
-  { surface, canonical, hangul, glosses, rare, lessCommon, hp },
+  { surface, canonical, hangul, glosses, rare, lessCommon, hp, name },
   wordTable,
   charTable,
   maxWordLen = MAX_WORD_LEN
@@ -801,6 +817,8 @@ function buildWordMatch(
     glosses: Array.isArray(glosses) ? glosses.slice() : [],
     chars: [...canonical],
   };
+  // A person (SPEC "Words left out, endings and people").
+  if (name) match.name = true;
   // Rare flag addendum: propagated only when true, like `parts`. lessCommon
   // (rare and lessCommon ADDENDUM) rides the same way; a sense-set never
   // carries both.
@@ -1149,6 +1167,7 @@ export function buildMatches(text, data, native) {
                   rare: entry.rare,
                   lessCommon: entry.lessCommon,
                   hp: entry.hp,
+                  name: entry.name,
                 },
                 wordTable,
                 charTable,
@@ -1178,6 +1197,12 @@ export function buildMatches(text, data, native) {
       if (native === true) {
         const read = readRun(run.chars, bundle);
         rest = read.rest;
+        for (const spelling of read.person === "" ? [] : peopleOf(bundle)[read.person]) {
+          const sense = [].concat(wordTable[spelling]).find((s) => s && s.hangul === read.person);
+          if (sense === undefined) continue;
+          pushWord(buildWordMatch({ ...sense, surface: read.person, canonical: spelling }, wordTable, charTable, maxWordLen));
+          for (const ch of spelling) charCandidates.push({ surface: ch, canonical: ch });
+        }
         // What is left starts where the claim ends, or is the run's own word.
         if (read.claimed < run.chars.length) before = read.claimed;
         if (read.words.length > 0 || read.form !== null) nativeWord = true;
@@ -1189,7 +1214,7 @@ export function buildMatches(text, data, native) {
         if (!span.hanja) continue;
         // Rule 3b: ALL spellings, no cap — the UI renders a selector.
         const tail = run.chars.slice(before + span.start + span.length).join("");
-        const ordered = spellingsOf(span.surface, tail, bundle);
+        const ordered = spellingsOf(span.surface, tail, bundle, before + span.start > 1);
         if (ordered.length === 0) continue;
 
         for (const { surface, spelling, sense } of ordered) {
@@ -1243,8 +1268,10 @@ export function buildMatches(text, data, native) {
  * Rare flag addendum: unflagged spellings first, then lessCommon, then rare
  * (rare and lessCommon ADDENDUM), in byHangul order within each group. `tail`
  * is what the run has after them, which tells a word in 的 from a noun.
+ * `after` is true for a word that follows another in its run: 주의 is 主義
+ * there, and 注意 by itself (`tail` of words.json).
  */
-export function spellingsOf(surface, tail, bundle) {
+export function spellingsOf(surface, tail, bundle, after = false) {
   const wordTable = (bundle.words && bundle.words.words) || {};
   const byHangul = (bundle.words && bundle.words.byHangul) || {};
   const resolved = [];
@@ -1261,7 +1288,9 @@ export function spellingsOf(surface, tail, bundle) {
   // 인상했다 is 引上, for nobody says 印象하다. The tables mark the words with
   // 하다 and 되다 (`do`) where a word of the same hangul has neither.
   const marked = byUse.some((r) => r.sense.takesDo) && isOfLightVerb(tail, bundle);
-  const ordered = marked ? [...byUse.filter((r) => r.sense.takesDo), ...byUse.filter((r) => !r.sense.takesDo)] : byUse;
+  const last = after && !marked && bundle.words.tail && hasOwn(bundle.words.tail, surface) ? bundle.words.tail[surface] : "";
+  const first = marked ? (r) => r.sense.takesDo : (r) => r.spelling === last;
+  const ordered = marked || last !== "" ? [...byUse.filter(first), ...byUse.filter((r) => !first(r))] : byUse;
   return surface.endsWith("적") && ordered.some((r) => r.spelling.endsWith("的")) ? byJeok(ordered, tail, bundle) : ordered;
 }
 
@@ -1316,7 +1345,7 @@ const FALLBACK_SKIPS = new Set(["나", "야"]);
  * 일 are no contractions), nor 내 제 네, which change shape only before 가.
  * 거 and 뭐 stand for 것 and 무엇 without a particle too.
  */
-const FUSING_BASES = { 나: "나", 너: "너", 저: "저", 걔: "걔", 얘: "얘", 쟤: "쟤", 거: "것", 뭐: "무엇" };
+const FUSING_BASES = { 나: "나", 너: "너", 저: "저", 걔: "걔", 얘: "얘", 쟤: "쟤", 거: "것", 뭐: "무엇", 때: "때" };
 
 /** True when some hanja is read as this syllable. */
 function hasReading(eum, bundle) {
@@ -1355,7 +1384,8 @@ function loneSyllableAnswer(syllable, bundle) {
   // On one syllable a fused particle is one of FUSING_BASES' (넌, 널, 뭘): 될
   // and 큰 are verb forms, not 되 and 크 with a particle.
   const bare = hasOwn(FUSING_BASES, syllable) ? syllable : withoutFusedParticle(syllable);
-  if (bare !== "" && hasOwn(FUSING_BASES, bare)) {
+  // 땔 is 때다's.
+  if (bare !== "" && hasOwn(FUSING_BASES, bare) && syllable !== "땔") {
     const full = FUSING_BASES[bare];
     if (full !== syllable && entriesWithPos(nativeWords, full, SECOND_PASS_SINGLE_POS).length > 0) {
       words.push({ word: full, pos: SECOND_PASS_SINGLE_POS });
@@ -1528,11 +1558,13 @@ function conjugatingEntries(nativeWords, lemma) {
  * explains the whole run, that is the answer. When both do, weigh() compares
  * how common they are. Before both comes a name (nameClaim), and after both,
  * for a run neither explains, the words of its split (splitHangulRun). An
+ * name of a person with hanja follows (personClaim). An
  * unknown loanword answers nothing (unknownLoanword), nor does a word cut out
  * of the middle of an unknown one (strayWords: 瀉下 in 마사하루).
  *
  * The answer: `words` are native headwords to show ({word, pos}, pos a Set or
- * null for every POS); `form` is a conjugated reading ({surface, lemmas,
+ * null for every POS); `person` a name of words.json's `people`, or "";
+ * `form` is a conjugated reading ({surface, lemmas,
  * helper}) or null; `wordsFirst` true when both answer and the word leads;
  * `reading` a syllable whose hanja list answers, or ""; `rest` the syllables
  * left to the split; `claimed` how many syllables from the
@@ -1541,7 +1573,7 @@ function conjugatingEntries(nativeWords, lemma) {
  */
 export function decideRun(chars, bundle) {
   const read = {
-    words: [], form: null, wordsFirst: false, reading: "", rest: chars, claimed: 0, blank: false,
+    words: [], person: "", form: null, wordsFirst: false, reading: "", rest: chars, claimed: 0, blank: false,
   };
   const take = (length) => {
     read.claimed = length;
@@ -1554,6 +1586,12 @@ export function decideRun(chars, bundle) {
     read.words.push({ word: name, pos: null });
     return take(chars.length);
   }
+  const person = personClaim(chars, bundle);
+  const meet = () => {
+    read.person = person.name;
+    return take(person.length);
+  };
+  if (person !== null && person.leads) return meet();
   const nativeWords = (bundle.native && bundle.native.words) || {};
   const whole = nativeWholeLength(chars, bundle);
   const headword = chars.slice(0, whole).join("");
@@ -1613,6 +1651,8 @@ export function decideRun(chars, bundle) {
     return read;
   };
   if (copula) return blank();
+  if (person !== null) return meet();
+  if (isUnknownName(chars, bundle)) return blank();
   if (whole > 0) {
     read.words.push({ word: headword, pos: null });
     return take(whole);
@@ -1735,6 +1775,84 @@ function leadOf(run) {
 function leadFirst(lemmas, run) {
   const lead = leadOf(run);
   return lemmas.includes(lead) ? [lead, ...lemmas.filter((lemma) => lemma !== lead)] : lemmas;
+}
+
+/** words.json's people with hanja: hangul -> spellings. */
+const peopleOf = (bundle) => (bundle.words && bundle.words.people) || {};
+
+/**
+ * The person a run names, or null: 박정희는 is 朴正熙. A word may follow
+ * (이순신장군). `leads` is true for the names that go before another reading
+ * of the run: those of three or more syllables (이승만 is not 이승 + 만), but
+ * for the ones `peopleOrder` lists (유일한 is "only"), and the ones of two
+ * syllables it lists. `length` is how many syllables the name and its
+ * particles are.
+ */
+function personClaim(chars, bundle) {
+  const people = peopleOf(bundle);
+  const nativeWords = (bundle.native && bundle.native.words) || {};
+  for (let length = Math.min(chars.length, LONGEST_NAME); length >= MIN_HANGUL_WORD_LEN; length -= 1) {
+    const name = chars.slice(0, length).join("");
+    if (!hasOwn(people, name)) continue;
+    const rest = chars.slice(length);
+    const listed = ((bundle.words && bundle.words.peopleOrder) || []).includes(name);
+    const leads = length > MIN_HANGUL_WORD_LEN ? !listed : listed;
+    // 조명하고 is said of 照明, and not of 趙明河.
+    if (rest.length > 0 && listed && "하한할함해".includes(chars[length - 1])) continue;
+    // (이보게 is "look here": 게 follows 내 and 네.)
+    if (rest[0] !== "게" && endsWord(name, rest.join(""), nativeWords)) {
+      return leads || !isExplained(chars, bundle) ? { name, length: chars.length, leads } : null;
+    }
+    if (length > MIN_HANGUL_WORD_LEN && rest.length >= MIN_HANGUL_WORD_LEN && nounReading(rest, bundle) !== null &&
+        !isExplained(chars, bundle)) return { name, length, leads: false };
+  }
+  return null;
+}
+
+/** True when the words of a run's split leave no syllable over, but for what can follow a noun. */
+function isExplained(chars, bundle) {
+  const nativeWords = (bundle.native && bundle.native.words) || {};
+  let at = 0;
+  let last = "";
+  for (const { start, length, surface } of splitHangulRun(chars, bundle, true)) {
+    if (start !== at) return false;
+    at += length;
+    last = surface;
+  }
+  return last !== "" && endsWord(last, chars.slice(at).join(""), nativeWords);
+}
+const LONGEST_NAME = 7;
+
+/** The commonest surnames, nine in ten people. */
+const SURNAMES = new Set("김이박최정강조윤장임한오서신권황안송류유홍전고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕");
+
+/** Syllables that end many given names and hardly any other word of three. */
+const NAME_ENDS = new Set("훈연윤희숙혁빈엽욱섭");
+/** A word of this bucket or above is seldom met. */
+const RARE_BUCKET = 7;
+
+/** How often the hanja words read `hangul` are met: a bucket, low for often. */
+function hanjaBucket(hangul, bundle) {
+  const spellings = hasOwn(bundle.words.byHangul, hangul) ? bundle.words.byHangul[hangul] : [];
+  return Math.min(NEVER_MET, ...spellings.flatMap((spelling) => bundle.words.words[spelling] || [])
+    .filter((sense) => sense.hangul === hangul).map((sense) => sense.f ?? NEVER_MET));
+}
+const NEVER_MET = 9;
+
+/**
+ * True for three syllables that read like a name nobody listed: a surname and
+ * two syllables that are also a word people seldom use (김민수 is not 民需), or
+ * a word and the end of a given name (박지훈 is not 薄志).
+ */
+function isUnknownName(chars, bundle) {
+  if (chars.length < 3 || !SURNAMES.has(chars[0])) return false;
+  const name = chars.slice(0, 3);
+  const rest = chars.slice(3).join("");
+  if (rest !== "" && (!particlesFollow(name.join(""), rest) || isExplained(chars, bundle))) return false;
+  const found = splitHangulRun(name, bundle, true);
+  if (found.length !== 1 || found[0].length !== 2 || !found[0].hanja) return false;
+  if (found[0].start === 0) return NAME_ENDS.has(name[2]);
+  return hanjaBucket(found[0].surface, bundle) >= RARE_BUCKET && !NOUN_PREFIXES.has(name[0]) && !DETERMINERS.has(name[0]);
 }
 
 /** The name a run is, particles aside, or "" (Names ADDENDUM). */
@@ -2415,6 +2533,27 @@ function isLightVerb(word, rest, nativeWords) {
 const LONGER_NOUN = 4;
 
 /**
+ * True where `word`, which only a word list has, cuts a compound: its last
+ * syllable begins a word that `rest` goes on with and that people meet more,
+ * and what is before it is a word (선거제 + 도 is 選擧 + 制度).
+ */
+function isCutCompound(word, rest, bundle) {
+  const nativeWords = (bundle.native && bundle.native.words) || {};
+  if (word.length <= MIN_HANGUL_WORD_LEN || rest === "" || hasEnglish(word, bundle) || usableNativeEntries(nativeWords, word).length > 0 ||
+      !isAttested(word, bundle) || !isAttested(word.slice(0, -1), bundle, true) ||
+      // 다양성과 is no 成果 and 실용화해 no 和解, where 제도 ends many words.
+      (particlesFollow(word, rest) && !(word.slice(-1) + rest).startsWith(INSTITUTION)) ||
+      isLightVerb(word, rest, nativeWords)) return false;
+  const met = hanjaBucket(word, bundle);
+  for (let taken = 1; taken <= Math.min(rest.length, 2); taken += 1) {
+    const next = word.slice(-1) + rest.slice(0, taken);
+    if (isAttested(next, bundle, true) && hanjaBucket(next, bundle) <= met &&
+        endsWord(next, rest.slice(taken), nativeWords)) return true;
+  }
+  return false;
+}
+
+/**
  * The run as a word, alone or with particles, weighed; null when it is none.
  * { keep: [chars] }  resolve the run as these syllables
  * { word, pos }      answer with this native headword's entries (pos: a Set,
@@ -2469,6 +2608,10 @@ function nounReading(chars, bundle) {
         entriesWithPos(nativeWords, word, SECOND_PASS_SINGLE_POS).length === 0) continue;
     // 물리치고 is 물리치다's, and 여자치고 a woman.
     if (/^치고는?$/.test(particles) && conjugatingEntries(nativeWords, word + "치다").length > 0) continue;
+    const listed = length > MIN_HANGUL_WORD_LEN && isHanja(word) && !isNative(word) && !hasEnglish(word, bundle);
+    // 선거제도 is 選擧 + 制度, and not 選擧制 + 도. 수송함으로써 is 수송하다's.
+    if (listed && (isCutCompound(word, particles, bundle) ||
+      (word.endsWith("함") && particles === "으로써" && isHanja(word.slice(0, -1))))) continue;
     const copula = particlesFollow(word, particles) ? 0 : copulaCost(word, particles, nativeWords);
     if (copula === null) {
       // 안정한 is 安定 made a verb with 하다, and seldom 안 + 정한.
@@ -2485,7 +2628,8 @@ function nounReading(chars, bundle) {
     const known = isAttested(word, bundle) ? UNKNOWN_NOUN_WEIGHT : 0;
     const weight = Math.max(known, nounWeight(word, bundle)) + WRITTEN_NOUN - cost;
     if (length > 1) {
-      if (isHanja(word)) add(length, weight, { keep: chars.slice(0, length), attested: isAttested(word, bundle) });
+      // 광고지만 is 廣告 + 지만 before 廣告紙 + 만.
+      if (isHanja(word)) add(listed ? length - 1 : length, weight, { keep: chars.slice(0, length), attested: isAttested(word, bundle) });
       else if (isNative(word)) add(length, weight, { word, pos: null });
       // 그들이 is 그들 + 이, not 그 + 들이: a native headword has no rival in it,
       // with a particle that is likely.

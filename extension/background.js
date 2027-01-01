@@ -96,6 +96,8 @@ const KO_NATIVES_DATA_FILE = "data/ko-natives.json";
  * English interface shows these and reads no other.
  */
 const KO_WORDS_DATA_FILE = "data/ko-words.json";
+/** The people of words.json, apart from it because of Firefox's 5 MB. */
+const KO_PEOPLE_DATA_FILE = "data/ko-people.json";
 
 /**
  * Shape guard for native.json: a bundle without the file must leave flagged
@@ -642,10 +644,16 @@ function getSino() {
 let koPromise = null;
 let koWordsPromise = null;
 
-/** The third file alone, as a ko table. */
+/** The words without English and the people, as one ko table. */
 function getKoWords() {
   if (koWordsPromise === null) {
-    koWordsPromise = fetchJson(KO_WORDS_DATA_FILE).then(guardKo);
+    koWordsPromise = Promise.all([
+      fetchJson(KO_WORDS_DATA_FILE).then(guardKo),
+      fetchJson(KO_PEOPLE_DATA_FILE).then(guardKo).catch(() => guardKo(null)),
+    ]).then(([ko, people]) => {
+      Object.assign(ko.words, people.words);
+      return ko;
+    });
     koWordsPromise.catch(() => {
       koWordsPromise = null;
     });

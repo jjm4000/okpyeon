@@ -12,9 +12,10 @@ extension/data/sino.json       Japanese and Mandarin readings
 extension/data/ko.json         Korean definitions of words and characters
 extension/data/ko-natives.json Korean definitions of native.json's words
 extension/data/ko-words.json   Korean definitions of the words without English
+extension/data/ko-people.json  Korean definitions of the people in words.json
 ```
 
-All nine are UTF-8 **without BOM** and compact (no indentation, no newlines).
+All ten are UTF-8 **without BOM** and compact (no indentation, no newlines).
 Schemas are defined in `../SPEC.md`; this pipeline is the only thing that may
 write to `extension/data/`.
 
@@ -399,9 +400,11 @@ The words that were read are in `homographs.json`, "added":
                               `rare` or `lessCommon`
     out    "이건 보성 ..."     hangul that no added word opens
 
-A word in lead or after joins whatever its score. Three kinds stay out by rule, and
-join only when lead or after names them: a form the build knows, a word with 인, and
-a hangul that is also a native or borrowed headword in 우리말샘. An entry that changes
+A word in lead or after joins whatever its score. Four kinds stay out by rule, and
+join only when lead or after names them: a form the build knows, a word with 인, a
+word in 한, 할 or 해 after a noun that takes 하다, and a hangul that is also a native or
+borrowed headword in 우리말샘. "tail" is another table: the word a hangul is at the end
+of a longer one (주의 is 主義 there). An entry that changes
 nothing stops the build. `MIN_SCORE` is the bar. After changing it or the count in
 `inside()`, list the added words that lead, by use, and read the most used ones
 beside the other 우리말샘 words of the same hangul.
@@ -509,11 +512,11 @@ build log says why each of the rest has none.
 
 ## Korean definitions (`ko.json`)
 
-The output is three files: `ko.json` (the words and chars tables),
-`ko-natives.json` (the natives table) and `ko-words.json` (the words without
-English, the only one the English interface reads). In one file they would be over
+The output is four files: `ko.json` (the words and chars tables),
+`ko-natives.json` (the natives table), `ko-words.json` (the words without
+English) and `ko-people.json` (the people). The English interface reads the last two only. In one file they would be over
 the 5 MB limit Mozilla's store linter puts on any text file. Under 한국어 the worker
-fetches all three and merges them, so nothing downstream sees the split. A verify check
+fetches all four and merges them, so nothing downstream sees the split. A verify check
 keeps every emitted JSON file under 5 MB.
 
 `pipeline/urimalsaem.py` supplies the Korean definitions for the 한국어
@@ -611,6 +614,8 @@ compare `ko.json` with the committed one.
 
 These files were written by reading, beside `homographs.json` and `pairs.json`:
 
+    people.json        "노무현": [...]   people 우리말샘 leaves out, and the order of
+                       names and other readings; read by people.py
     names.json         "主": ["주인 주", "임금 주"]     every name the card shows
     sense_order.json   ko_words: "經濟": [4447, 63795]  the senses shown, by code
                        en_words, en_chars: "生": "of life; to be born"  goes first

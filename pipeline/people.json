@@ -1,0 +1,31 @@
+{
+  "_note": [
+   "People read by hand (people.py, SPEC \"Words left out, endings and people\").",
+   "own: presidents and leaders 우리말샘 leaves out, before another person of that name (이재명 is also an activist of 1909). hangul: [hanja, English, Korean]. The texts are ours.",
+   "first: the best known of several people of one name. All 75 such names were read.",
+   "out: names of two syllables that say something else to everyone (이천 is a city and a number), and people few have heard of who have a common given name. All 353 names of two syllables were read.",
+   "after: names of three or more syllables that come after another reading of their hangul (유일한 is \"only\"). The others go before it (이승만 is not 이승 + 만). All 226 with another reading were read.",
+   "lead: names of two syllables that go before another reading.",
+   "The build stops on an entry that changes nothing."
+  ],
+  "own": {
+    "최규하": ["崔圭夏", "the 10th President of South Korea", "대한민국의 제10대 대통령."],
+    "전두환": ["全斗煥", "the 11th and 12th President of South Korea", "대한민국의 제11대, 제12대 대통령."],
+    "노태우": ["盧泰愚", "the 13th President of South Korea", "대한민국의 제13대 대통령."],
+    "김영삼": ["金泳三", "the 14th President of South Korea", "대한민국의 제14대 대통령."],
+    "김대중": ["金大中", "the 15th President of South Korea", "대한민국의 제15대 대통령."],
+    "노무현": ["盧武鉉", "the 16th President of South Korea", "대한민국의 제16대 대통령."],
+    "이명박": ["李明博", "the 17th President of South Korea", "대한민국의 제17대 대통령."],
+    "박근혜": ["朴槿惠", "the 18th President of South Korea", "대한민국의 제18대 대통령."],
+    "문재인": ["文在寅", "the 19th President of South Korea", "대한민국의 제19대 대통령."],
+    "윤석열": ["尹錫悅", "the 20th President of South Korea", "대한민국의 제20대 대통령."],
+    "이재명": ["李在明", "the 21st President of South Korea", "대한민국의 제21대 대통령."],
+    "김일성": ["金日成", "leader of North Korea from 1948 to 1994", "북한의 최고 지도자(1948~1994)."],
+    "김정일": ["金正日", "leader of North Korea from 1994 to 2011", "북한의 최고 지도자(1994~2011)."],
+    "김정은": ["金正恩", "leader of North Korea since 2011", "북한의 최고 지도자(2011~)."]
+  },
+  "first": {"허준": "許浚", "의종": "毅宗", "혜원": "蕙園", "나옹": "懶翁"},
+  "out": "이천 진천 이보 이지 죽죽 섭섭 서운 지은 강해 다신 조여 동강 이진 이현 이영 이철 이우 금산 산도 모진 서일 서성 강주 강현 서현 김현 김영 주영 전영 도윤 소연 지례 혜숙 혜철 진호 이집 죽산 의현",
+  "after": "고개지 국경인 손목인 아비지 이동인 이해랑 가사도 강재만 강진해 강해인 고인의 고정의 기산도 기우만 김해랑 남계하 대안도 대언의 대원의 대위해 대일하 대정한 백수한 사공도 상관의 신광한 양기하 원위의 유영하 유원해 유일한 유한지 이경하 이기세 이단하 이명한 이방과 이방의 이사고 이사도 이상은 이재의 이중하 이화자 장서도 전진한 정병하 정사도 정숙하 정시한 정제의 조광의 조명하 조성하 조영하 조용하 조종도 조찬한 주요한 진사도 풍우란",
+  "lead": "만해"
+}

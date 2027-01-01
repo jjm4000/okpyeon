@@ -2,7 +2,7 @@
 
 The JSON files in this directory (`hanja.json`, `words.json`, `variants.json`,
 `decomp.json`, `native.json`, `sino.json`, `ko.json`, `ko-natives.json`,
-`ko-words.json`) are a derived database
+`ko-words.json`, `ko-people.json`) are a derived database
 compiled from the following sources by `pipeline/build.py`:
 
 - **English Wiktionary** (https://en.wiktionary.org) and the
@@ -75,10 +75,10 @@ full words of some short forms and the hanja and origin of some entries.
   dictionary of the **National Institute of Korean Language** (국립국어원),
   used under the **Creative Commons Attribution-ShareAlike 2.0 Korea License**
   (https://creativecommons.org/licenses/by-sa/2.0/kr/) as the primary source
-  of `ko.json`, `ko-natives.json` and `ko-words.json`: the Korean definitions
+  of `ko.json`, `ko-natives.json`, `ko-words.json` and `ko-people.json`: the Korean definitions
   shown for words, native words and single characters when the extension's
   language is 한국어, and in English for the words without an English one. It
-  is the only source of 15,123 of the words in `words.json`. The data was obtained
+  is the only source of 25,479 of the words in `words.json`, and of the people there. The data was obtained
   through the spellcheck-ko/korean-dict-nikl mirror on GitHub
   (https://github.com/spellcheck-ko/korean-dict-nikl, `opendict/`), a
   redistribution of NIKL's bulk download; the mirror is provenance only, and

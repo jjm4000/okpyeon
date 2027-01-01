@@ -5017,8 +5017,9 @@ Japanese word is likelier. A word joins at 3. Four-character idioms join when Ch
 them idioms. Places, people, dialect, old and North Korean words stay out.
 Below 3 little is gained: of 64 everyday words that were missing, 3 found 32 with
 17,700 words, 2.6 found 34 with 22,600 and 2 found 38 with 32,200.
-They have no English, and the row has no `glosses` key. A word stays out when the
-page shows a part of it that has a meaning (手術 in 手術室), and an added word is
+They have no English, and the row has no `glosses` key. (Until 2027-01-01 a word
+stayed out when the page showed a part of it with a meaning; see "Words left out,
+endings and people", which has the later numbers.) An added word is
 never shown as a part: 人海戰術 stays 人 + 海 + 戰術. An added word does not come
 before a word the dictionary had, unless homographs.json, "added", says so (증시
 is 證市, not 贈詩). "after" and "out" hold the ones that would hide a verb form or
@@ -5070,7 +5071,7 @@ Measured on the data with the 16,434 new words.
 
 ## Words without English, and the review link (ADDENDUM 2026-12-31, user-directed)
 
-Words without English. About 25,000 hanja words have no English definition, and
+Words without English. About 25,000 hanja words (35,000 since 2027-01-01) have no English definition, and
 nearly all of them have a Korean one. In the English interface the card of such
 a word shows the Korean definition where the English one would be, with no label,
 and links to its 우리말샘 entry, since Wiktionary often lacks the word. A word
@@ -5206,7 +5207,7 @@ The suite is `test/firefox.test.mjs`. All three were tried in Firefox 140 and 15
 지원하다 is 支援하다, to support, and 志願하다, to apply. It was one row with the
 hanja 支援 and both meanings. A row of native.json is now one word: its meanings,
 its hanja and its Korean definition belong together. 93 rows became 206 (17,724
-rows in all, 17,347 headwords as before, 17,375 since the second round), and two had been split already.
+rows in all, 17,347 headwords as before, 17,377 since the third round), and two had been split already.
 Which hanja an entry has. Wiktionary's tagged form comes first (願하다), also when
 it leaves out the ending (滯 for 체하다), then the compound in the etymology,
 지원(支援) + -하다. Entries of one part of speech with different hanja are
@@ -5248,6 +5249,61 @@ them above its character rows (option A of the mockups). 고속도로 is 高速 
 before it is 高, 速, 道 and 路. Both groups then have their label, COMPONENT WORDS
 and COMPONENT HANJA. A shorter word, a word without component words and the
 sidebar keep their order.
+
+## Words left out, endings and people (ADDENDUM 2027-01-01, user-directed)
+
+Jesse asked for the words that were still wrong to be fixed before 1.6.
+
+WORDS. corpus_words.py left a word out when the page showed a part of it with an English
+meaning (手術 for 수술실). Of the 7,679 left out so, 552 showed something else or nothing:
+三形 joined, and 삼형제 no longer showed 兄弟. The rule is gone. A long word shows its
+component words (Component words first in long words), so 手術室 has a card and 手術
+"surgery" in it. A word below the score joins as well when it has three or more
+syllables, three or more uses, and a page would take a part of it for another word (현상금
+懸賞金 as 現象, 부원장 副院長 as 部員). corpus_words.py now adds
+25,535 words, and 23,089 of them open a hangul that opened nothing. Used words that opened
+another word: 2,341 before, 142 after. Those end like a particle or are forms of a verb (기능도, 대조하). A word in 한,
+할 or 해 stays out where 우리말샘 makes a verb of what is before it: 정의한 is 정의하다's, and
+not 正義漢.
+
+With 10,000 more words, a word can cut a compound in two: 선거제도 opened 選擧制 and not 選擧
++ 制度. `isCutCompound` keeps a word out of a run when it has no English, its last
+syllable begins a word that people meet more, the run goes on with that word, and what is
+before is a word too. It does not apply before a particle (다양성과 is not 成果), except for
+制度, which ends many compounds, nor before 하다 (실용화해 is not 和解). With a particle, a
+shorter noun goes before a word without English (광고지만 is 廣告 + 지만, and then 廣告紙 + 만).
+Of 54,457 compounds that 우리말샘 divides, 53,788 show both parts or the whole.
+
+ENDINGS. homographs.json "tail" names the word a hangul is at the end of a longer one,
+where it is not the one that leads alone: 주의 is 主義 after another word and 注意 by
+itself. Read by hand from the 195 endings for which 우리말샘 has another word three times
+as often. Most of them are terms of science and stay out (영어회화 is 會話, not 繪畫).
+words.json has them as `tail`, and spellingsOf puts that word first when its span does
+not begin the run.
+
+NUMBERS. 삼 사 오 육 칠 팔 구 십 and 양 stand before a word as 비 and 무 do: 삼형제 is 兄弟.
+
+PEOPLE. 우리말샘 has thousands of people with hanja. A name that opens nothing else used to show
+a word cut out of it: 박정희 was 薄情 "heartless". words.json has `people` (hangul ->
+spellings), apart from byHangul, so a name is never a part of another word and never
+comes up in a romanized search. `personClaim` takes a run that is a name, whole, with its
+particles or before another noun (이순신장군). A name of three or more syllables goes before
+the other readings of its run (이승만 is not 이승 + 만), and one of two syllables after them.
+Of 4,582 names, about 200 have another reading. Those were read, and pipeline/people.json has
+the exceptions: "after" (유일한 is "only", and then 柳一韓) and "lead". The card is a word
+card with the chip "Name" and the Korean definition. A president's card has no link, since
+neither dictionary has an entry.
+Names of three or more syllables go in, and those of two that other definitions mention
+three times, but for the ones in "out": 이천 is a city and a number, and not 李蕆.
+people.json also has the presidents, whom 우리말샘 leaves out, and "first", the
+best known of several people of one name.
+The definitions are in ko-people.json, since no file may pass 5 MB in Firefox.
+
+UNKNOWN NAMES. A run of three syllables opens nothing when it begins with a surname and the
+other two are a word seldom met (송강호 is not 江湖, 김민수 not 民需), or when a word is followed
+by a syllable that ends many given names (박지훈 is not 薄志).
+
+SHORT FORMS. 땐 is 때 + 는 before 때다.
 
 ## Verification expectations
 

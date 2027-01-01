@@ -24,6 +24,7 @@ Outputs (UTF-8, no BOM, compact / no indentation)
     extension/data/ko.json
     extension/data/ko-natives.json
     extension/data/ko-words.json
+    extension/data/ko-people.json
 
 Usage
     python pipeline/build.py            # download if missing, parse, emit, verify
@@ -58,6 +59,7 @@ import zipfile
 # RR anchors now live in the node suite, which uses rr.py as its reference.)
 import by_reading
 import corpus_words
+import people
 import decomp
 import phonetic
 import sino
@@ -2534,6 +2536,8 @@ LAST = {h: row.split() for h, row in HOMOGRAPHS["last"].items()}
 ADDED = {part: {h: row.split() for h, row in HOMOGRAPHS["added"][part].items()}
          for part in ("lead", "after")}
 ADDED_OUT = HOMOGRAPHS["added"]["out"].split()
+# The word a hangul is after another word of the same run: 주의 is 主義 there.
+TAIL = HOMOGRAPHS["tail"]
 
 
 def native_leads(hangul, native_words):
@@ -2619,14 +2623,19 @@ def one_word(a, b):
 DO_ENDINGS = ("하다", "되다", "시키다")
 
 
+def hanja_verbs(ko_inter, canonical):
+    """{(spelling, hangul)} of the hanja words 우리말샘 makes a verb of."""
+    return {(canonical(segs[0][0]), key.partition("|")[0][:len(segs[0][0])])
+            for key, found in ko_inter["native_heads"].items()
+            for _, segs, _ in found
+            if len(segs) == 2 and segs[0][1] == "한자" and segs[1][0] in DO_ENDINGS}
+
+
 def mark_verbs(words_out, by_hangul, ko_inter, canonical):
     """Put `do` on the words 우리말샘 makes a verb of, where they share the
     hangul with one it does not: 인상하다 is 引上, and 印象 leads 인상.
     -> [(spelling, hangul)]"""
-    verbs = {(canonical(segs[0][0]), key.partition("|")[0][:len(segs[0][0])])
-             for key, found in ko_inter["native_heads"].items()
-             for _, segs, _ in found
-             if len(segs) == 2 and segs[0][1] == "한자" and segs[1][0] in DO_ENDINGS}
+    verbs = hanja_verbs(ko_inter, canonical)
     marked = []
     for hangul, spellings in by_hangul.items():
         have = [sp for sp in spellings if (sp, hangul) in verbs]
@@ -2770,7 +2779,8 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
     add("data files: every JSON file under 5 MB (Firefox store linter)",
         not big, " ".join("%s=%.2fMB" % (n, b / 1e6) for n, b in sizes.items()))
 
-    # The English interface reads ko-words.json and no other Korean table.
+    # The English interface reads ko-words.json and ko-people.json, and no
+    # other Korean table.
     with open(os.path.join(OUT, "ko.json"), "r", encoding="utf-8") as fh:
         elsewhere = json.load(fh)["words"]
     unread = [sp for sp, lst in words_out.items()
@@ -3175,21 +3185,21 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
     # Words only the Korean dictionaries have (corpus_words.py).
     want = [("요기", "療飢"), ("대열", "隊列"), ("소극적", "消極的"), ("무운", "武運"),
             ("결재", "決裁"), ("위법", "違法"), ("촉구", "促求"), ("당분간", "當分間"),
-            ("온고지신", "溫故知新"), ("심심", "甚深"), ("차기", "次期")]
+            ("온고지신", "溫故知新"), ("심심", "甚深"), ("차기", "次期"),
+            ("수술실", "手術室"), ("소상공인", "小商工人"), ("이상형", "理想型")]
     bad = ["%s %s" % (h, sp) for h, sp in want if sp not in by_hangul.get(h, ())]
     bad += ["%s %s" % (h, sp) for h, row in ADDED["lead"].items()
             for sp in row[:1] if by_hangul.get(h, [""])[0] != sp or flag_of(sp, h)]
     bad += ["%s %s" % (h, sp) for h, row in ADDED["after"].items()
             for sp in row if not flag_of(sp, h)]
-    bad += [h for h in ("하고", "말은", "이건", "수술실", "의학적", "중시하", "수반하",
-                        "발하") if h in by_hangul]
+    bad += [h for h in ("하고", "말은", "이건", "중시하", "수반하", "발하")
+            if h in by_hangul]
     bad += ["%s with an English field" % h for h, sp in want
             if "glosses" in (sense_of(sp, h) or {})]
     if sense_of("勞苦", "노고").get("glosses") != sense_of("勞苦", "로고")["glosses"]:
         bad.append("노고 勞苦 without the meaning 로고 has")
-    add("added words: everyday ones are in, and none hides a verb form or a "
-        "part with a meaning", not bad,
-        ", ".join(bad[:10]) or "in: %s; out: 하고 말은 이건 수술실 의학적"
+    add("added words: everyday ones are in, and none hides a verb form", not bad,
+        ", ".join(bad[:10]) or "in: %s; out: 하고 말은 이건"
         % " ".join(h for h, _ in want))
     want = [("심증", "心證"), ("온기", "溫氣"), ("감사", "感謝"), ("각급", "各級"),
             ("견지", "見地"), ("용건", "用件")]
@@ -3925,11 +3935,14 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
         # no sense code and so no "s"; words and natives always carry one.
         bad_schema = []
         n_wikt_chars = 0
+        own_people = {sp for h in people.BY_HAND["own"]
+                      for sp in words_obj["people"].get(h, ())}
         for lane, tbl in (("words", kw), ("natives", kn), ("chars", kc)):
             for k, e in tbl.items():
                 d, s = e.get("d"), e.get("s")
                 keys = set(e) - ({"by"} if lane == "chars" else set())
-                shapes = ({"d", "s"}, {"d"}) if lane == "chars" else ({"d", "s"},)
+                shapes = (({"d", "s"}, {"d"}) if lane == "chars" or k in own_people
+                          else ({"d", "s"},))
                 if (keys not in shapes or not isinstance(d, list)
                         or not 1 <= len(d) <= 2
                         or any(not (isinstance(x, str) and x.strip())
@@ -3941,7 +3954,7 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
                 elif "s" not in keys:
                     n_wikt_chars += 1
         add("ko: schema (version 1; d = 1-2 definitions; s = positive int, "
-            "absent only on ko-wiktionary chars)",
+            "absent only on ko-wiktionary chars and people.json)",
             ko_obj.get("version") == 1
             and set(ko_obj) == {"version", "words", "natives", "chars"}
             and not bad_schema,
@@ -4256,7 +4269,7 @@ def verify_only():
     def rd(n):
         with open(os.path.join(OUT, n), "r", encoding="utf-8") as fh:
             return json.load(fh)
-    # All nine files ship, so a missing or unreadable one is a failure, not
+    # All ten files ship, so a missing or unreadable one is a failure, not
     # a set of checks to skip.
     try:
         h, w, v = rd("hanja.json"), rd("words.json"), rd("variants.json")
@@ -4264,6 +4277,7 @@ def verify_only():
                       rd("ko.json"))
         k["natives"] = rd("ko-natives.json")["natives"]
         k["words"].update(rd("ko-words.json")["words"])
+        k["words"].update(rd("ko-people.json")["words"])
     except (OSError, ValueError, KeyError) as err:
         raise SystemExit("verify: a data file is missing or unreadable: %s" % err)
     log("chars %s | words %s | byHangul %s | variants %s | decomp %s | "
@@ -5310,7 +5324,8 @@ def main(argv):
         lambda h: is_other_form(h, by_hangul, native_words), ext_freq, KO_PARTICLES,
         urimalsaem.parse_equivalence(unihan_text),
         corpus_words.kowikt_pairs(KOWIKT_FILE, canon_sp), ja_rank, idioms, beside,
-        {(sp, h) for part in ADDED.values() for h, row in part.items() for sp in row})
+        {(sp, h) for part in ADDED.values() for h, row in part.items() for sp in row},
+        {h for _, h in hanja_verbs(ko_inter, canon_sp)})
     by_source = collections.Counter(
         "우리말샘" if (h + "|" + urimalsaem.PLACE_POS in ko_natives_keys
                     or h + "|명사" in ko_natives_keys)
@@ -5622,6 +5637,19 @@ def main(argv):
     ko_added = {sp: {"d": urimalsaem._defs(rows), "s": rows[0][0]}
                 for sp, rows in added_rows.items()}
     sino_obj["words"].update(word_readings(added_rows))
+    idle = ["%s %s" % (h, sp) for h, sp in TAIL.items()
+            if sp not in by_hangul.get(h, ()) or by_hangul[h][0] == sp]
+    if idle:
+        raise SystemExit("homographs.json, tail: entries for nothing: " + ", ".join(idle))
+    words_obj["tail"] = TAIL
+    words_obj["people"], ko_people = people.add(
+        people.select(ko_inter, canon_sp,
+                      lambda h: h in by_hangul or h in native_words,
+                      corpus_words.definition_counts(ko_inter, KO_PARTICLES)), words_out)
+    # Names of two syllables that lead, and of three or more that do not.
+    words_obj["peopleOrder"] = (people.BY_HAND["lead"] + " " + people.BY_HAND["after"]).split()
+    log("  people: %s names, %s spellings" % (
+        format(len(words_obj["people"]), ","), format(len(ko_people), ",")))
     log("  corpus words: %s chosen, %s added, %s of them open a hangul nothing "
         "opened; last ones in: %s"
         % (format(len(chosen), ","), format(len(added), ","),
@@ -5647,8 +5675,11 @@ def main(argv):
            + write_json("ko-natives.json", {"version": ko_obj["version"],
                                             "natives": ko_obj["natives"]})
            + write_json("ko-words.json", {"version": ko_obj["version"],
-                                          "words": ko_added}))
+                                          "words": ko_added})
+           + write_json("ko-people.json", {"version": ko_obj["version"],
+                                           "words": ko_people}))
     ko_obj["words"].update(ko_added)
+    ko_obj["words"].update(ko_people)
 
     # ---- report -------------------------------------------------------
     log("\n================= COUNTS ===================")

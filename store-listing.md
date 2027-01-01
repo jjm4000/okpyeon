@@ -67,10 +67,11 @@ The whole dictionary ships inside the extension. It makes no network requests an
 
 --  WHAT IS INSIDE  --
 - 9,367 hanja characters, 3,518 of them with eumhun and 8,654 with English definitions
-- 42,910 Sino-Korean words, 18,205 of them with English definitions
-- 17,375 other Korean words: native words, loanwords, and mixed ones
-- Korean definitions for 40,786 Sino-Korean words, 13,576 other words, and 4,923 characters
-- Japanese readings for 3,484 characters and 23,345 words, Mandarin readings for 9,147 characters and 20,364 words
+- 53,266 Sino-Korean words, 18,205 of them with English definitions
+- 17,377 other Korean words: native words, loanwords, and mixed ones
+- 4,582 people with hanja names, most of them from Korean history
+- Korean definitions for 51,142 Sino-Korean words, 13,577 other words, and 4,923 characters
+- Japanese readings for 3,484 characters and 25,081 words, Mandarin readings for 9,147 characters and 21,395 words
 - 9,083 characters split into parts, with the part that gives the sound marked in 7,251
 - 4,101 variant forms, including simplified Chinese and Japanese ones
 
@@ -131,11 +132,12 @@ Alt 키를 누른 채 단어를 클릭해도 카드가 뜹니다. 이 방법은 
 
 --  수록 내용  --
 - 한자 9,367자, 그중 3,518자에 음훈
-- 한자어 42,910개
-- 그 밖의 단어(고유어, 외래어, 혼종어) 17,375개
-- 한국어 뜻풀이: 한자어 40,786개, 그 밖의 단어 13,576개, 한자 4,923자
-- 일본어 독음: 한자 3,484자, 단어 23,345개
-- 중국어 독음: 한자 9,147자, 단어 20,364개
+- 한자어 53,266개
+- 그 밖의 단어(고유어, 외래어, 혼종어) 17,377개
+- 인명 4,582개
+- 한국어 뜻풀이: 한자어 51,142개, 그 밖의 단어 13,577개, 한자 4,923자
+- 일본어 독음: 한자 3,484자, 단어 25,081개
+- 중국어 독음: 한자 9,147자, 단어 21,395개
 - 구성 요소를 보여 주는 한자 9,083자, 그중 7,251자에 소리를 나타내는 부분 표시
 - 간체자와 일본 신자체를 포함한 이체자 4,101개
 

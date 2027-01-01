@@ -22,13 +22,18 @@ dictionary has. homographs.json has the ones this gets wrong.
 The idioms of four characters (溫故知新) are too rare in those places. They
 join when Wiktionary's Chinese entries or JMdict call them idioms too.
 
+A word of three or more syllables needs less: a few uses, where a page would
+take a part of it for another word (이상형 理想型 as 以上, 부원장 副院長 as 部員).
+Nothing else is written so, and without the word the page is wrong. The parts
+are read with the other new words in place.
+
 No count says whether a reader means the hanja word or the native or borrowed
 word of the same hangul (엄살 a pretence, 掩殺 a surprise attack). Where
 우리말샘 has both, the hanja word joins only when homographs.json names it.
 
-These words have no meaning in English: an English reader sees the hanja
-and what each character means. So a word stays out when the page shows a
-part of it that has one (手術 "surgery" in 手術室).
+These words have no meaning in English: an English reader sees the hanja, the
+words inside that have one (手術 "surgery" in 手術室) and what each character
+means.
 """
 import collections
 import functools
@@ -41,6 +46,8 @@ import unicodedata
 import urimalsaem
 
 MIN_SCORE = 3
+# Uses of a word below MIN_SCORE that a page would read as another word.
+MIN_USES = 3
 RE_HANGUL_RUN = re.compile("[가-힣]+")
 RE_HANJA_RUN = re.compile("[㐀-鿿豈-﫿\U00020000-\U0003134f]{2,}")
 
@@ -89,21 +96,23 @@ def same_word(a, b, twins):
         x == y or y in twins.get(x, ()) for x, y in zip(a, b))
 
 
-def shows_part(spelling, hangul, words, by_hangul, native):
-    """True when the first word a page finds in this hangul is a part of the
-    word and has a meaning in English."""
-    for i in range(len(hangul) - 1):
-        for end in range(len(hangul), i + 1, -1):
+def misread(spelling, hangul, lead, native):
+    """True when a page that takes the longest word at each syllable shows
+    other hanja than the word has, or a word without hanja. `lead`: hangul ->
+    the hanja word that leads it."""
+    i = 0
+    while i < len(hangul) - 1:
+        for end in range(len(hangul) - (i == 0), i + 1, -1):
             part = hangul[i:end]
-            if part == hangul:
-                continue
-            if part in by_hangul:
-                lead = by_hangul[part][0]
-                sense = next(s for s in words[lead] if s["hangul"] == part)
-                return bool(lead == spelling[i:end] and sense["glosses"]
-                            and not (sense.get("rare") or sense.get("lessCommon")))
+            if part in lead:
+                if lead[part] != spelling[i:end]:
+                    return True
+                break
             if part in native:
-                return False
+                return True
+        else:
+            end = i + 1
+        i = end
     return False
 
 
@@ -176,7 +185,7 @@ def in_japanese(rank):
 
 
 def select(inter, canon, words, by_hangul, native, is_form, subtitles,
-           particles, twins, wikt, japanese, idioms, beside, read):
+           particles, twins, wikt, japanese, idioms, beside, read, does):
     """The words to add -> [(spelling, hangul, rows, headwords that contain
     it, whether it is in only because it was read)], likeliest first.
     `words`, `by_hangul`, `native`: the dictionary as it is; `is_form`:
@@ -184,7 +193,8 @@ def select(inter, canon, words, by_hangul, native, is_form, subtitles,
     urimalsaem.parse_equivalence; `wikt`: kowikt_pairs; `japanese`: spelling
     -> its sino.jmdict_rank; `idioms`: the four-character idioms of Chinese
     and Japanese; `beside`: hangul of which only the words in `read` go in
-    (not_hanja); `read`: words that were read and go in whatever their score."""
+    (not_hanja); `read`: words that were read and go in whatever their score;
+    `does`: hangul of the hanja words that make a verb."""
     found = candidates(inter, canon, words, by_hangul, twins)
     had = {(sp, hangul) for _, hangul in found for sp in by_hangul.get(hangul, ())}
     counts = inside(inter, {sp for sp, _ in [*found, *had]}, canon)
@@ -196,20 +206,30 @@ def select(inter, canon, words, by_hangul, native, is_form, subtitles,
     best = {}
     for (_, hangul), score in likely.items():
         best[hangul] = max(best.get(hangul, 0), score)
-    ranked = []
+    ranked, short = [], []
     for spelling, hangul in found:
         score, order = own[spelling, hangul], likely[spelling, hangul]
+        uses = 0
         if (order == best[hangul]
                 and all(likely[sp, hangul] < order for sp in by_hangul.get(hangul, ()))
                 and hangul not in native and not is_form(hangul)):
+            uses = subtitles.get(hangul, 0) + texts[hangul]
             score += (min(order, math.log1p(subtitles.get(hangul, 0)))
                       + math.log1p(texts[hangul]))
-        earned = spelling in idioms or score >= MIN_SCORE and not shows_part(
-            spelling, hangul, words, by_hangul, native)
+        earned = spelling in idioms or score >= MIN_SCORE
         if hangul in beside and (spelling, hangul) not in read:
+            continue
+        # 정의한 is 定義 made a verb, and not 正義漢.
+        if (len(hangul) >= 3 and hangul[-1] in "한할해" and hangul[:-1] in does
+                and (spelling, hangul) not in read):
             continue
         if earned or (spelling, hangul) in read:
             ranked.append((order, spelling, hangul, not earned))
+        elif len(hangul) >= 3 and uses >= MIN_USES:
+            short.append((order, spelling, hangul, False))
+    lead = {hangul: spelling for _, spelling, hangul, _ in sorted(ranked)}
+    lead.update((hangul, sps[0]) for hangul, sps in by_hangul.items())
+    ranked += [row for row in short if misread(row[1], row[2], lead, native)]
     out, seen = [], {}
     for _, spelling, hangul, only_read in sorted(
             ranked, key=lambda t: (-t[0], t[1], t[2])):

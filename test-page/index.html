@@ -281,6 +281,16 @@
     check("a word with English keeps it, and its link",
       api.query(".gloss-text").textContent === "The people" && /wiktionary/.test(api.query(".wiki").href),
       api.query(".gloss-text").textContent + " " + api.query(".wiki").href);
+    // A person: a chip beside the name, and no link where neither dictionary
+    // has an entry.
+    api.showAt(anchor, [Object.assign({}, koOnly, { name: true })]);
+    check("a person's card says Name beside the hangul, and links to the entry",
+      api.query(".hangul .pos-chip").textContent === "Name" && /opendict/.test(api.query(".wiki").href),
+      api.query(".hangul").textContent);
+    api.showAt(anchor, [Object.assign({}, koOnly, { name: true, ko: undefined, glosses: ["a president"] })]);
+    check("a person no dictionary has links nowhere",
+      api.query(".gloss-text").textContent === "A president" && !api.query(".word-body > .head .wiki"),
+      api.query(".head").textContent);
 
     // Same rule inside a word group: 学生 → 學生 with component cards 學 / 生.
     api.showAt(anchor, fake.__lookup("学生").matches);

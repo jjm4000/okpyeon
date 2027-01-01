@@ -590,6 +590,7 @@
     "  color: var(--chip-fg); background: var(--chip-bg);",
     "  border: 1px solid var(--chip-edge);",
     "}",
+    ".hangul > .pos-chip { margin-left: 8px; vertical-align: 2px; }",
     // The tags stay together on one line. On a head's second line they follow
     // the mixed spelling where there is room.
     ".card.native > .head .headmeta {",
@@ -2497,6 +2498,8 @@
       var entry = koEntryOf(m);
       if (entry && entry.s) return appendUrimalsaemLink(acts, entry.s, word);
     }
+    // Neither dictionary has the presidents (pipeline/people.json).
+    if (m.name === true) return;
     return appendWikiLink(acts, wikiTitle);
   }
 
@@ -3158,6 +3161,7 @@
       hangulLine.appendChild(navChip(hangul, t("tooltip.lookup", { WORD: hangul }), function () {
         navigateToHangul(hangul);
       }));
+      if (m.name === true) hangulLine.appendChild(el("span", "pos-chip", posLabel("proper")));
       meta.appendChild(hangulLine);
     }
     // Note the highlighted form only when it is neither the big text nor the

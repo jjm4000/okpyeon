@@ -80,7 +80,7 @@ RAW_URL = ("https://raw.githubusercontent.com/spellcheck-ko/korean-dict-nikl/"
            "master/opendict/%s")
 
 CAP = 2                       # definitions per entry (SPEC: numbered, cap two)
-INTERMEDIATE_VERSION = 10
+INTERMEDIATE_VERSION = 11
 
 # Sense selection (SPEC, user-approved). Senses of any type but 일반어 are
 # dropped (방언, 옛말, 북한어). PROPER_NOUN_CATS drops the encyclopedic
@@ -572,6 +572,7 @@ def preprocess(chunks=None):
     nheads = {}
     nhead_idx = {}
     joints = {}     # headword with hanja -> word_joints
+    people = {}     # name with hanja -> [[code, definition, hanja]]
     # Definitions of the KO_OVERRIDES codes, collected before any filter.
     override_rows = {lane: {} for lane in KO_OVERRIDES}
     # The senses sense_order.json names, by code: [headword, definition].
@@ -651,6 +652,11 @@ def preprocess(chunks=None):
                 cats = [c.text or "" for c in si.findall("cat_info/cat")]
                 for c in cats:
                     cats_seen[c] += 1
+                # People with hanja, for the names of words.json (people.py).
+                if (stype == "일반어" and "인명" in cats and d
+                        and not RE_STUB.match(d) and not RE_SURNAME.search(d)):
+                    for k in hkeys:
+                        people.setdefault(word, []).append([code, d, k])
                 reason = None
                 name_sense = False
                 if stype != "일반어":
@@ -824,7 +830,8 @@ def preprocess(chunks=None):
     obj = {"version": INTERMEDIATE_VERSION, "report": report,
            "words": words, "natives": natives, "chars": chars,
            "native_heads": native_heads, "joints": joints,
-           "rescued": rescued, "overrides": override_rows, "named": named}
+           "rescued": rescued, "overrides": override_rows, "named": named,
+           "people": people}
     tmp = INTERMEDIATE + ".part"
     # Key order is corpus order and order-bearing (first survivor first),
     # so no sort_keys here; the emit in build.py sorts what it writes.
