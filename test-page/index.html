@@ -6669,6 +6669,36 @@
     await wait(20);
     check("host: moved to another place in the page, it is taken away too", !api.isVisible());
     trap.remove();
+    if (topLayer) {
+      // showPopover() tells the page before it shows anything.
+      var onOpening = async function (act) {
+        document.addEventListener("beforetoggle", function opening(ev) {
+          if (ev.target !== hostEl || ev.newState !== "open") return;
+          document.removeEventListener("beforetoggle", opening, true);
+          act(ev);
+        }, true);
+        selectReadingSyllable();
+        await wait(60);
+        return api.isVisible();
+      };
+      check("host: changed by the page while it is being shown, it does not open", !(await onOpening(function () {
+        hostEl.style.setProperty("opacity", "0", "important");
+        hostEl.style.setProperty("transform", "translate(300px, 200px)", "important");
+      })));
+      check("host: kept out of the top layer by the page, it does not open", !(await onOpening(function (ev) { ev.preventDefault(); })));
+      selectReadingSyllable();
+      await wait(60);
+      check("host: and the next one opens as it should", api.isVisible() && hostEl.matches(":popover-open") &&
+        getComputedStyle(hostEl).opacity === "1" && getComputedStyle(hostEl).transform === "none");
+      hostEl.hidePopover();
+      check("host: taken out of the top layer by the page, it goes at once", !api.isVisible());
+      selectReadingSyllable();
+      await wait(60);
+      hostEl.removeAttribute("popover");
+      await wait(20);
+      check("host: and when it is no popover any more", !api.isVisible());
+      hostEl.setAttribute("popover", "manual");
+    }
 
     // Inside a dialog that moves or clips what it holds, and in a popover.
     async function placedIn(box, open) {

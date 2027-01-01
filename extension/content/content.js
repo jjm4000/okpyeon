@@ -1098,6 +1098,7 @@
       host.setAttribute("data-hanja-hover", "");
       if (!IS_EMBED) host.setAttribute("popover", "manual");
       addFonts();
+      hostTwin = newElement("div");
       dressHost();
       shadow = host.attachShadow({ mode: "closed" });
       var style = newElement("style");
@@ -1115,6 +1116,10 @@
         shadow.appendChild(el("div", "grip"));
         // Heard on the host only when the focus comes from outside.
         listen(host, "focusin", function (ev) { focusBefore = ev.relatedTarget; });
+        // Out of the top layer the page could move it.
+        listen(host, "beforetoggle", function (ev) {
+          if (ev.newState === "closed" && !lowering) hide();
+        });
         installResize();
       }
     }
@@ -1131,37 +1136,42 @@
    * The page can reach the host element, though nothing in it. Moved and made
    * invisible, it would catch clicks the reader meant for the page, and the
    * star or a link would take them. So the host is dressed anew each time it
-   * is shown, and while it is up a look that is not the one set here, or a
-   * place it was not put in, takes the popup off the screen. Custom properties
-   * are let be: dark mode extensions put them on every element, and they
-   * change nothing here.
+   * is shown, and a look that is not the one set here, a place it was not put
+   * in, or the loss of the top layer takes the popup off the screen. What was
+   * set here is kept on an element the page cannot reach: the host itself may
+   * have been changed while it was being shown, since showPopover() tells the
+   * page first. Custom properties are let be: dark mode extensions put them on
+   * every element, and they change nothing here.
    * -------------------------------------------------------------------- */
 
-  var hostLook = "";      // the host's style attribute as this script left it
+  var hostTwin = null;    // styled as the host is, and never in the page
   var hostWatch = null;
+  var lowering = false;   // true while this script takes the host down
 
   function styleHost(prop, value) {
     host.style.setProperty(prop, value, "important");
-    hostLook = readHostLook();
+    hostTwin.style.setProperty(prop, value, "important");
   }
 
   function dressHost() {
     var look = IS_EMBED ? EMBED_HOST_STYLE : HOST_STYLE;
-    host.style.cssText = Object.keys(look).map(function (prop) {
+    hostTwin.style.cssText = host.style.cssText = Object.keys(look).map(function (prop) {
       return prop + ": " + look[prop] + " !important";
     }).join("; ");
-    hostLook = readHostLook();
   }
 
-  function readHostLook() {
-    return host.style.cssText.replace(/--[^:;]+:[^;]*;\s*/g, "").trim();
+  /** True while the host is as this script left it, and in the top layer where there is one. */
+  function hostIntact() {
+    return host.parentNode === hostHome &&
+      host.style.cssText.replace(/--[^:;]+:[^;]*;\s*/g, "").trim() === hostTwin.style.cssText.trim() &&
+      (typeof host.showPopover !== "function" || host.matches(":popover-open"));
   }
 
   function watchHost() {
     if (IS_EMBED || typeof MutationObserver !== "function") return;
     if (!hostWatch) {
       hostWatch = new MutationObserver(function () {
-        if (visible && (host.parentNode !== hostHome || readHostLook() !== hostLook)) hide();
+        if (visible && !hostIntact()) hide();
       });
     }
     hostWatch.observe(host, { attributes: true });
@@ -1199,7 +1209,9 @@
   }
 
   function lowerHost() {
+    lowering = true;
     try { host.hidePopover(); } catch (e) { /* not up, or no top layer */ }
+    lowering = false;
   }
 
   // The element an Alt+click looked up a word in, until the next lookup.
@@ -5980,6 +5992,10 @@
     if (!IS_EMBED) positionAt(rect);
     styleHost("visibility", "visible");
     visible = true;
+    if (!IS_EMBED && !hostIntact()) {
+      hide();
+      return false;
+    }
     watchHost();
     followStorage(true);
     // Recent lookups ADDENDUM: the root view's first card.
