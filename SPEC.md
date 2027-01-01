@@ -5070,7 +5070,7 @@ Measured on the data with the 16,434 new words.
 
 ## Words without English, and the review link (ADDENDUM 2026-12-31, user-directed)
 
-Words without English. About 26,000 hanja words have no English definition, and
+Words without English. About 25,000 hanja words have no English definition, and
 nearly all of them have a Korean one. In the English interface the card of such
 a word shows the Korean definition where the English one would be, with no label,
 and links to its 우리말샘 entry, since Wiktionary often lacks the word. A word
@@ -5167,7 +5167,7 @@ The suite is `test/firefox.test.mjs`. All three were tried in Firefox 140 and 15
 지원하다 is 支援하다, to support, and 志願하다, to apply. It was one row with the
 hanja 支援 and both meanings. A row of native.json is now one word: its meanings,
 its hanja and its Korean definition belong together. 93 rows became 206 (17,724
-rows in all, 17,347 headwords as before), and two had been split already.
+rows in all, 17,347 headwords as before, 17,364 since the second round), and two had been split already.
 Which hanja an entry has. Wiktionary's tagged form comes first (願하다), also when
 it leaves out the ending (滯 for 체하다), then the compound in the etymology,
 지원(支援) + -하다. Entries of one part of speech with different hanja are
