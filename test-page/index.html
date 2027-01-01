@@ -2578,6 +2578,26 @@
       api.query(".card.flash") ?
         api.query(".card.flash .surface").textContent : "none");
 
+    // The language is switched in the sidebar while this popup is open.
+    api.showAt(anchor, fake.__lookup("사기").matches, "사기");
+    api.queryAll(".spell-chip")[1].click();
+    await wait(90);
+    api.setSettings({ language: "ko" });
+    await wait(150);
+    check("after a language switch the chosen spelling keeps its characters",
+      api.query(".word-body .surface, .card .surface").textContent === "士氣" && !!cardFor("士") && !!cardFor("氣"),
+      api.panelText().slice(0, 160));
+    api.setSettings(null);
+    await wait(150);
+    api.showAt(anchor, fake.__lookup("사기").matches, "사기");
+    api.queryAll(".spell-chip")[1].click();
+    await wait(90);
+    cardFor("士").remove();
+    api.queryAll(".word-body .chip")[0].click();
+    await wait(120);
+    check("the breadcrumb names the chosen spelling",
+      api.crumbLabels().join(" › ") === "士氣 › 士", api.crumbLabels().join(" › "));
+
     // --- fallback: the target card is not on screen ----------------------
     api.showAt(anchor, fake.__lookup("국민").matches);
     var doomed = cardFor("民");
@@ -6795,6 +6815,11 @@
       wordAdd.sub === "국민" && wordAdd.gloss === "the people; citizens of a nation" &&
       siteStore.recent()[0].q === "國民",
       JSON.stringify(wordAdd));
+    api.showAt(anchor, [Object.assign({}, fake.__lookup("국민").matches[0],
+      { glosses: [], ko: { d: ["나라를 이루는 사람들."], s: 77 } })], "국민");
+    await wait(30);
+    check("recent: a word without English records the Korean definition on its card",
+      lastRecentAdd().gloss === "나라를 이루는 사람들.", JSON.stringify(lastRecentAdd()));
     api.showAt(anchor, fake.__lookup("學").matches, "學");
     await wait(30);
     var charAdd = lastRecentAdd();

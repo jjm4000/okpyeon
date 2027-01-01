@@ -819,16 +819,38 @@ export function buildFullCompounds(char, data) {
 }
 
 /**
+ * The spellings each character occurs in, for the characters without a `cw`
+ * list. Read from the whole word list, once: a search in romanization asks for
+ * many words of such characters, and a scan for each took half a second.
+ */
+const unlistedMemos = new WeakMap();
+function unlistedWords(charTable, wordTable) {
+  let memo = unlistedMemos.get(wordTable);
+  if (memo === undefined || memo.charTable !== charTable) {
+    memo = { charTable, words: new Map() };
+    for (const sp of Object.keys(wordTable)) {
+      for (const ch of new Set(sp)) {
+        if (hasOwn(charTable, ch) && Array.isArray(charTable[ch].cw)) continue;
+        if (memo.words.has(ch)) memo.words.get(ch).push(sp);
+        else memo.words.set(ch, [sp]);
+      }
+    }
+    unlistedMemos.set(wordTable, memo);
+  }
+  return memo.words;
+}
+
+/**
  * Used-in ADDENDUM: every words.json spelling that STRICTLY contains `word`
  * (self excluded), in ranked order. Derived from the first char's `cw` index,
- * which is already frequency-sorted; falls back to a wordTable scan when that
- * char has no entry (order unranked there — acceptable for the rare case).
+ * which is already frequency-sorted; a char without one has its words from
+ * unlistedWords (order unranked there — acceptable for the rare case).
  */
 function usedInSpellings(word, charTable, wordTable) {
   if (typeof word !== "string" || word.length < 2) return [];
   const first = [...word][0];
   const cw = hasOwn(charTable, first) ? charTable[first].cw : null;
-  const pool = Array.isArray(cw) ? cw : Object.keys(wordTable ?? {});
+  const pool = Array.isArray(cw) ? cw : unlistedWords(charTable, wordTable).get(first) ?? [];
   return pool.filter(
     (sp) =>
       typeof sp === "string" &&

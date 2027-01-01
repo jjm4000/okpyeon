@@ -91,7 +91,10 @@ const KO_DATA_FILE = "data/ko.json";
  * after it see the one object they always did.
  */
 const KO_NATIVES_DATA_FILE = "data/ko-natives.json";
-/** The words only the Korean dictionaries have, in a third file for the same reason. */
+/**
+ * The definitions of the words that have no English one, in a third file. The
+ * English interface shows these and reads no other.
+ */
 const KO_WORDS_DATA_FILE = "data/ko-words.json";
 
 /**
@@ -637,6 +640,18 @@ function getSino() {
  * @type {Promise<object>|null}
  */
 let koPromise = null;
+let koWordsPromise = null;
+
+/** The third file alone, as a ko table. */
+function getKoWords() {
+  if (koWordsPromise === null) {
+    koWordsPromise = fetchJson(KO_WORDS_DATA_FILE).then(guardKo);
+    koWordsPromise.catch(() => {
+      koWordsPromise = null;
+    });
+  }
+  return koWordsPromise;
+}
 
 function getKo() {
   if (koPromise === null) {
@@ -644,13 +659,13 @@ function getKo() {
       fetchJson(KO_DATA_FILE),
       // A missing file costs only its own definitions.
       fetchJson(KO_NATIVES_DATA_FILE).catch(() => null),
-      fetchJson(KO_WORDS_DATA_FILE).catch(() => null),
+      getKoWords().catch(() => guardKo(null)),
     ]).then(([main, natives, added]) => {
       const ko = guardKo(main);
       // The natives file wins when it loaded; otherwise whatever the main
       // file carries stands (an older single-file ko.json still works).
       if (natives !== null) ko.natives = guardKo(natives).natives;
-      Object.assign(ko.words, guardKo(added).words);
+      Object.assign(ko.words, added.words);
       return ko;
     });
     koPromise.catch(() => {
@@ -663,6 +678,11 @@ function getKo() {
 /** The ko table for a flagged request; a missing or malformed file reads as empty. */
 function koForRequest() {
   return getKo().catch(() => guardKo(null));
+}
+
+/** The ko table for an answer in English, which needs it for words without English. */
+function koForWords() {
+  return getKoWords().catch(() => guardKo(null));
 }
 
 /**
@@ -801,7 +821,7 @@ export async function handleLookup(text, interpret, native, sino, ko, at) {
     };
     const answer = answerLookup(text, { interpret, native: flagged, at }, bundle, tables);
     return ko !== true && wantsKoForWords(answer)
-      ? attachKoToWords(answer, await koForRequest())
+      ? attachKoToWords(answer, await koForWords())
       : answer;
   } catch (err) {
     return { ok: false, error: toErrorMessage(err) };
@@ -1187,7 +1207,7 @@ async function joinSaved(items, data, ko) {
   if (ko === true) return joinItems(items, { ...data, ko: await koForRequest() });
   const rows = joinItems(items, data);
   if (!rows.some(lacksEnglish)) return rows;
-  const korean = joinItems(items, { ...data, ko: await koForRequest() });
+  const korean = joinItems(items, { ...data, ko: await koForWords() });
   return rows.map((row, i) => (lacksEnglish(row) ? korean[i] : row));
 }
 
@@ -1992,6 +2012,7 @@ async function readStoredLanguage() {
  */
 export const OMNIBOX_FALLBACK = Object.freeze({
   description: "Search Okpyeon for <match>%s</match>",
+  plain: "Search Okpyeon",
   rare: "rare",
   native: "native",
   loan: "loan",
@@ -2002,6 +2023,7 @@ export async function omniboxCopy() {
   const language = await readStoredLanguage();
   return {
     description: await messageText(language, "omnibox_suggestion", OMNIBOX_FALLBACK.description),
+    plain: await messageText(language, "omnibox_plain", OMNIBOX_FALLBACK.plain),
     rare: await messageText(language, "marker_rare", OMNIBOX_FALLBACK.rare),
     native: await messageText(language, "marker_native", OMNIBOX_FALLBACK.native),
     loan: await messageText(language, "marker_loan", OMNIBOX_FALLBACK.loan),
@@ -2009,19 +2031,37 @@ export async function omniboxCopy() {
   };
 }
 
+/** A suggestion's text without Chrome's markup, for Firefox, which shows it as it is. */
+export function plainSuggestion(description) {
+  const signs = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+  return description.replace(/<\/?(?:match|dim)>/g, "")
+    .replace(/&(amp|lt|gt|quot|apos);/g, (_, name) => signs[name]);
+}
+
+// Firefox reads the first line before it reports the keystroke, so a line
+// with the typed text in it would show the one before. It gets one without.
+function setFirstSuggestion(copy) {
+  chrome.omnibox.setDefaultSuggestion({
+    description: firefoxSidebar() === null ? copy.description : copy.plain,
+  });
+}
+
 // Search popup ADDENDUM (omnibox keyword "hj"). Guarded like the listener
 // above so this module still imports cleanly in Node.
 if (typeof chrome !== "undefined" && chrome.omnibox && chrome.omnibox.onInputChanged) {
   // English at wiring time, so a suggestion line exists before the first
   // keystroke; each keystroke then re-sets it in the stored language.
-  chrome.omnibox.setDefaultSuggestion({ description: OMNIBOX_FALLBACK.description });
+  setFirstSuggestion(OMNIBOX_FALLBACK);
+  if (firefoxSidebar() !== null) omniboxCopy().then(setFirstSuggestion);
 
-  chrome.omnibox.onInputChanged.addListener((text, suggest) => {
+  chrome.omnibox.onInputChanged.addListener((text, show) => {
+    const suggest = firefoxSidebar() === null ? show : (rows) => show(
+      rows.map((row) => ({ ...row, description: plainSuggestion(row.description) })));
     (async () => {
       try {
         omniboxNative = await readNativeToggle();
         const copy = await omniboxCopy();
-        chrome.omnibox.setDefaultSuggestion({ description: copy.description });
+        setFirstSuggestion(copy);
         const labels = { rare: copy.rare, native: copy.native, loan: copy.loan, hybrid: copy.hybrid };
         const data = await getData();
         if (!omniboxNative) {

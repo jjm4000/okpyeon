@@ -1295,6 +1295,26 @@ def settle_pair(form, hangul):
     return form, hangul
 
 
+def moved_words(words_out, native_words):
+    """Old key -> where a word pairs.json corrected is now, for the words
+    saved under the old one: a key of words.json, or n: and a native word."""
+    moved, lost = {}, []
+    for pair, now in PAIRS["correct"].items():
+        old = pair.split(" ")[0]
+        if old in words_out:
+            continue
+        form, hangul = now.split(" ")
+        if form in words_out:
+            moved[old] = form
+        elif hangul in native_words:
+            moved[old] = "n:" + hangul
+        else:
+            lost.append(now)
+    log("  words filed under another key than before: %d%s"
+        % (len(moved), "; in no table any more: " + ", ".join(lost) if lost else ""))
+    return moved
+
+
 def get_char(c):
     e = chars.get(c)
     if e is None:
@@ -2697,6 +2717,16 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
     big = {n: b for n, b in sizes.items() if b >= 5 * 1000 * 1000}
     add("data files: every JSON file under 5 MB (Firefox store linter)",
         not big, " ".join("%s=%.2fMB" % (n, b / 1e6) for n, b in sizes.items()))
+
+    # The English interface reads ko-words.json and no other Korean table.
+    with open(os.path.join(OUT, "ko.json"), "r", encoding="utf-8") as fh:
+        elsewhere = json.load(fh)["words"]
+    unread = [sp for sp, lst in words_out.items()
+              if sp in elsewhere and any(not s.get("glosses") for s in lst)]
+    unread += [w for w, lst in (native_obj or {"words": {}})["words"].items()
+               if any(not s.get("glosses") for s in lst)]
+    add("ko-words.json has every definition the English interface shows",
+        not unread, str(unread[:10]))
 
     # Repeated meanings ADDENDUM.
     repeats = [sp for sp, lst in words_out.items() for s in lst
@@ -5521,6 +5551,7 @@ def main(argv):
 
     s_h = write_json("hanja.json", hanja_obj)
     s_w = write_json("words.json", words_obj)
+    variants_obj["moved"] = moved_words(words_out, native_words)
     s_v = write_json("variants.json", variants_obj)
     s_d = write_json("decomp.json", decomp_obj)
     s_n = write_json("native.json", native_obj)
@@ -5528,8 +5559,11 @@ def main(argv):
     # Firefox ADDENDUM: Mozilla's linter refuses text files over 5 MB, and
     # ko.json had grown to 6.5 MB. Its natives table (2.4 MB) is written to
     # its own file; the worker fetches both and merges them, so every reader
-    # downstream sees the one object it always did. The words of
-    # corpus_words.py have a third file for the same reason.
+    # downstream sees the one object it always did. The words without English
+    # have a third file, the only one the English interface reads.
+    for sp, rows in words_out.items():
+        if sp in ko_obj["words"] and any(not r.get("glosses") for r in rows):
+            ko_added[sp] = ko_obj["words"].pop(sp)
     s_k = (write_json("ko.json", {k: v for k, v in ko_obj.items() if k != "natives"})
            + write_json("ko-natives.json", {"version": ko_obj["version"],
                                             "natives": ko_obj["natives"]})

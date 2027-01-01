@@ -1091,6 +1091,13 @@
     });
   }
 
+  // Firefox starts the new version's script in open tabs when it updates the
+  // extension. The old one is dead by then, and its popup answers nothing.
+  function removeOldHost() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-hanja-hover]"),
+      function (node) { node.remove(); });
+  }
+
   function ensureHost() {
     if (host && host.isConnected) return;
     if (!host) {
@@ -1731,7 +1738,7 @@
   // one, else the English gloss the row always showed. Rows never carry the
   // fallback marker.
   function rowGloss(row, english) {
-    if (koRenderOn()) {
+    if (koRenderOn() || !english) {
       var entry = koEntryOf(row);
       if (entry) return entry.d[0];
     }
@@ -1796,6 +1803,7 @@
       saveCurrentViewState();
       renderCurrentView();
       refreshLayout();
+      wordStates.forEach(fetchSpellingChars);
     });
   }
 
@@ -2411,12 +2419,14 @@
   // click that merely ended a copy-drag doesn't navigate.
   function hasShadowSelection() {
     try {
-      if (shadow && typeof shadow.getSelection === "function") {
-        var sel = shadow.getSelection();
-        return !!sel && !sel.isCollapsed;
-      }
-    } catch (e) { /* not supported — fall through */ }
-    return false;
+      // A shadow root has no selection of its own in Firefox. The window's
+      // has the nodes inside it.
+      var own = typeof shadow.getSelection === "function";
+      var sel = own ? shadow.getSelection() : window.getSelection();
+      return !!sel && !sel.isCollapsed && (own || shadow.contains(sel.anchorNode));
+    } catch (e) {
+      return false;
+    }
   }
 
   /* ---- Wiktionary links ------------------------------------------------ *
@@ -5320,6 +5330,11 @@
     if (!view) return;
     view.scrollTop = scroller().scrollTop;
     view.selection = wordStates.map(function (state) { return state.index; });
+    // The crumb names the spelling the reader chose, not the first one.
+    wordStates.forEach(function (state) {
+      var named = state.items.some(function (m) { return m.canonical === view.label; });
+      if (named) view.label = state.items[state.index].canonical;
+    });
   }
 
   /* ---- Breadcrumbs ------------------------------------------------------ *
@@ -5784,7 +5799,12 @@
     syncWordCard(state);
     renderCharRegions();
     refreshLayout();
+    fetchSpellingChars(state);
+  }
 
+  // The answer to a hangul has the characters of its first spelling only.
+  function fetchSpellingChars(state) {
+    var index = state.index;
     var needed = uniqStrings(asArray(state.items[index].chars)).filter(function (ch) {
       return !charDataIndex[ch];
     });
@@ -6314,6 +6334,8 @@
   // tear the panel down. Selection lookups are likewise the host page's call
   // (it drives searchFor instead).
   if (!IS_EMBED) {
+    removeOldHost();
+
     // A press that began inside the popup (copying a gloss, dragging the
     // resize corner) belongs to the popup wherever the button comes up.
     var pressedInside = false;
@@ -6326,10 +6348,13 @@
       answeredSelection = null;
     }, true);
 
-    // The first sign of the reader in this frame. An Alt+click is decided on
-    // the spot, so the settings are read ahead of it.
-    var firstSign = listen(window, "mouseover", function () {
-      firstSign();
+    // An Alt+click is decided on the spot, so the settings are read ahead of
+    // it, each time the pointer comes in from outside: they are changed in the
+    // sidebar or on another page.
+    var settingsAsked = false;
+    listen(window, "mouseover", function (e) {
+      if (settingsAsked && e.relatedTarget) return;
+      settingsAsked = true;
       readStoredSettings();
     }, true);
 

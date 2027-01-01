@@ -8,6 +8,7 @@
  * with sidebarAction. Run: node test/firefox.test.mjs
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 
 let passed = 0;
 let failed = 0;
@@ -27,6 +28,7 @@ const tabCalls = [];
 const menuItems = [];
 const installed = [];
 const stored = {};
+const firstLines = [];
 globalThis.chrome = {
   runtime: {
     onMessage: { addListener(fn) { listeners.message = fn; } },
@@ -35,7 +37,7 @@ globalThis.chrome = {
     sendMessage: () => Promise.resolve(),
   },
   omnibox: {
-    setDefaultSuggestion() {},
+    setDefaultSuggestion({ description }) { firstLines.push(description); },
     onInputChanged: { addListener(fn) { listeners.changed = fn; } },
     onInputEntered: { addListener(fn) { listeners.entered = fn; } },
   },
@@ -74,6 +76,13 @@ globalThis.browser = {
     toggle: () => { toggles += 1; return Promise.resolve(); },
   },
 };
+
+// The package's own files.
+globalThis.fetch = async (url) => ({
+  ok: true,
+  json: async () => JSON.parse(fs.readFileSync(
+    new URL(`../extension/${String(url).replace("moz-extension://okpyeon/", "")}`, import.meta.url), "utf8")),
+});
 
 const bg = await import("../extension/background.js");
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -260,6 +269,19 @@ await test("a private lookup that falls back to a tab says nothing in the addres
     assert.equal(stored.okpRecent, undefined, name);
   }
   focus({ id: null, incognito: false });
+});
+
+await test("the address bar's suggestions are plain text, which is how Firefox shows them", async () => {
+  assert.equal(firstLines[0], "Search Okpyeon");
+  stored.okpSettings = { language: "ko", nativeWords: true };
+  const type = (text) => new Promise((resolve) => listeners.changed(text, resolve));
+  const rows = await type("국민");
+  assert.ok(rows.length > 0 && rows[0].description.startsWith("國民 국민"), JSON.stringify(rows[0]));
+  const all = [...rows, ...await type("방화")].map((row) => row.description).concat(firstLines).join("\n");
+  assert.ok(!/<|%s|&(amp|lt|gt|quot|apos);/.test(all), all);
+  assert.equal(firstLines.at(-1), "옥편에서 검색", "in the interface's language");
+  assert.equal(bg.plainSuggestion("<match>a</match> &lt;b&gt; <dim>&amp;lt; it&apos;s</dim>"), "a <b> &lt; it's");
+  delete stored.okpSettings;
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

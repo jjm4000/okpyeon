@@ -11,7 +11,7 @@ extension/data/decomp.json     character -> its parts, for the Made of row
 extension/data/sino.json       Japanese and Mandarin readings
 extension/data/ko.json         Korean definitions of words and characters
 extension/data/ko-natives.json Korean definitions of native.json's words
-extension/data/ko-words.json   Korean definitions of the words only 우리말샘 has
+extension/data/ko-words.json   Korean definitions of the words without English
 ```
 
 All nine are UTF-8 **without BOM** and compact (no indentation, no newlines).
@@ -52,6 +52,12 @@ It writes `extension/weights.js`: how common each noun and verb is that shares a
 of hangul with another (우는 is 울다, not 右 + 는), from the subtitle list. It exits 1
 and names the runs nobody has read and the entries of `run_leads.json` that do nothing.
 `--show 우는 자를` prints what the counts say about a run.
+
+Before a release, run `node pipeline/check_saved_keys.mjs v1.5.0` with the tag of
+the last one. A saved list holds the spellings of its words, so each word of that
+release must still be found: under its own spelling, through `map`, or through
+`moved` in `variants.json`, which the build writes from `pairs.json`. It lists the
+words that are lost and exits 1.
 
 The cache is a pinned snapshot. A cached source is used as is, whatever the
 server now holds, and only `--force-download` replaces it; a download in
@@ -382,8 +388,7 @@ hanja fills all the syllables.
 Korean dictionaries have"). It reads the intermediate, the subtitle list, JMdict,
 the Chinese extract and Korean Wiktionary. The words join `words.json` without a
 `glosses` key, which tells the popup that there is no English and that the word is
-not a part of longer words. Their definitions go to `ko-words.json`, because
-`ko.json` would pass Mozilla's limit of 5 MB.
+not a part of longer words. Their definitions go to `ko-words.json`.
 
 The words that were read are in `homographs.json`, "added":
 
@@ -494,10 +499,11 @@ build log says why each of the rest has none.
 
 ## Korean definitions (`ko.json`)
 
-The output is two files: `ko.json` (the words and chars tables) and
-`ko-natives.json` (the natives table). Together they were 6.5 MB, over the
-5 MB limit Mozilla's store linter puts on any text file; the worker fetches
-both and merges them, so nothing downstream sees the split. A verify check
+The output is three files: `ko.json` (the words and chars tables),
+`ko-natives.json` (the natives table) and `ko-words.json` (the words without
+English, the only one the English interface reads). In one file they would be over
+the 5 MB limit Mozilla's store linter puts on any text file. Under 한국어 the worker
+fetches all three and merges them, so nothing downstream sees the split. A verify check
 keeps every emitted JSON file under 5 MB.
 
 `pipeline/urimalsaem.py` supplies the Korean definitions for the 한국어
