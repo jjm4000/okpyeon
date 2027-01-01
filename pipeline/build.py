@@ -3180,8 +3180,9 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
     bad += ["%s %s" % (h, sp) for h, row in ADDED["lead"].items()
             for sp in row[:1] if by_hangul.get(h, [""])[0] != sp or flag_of(sp, h)]
     bad += ["%s %s" % (h, sp) for h, row in ADDED["after"].items()
-            for sp in row if flag_of(sp, h) != 2]
-    bad += [h for h in ("하고", "말은", "이건", "수술실", "의학적") if h in by_hangul]
+            for sp in row if not flag_of(sp, h)]
+    bad += [h for h in ("하고", "말은", "이건", "수술실", "의학적", "중시하", "수반하",
+                        "발하") if h in by_hangul]
     bad += ["%s with an English field" % h for h, sp in want
             if "glosses" in (sense_of(sp, h) or {})]
     if sense_of("勞苦", "노고").get("glosses") != sense_of("勞苦", "로고")["glosses"]:
@@ -3190,6 +3191,20 @@ def verify(hanja_obj, words_obj, variants_obj, decomp_obj=None,
         "part with a meaning", not bad,
         ", ".join(bad[:10]) or "in: %s; out: 하고 말은 이건 수술실 의학적"
         % " ".join(h for h, _ in want))
+    want = [("심증", "心證"), ("온기", "溫氣"), ("유리", "有利"), ("고대", "苦待"),
+            ("감사", "感謝"), ("각급", "各級"), ("견지", "見地"), ("용건", "用件")]
+    bad = ["%s %s" % (h, sp) for h, sp in want if by_hangul.get(h, [""])[0] != sp
+           or flag_of(sp, h)]
+    if not flag_of("立案", "입안") or not native_leads("입안", native_out):
+        bad.append("입안 立案 before the inside of the mouth")
+    add("added words: none stands before the word a reader means", not bad,
+        ", ".join(bad) or " ".join("%s %s" % w for w in want))
+    want = [("인상", "引上", "印象"), ("시사", "示唆", "時事"), ("조장", "助長", "組長"),
+            ("사모", "思慕", "師母")]
+    bad = ["%s %s" % (h, sp) for h, sp, other in want
+           if not sense_of(sp, h).get("do") or sense_of(other, h).get("do")]
+    add("a word that makes a verb with 하다 is marked beside one that does not",
+        not bad, ", ".join(bad) or " ".join("%s하다 %s" % w[:2] for w in want))
     bad = [h for h, row in LAST.items() if by_hangul.get(h, [])[-len(row):] != row
            or not all(flag_of(sp, h) for sp in row)]
     add("words with a sexual or violent meaning come last", not bad,

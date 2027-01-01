@@ -31,6 +31,7 @@ and what each character means. So a word stays out when the page shows a
 part of it that has one (手術 "surgery" in 手術室).
 """
 import collections
+import functools
 import gzip
 import json
 import math
@@ -108,9 +109,9 @@ def shows_part(spelling, hangul, words, by_hangul, native):
 
 def inside(inter, spellings, canon):
     """spelling -> how many other headwords contain it, 한자 parts of mixed
-    words included (결재하다). A headword does not count where the spelling
-    takes a piece of two of its parts: 狹心症 is 협심-증, and says nothing
-    about 心症."""
+    words included (결재하다). A headword does not count where it divides
+    inside the spelling and the word itself does not: 狹心症 is 협심-증, and
+    says nothing about 心症."""
     heads = {(row[2], canon(key)) for key, rows in inter["words"].items()
              for row in rows}
     for key, found in inter["native_heads"].items():
@@ -121,23 +122,23 @@ def inside(inter, spellings, canon):
                     for o, t in segs for text in (urimalsaem.RE_WS.sub("", o),))))
     joints = inter["joints"]
 
-    def cuts_across(hangul, start, end):
-        cuts = (0, *joints.get(hangul, ()), len(hangul))
-        if start in cuts and end in cuts:
-            return False
-        at = max(cut for cut in cuts if cut <= start)
-        to = min(cut for cut in cuts if cut > start)
-        return end > to or len(cuts) > 2 and cuts_across(
-            hangul[at:to], start - at, end - at)
+    @functools.cache
+    def divides(hangul):
+        """Where a headword divides, and where its parts do."""
+        cuts = joints.get(hangul, [])
+        return {*cuts} | {
+            start + cut for start, end in zip([0, *cuts], [*cuts, len(hangul)])
+            if cuts for cut in divides(hangul[start:end])}
 
     lens = sorted({len(sp) for sp in spellings})
     counts = collections.Counter()
     for hangul, whole in heads:
-        aligned = len(hangul) == len(whole)
+        cuts = divides(hangul) if len(hangul) == len(whole) else ()
         counts.update({whole[i:i + n] for n in lens
                        for i in range(len(whole) - n + 1)
                        if n < len(whole) and whole[i:i + n] in spellings
-                       and not (aligned and cuts_across(hangul, i, i + n))})
+                       and {cut - i for cut in cuts if i < cut < i + n}
+                       <= divides(hangul[i:i + n])})
     return counts
 
 
