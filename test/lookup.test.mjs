@@ -8394,6 +8394,7 @@ await testAsync("omnibox copy follows the stored language; the English fallbacks
   const { omniboxCopy, OMNIBOX_FALLBACK } = await import("../extension/background.js");
   assert.deepEqual({ ...OMNIBOX_FALLBACK }, {
     description: EN_FILE.omnibox_suggestion.message,
+    plain: EN_FILE.omnibox_plain.message,
     rare: EN_FILE.marker_rare.message,
     native: EN_FILE.marker_native.message,
     loan: EN_FILE.marker_loan.message,
@@ -8416,6 +8417,7 @@ await testAsync("omnibox copy follows the stored language; the English fallbacks
     stub({ v: 1, language: "ko" });
     assert.deepEqual(await omniboxCopy(), {
       description: KO_FILE.omnibox_suggestion.message,
+      plain: KO_FILE.omnibox_plain.message,
       rare: "희귀",
       native: "고유어",
       loan: "외래어",

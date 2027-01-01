@@ -1091,6 +1091,13 @@
     });
   }
 
+  // Firefox starts the new version's script in open tabs when it updates the
+  // extension. The old one is dead by then, and its popup answers nothing.
+  function removeOldHost() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-hanja-hover]"),
+      function (node) { node.remove(); });
+  }
+
   function ensureHost() {
     if (host && host.isConnected) return;
     if (!host) {
@@ -2412,12 +2419,14 @@
   // click that merely ended a copy-drag doesn't navigate.
   function hasShadowSelection() {
     try {
-      if (shadow && typeof shadow.getSelection === "function") {
-        var sel = shadow.getSelection();
-        return !!sel && !sel.isCollapsed;
-      }
-    } catch (e) { /* not supported — fall through */ }
-    return false;
+      // A shadow root has no selection of its own in Firefox. The window's
+      // has the nodes inside it.
+      var own = typeof shadow.getSelection === "function";
+      var sel = own ? shadow.getSelection() : window.getSelection();
+      return !!sel && !sel.isCollapsed && (own || shadow.contains(sel.anchorNode));
+    } catch (e) {
+      return false;
+    }
   }
 
   /* ---- Wiktionary links ------------------------------------------------ *
@@ -6325,6 +6334,8 @@
   // tear the panel down. Selection lookups are likewise the host page's call
   // (it drives searchFor instead).
   if (!IS_EMBED) {
+    removeOldHost();
+
     // A press that began inside the popup (copying a gloss, dragging the
     // resize corner) belongs to the popup wherever the button comes up.
     var pressedInside = false;

@@ -3509,7 +3509,8 @@ store so that people can more easily find it in search".
 - Manual result (Jesse, 2026-10-14, Firefox release, web-ext run): popup
   on selection, toolbar button opens the sidebar (left side, Firefox's
   default), omnibox Enter opens the sidebar directly (Firefox honours
-  the gesture, so the tab fallback is not what users see), Korean mode
+  the gesture; 140, the oldest supported, refuses it and the search page
+  takes the tab, seen 2026-12-31), Korean mode
   works. The restart check could not run: web-ext installs a temporary
   add-on, which Firefox removes on close. It is deferred to the first
   signed install from addons.mozilla.org.
@@ -4964,7 +4965,7 @@ overrides where the series link is with the meaning part (受 采 是).
 4. Known limits. One real click on a hostile page can look up a word the page selected. A page can cover the popup with its own drawing that lets clicks through. A page can find the text of an open card, see that the save bubble opened, and hear keys typed in the folder field.
 5. Fonts: system-ui, okpyeon-ko (local Malgun Gothic), sans-serif, okpyeon-han (local Microsoft YaHei). The okpyeon names are FontFace objects with local() sources, added at the first popup. No other named font may be used, because a page can define it and its file would then be fetched for our characters. Measured on Windows with all 9,423 characters, kana, pinyin and hangul: the same fonts draw the same number of glyphs as in 1.6.0. Kana keep the browser's Japanese font through lang="ja".
 6. A frame costs nothing until it is used. Settings are read each time the pointer comes into the frame and at each lookup; storage.onChanged is registered only while a popup is visible. Saving with 5,000 saved words and 40 frames: 233 ms before, 7.7 ms after. Main thread per save with 200 frames: 1,096 ms before, 0.2 ms after. A site that is turned off stays off from the first selection, in frames too.
-7. The host is shown in the top layer (popover="manual"), inside the nearest modal dialog or open popover around the selection, else in the root element. Zoom on the page is undone with 1/currentCSSZoom. This replaces the special case for full screen. Tried in Chrome and Firefox 159: plain page, transformed dialog, popover, zoom 1.5, .svg.
+7. The host is shown in the top layer (popover="manual"), inside the nearest modal dialog or open popover around the selection, else in the root element. Zoom on the page is undone with 1/currentCSSZoom. This replaces the special case for full screen. Tried in Chrome and Firefox 159: plain page, transformed dialog, popover, zoom 1.5. A .svg file opened by itself has the popup in Chrome only: Firefox gives the host no box there.
 8. Heads: headword, tags and buttons sit in one wrapping row, and no part breaks inside. Of 197 heads, 126 broke or overlapped at 280 px and 84 at 340 px; now 0 from 280 to 700 px in both languages.
 9. Resizing starts when the mouse has moved 3 px with the button down. A plain click goes to the row under it. The grip takes the press only over the scrollbar, which would keep it.
 10. Colors: --faint and --hedge-fg #70707a, Rare level text #6b6b73 (dark: #93939e, #a6a6b0). On a hovered row and on chips the faint text uses --muted, because #70707a is 4.33:1 and 4.41:1 there. A check computes the ratio of every text color on every background it is used on; the floor is 4.5:1.
@@ -5093,6 +5094,19 @@ word's hanja or a Japanese form (증인 under 証人, 대충 under 大總), and 
 the saved and the recent list. Five old pairs were no words and have no entry.
 `pipeline/check_saved_keys.mjs v1.5.0` repairs every key of a release and lists the
 ones that are lost. It is run before each release.
+
+## Firefox (ADDENDUM 2026-12-31, second adversarial round)
+
+1. Firefox shows an address bar suggestion as it is, tags and all, and reads the
+   first line before it reports the keystroke. `plainSuggestion` takes the markup off
+   the rows, and the first line there is `omnibox_plain`, which has no `%s`.
+2. A shadow root has no `getSelection` in Firefox. `hasShadowSelection` uses the
+   window's and checks that it starts inside the popup, so a drag that copies text out
+   of a row does not open the row.
+3. When the extension updates, Firefox runs the new content script in the open tabs.
+   It removes the old script's popup first.
+
+The suite is `test/firefox.test.mjs`. All three were tried in Firefox 140 and 159.
 
 ## A row for each word (ADDENDUM 2026-12-31, user-directed)
 

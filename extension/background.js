@@ -1992,6 +1992,7 @@ async function readStoredLanguage() {
  */
 export const OMNIBOX_FALLBACK = Object.freeze({
   description: "Search Okpyeon for <match>%s</match>",
+  plain: "Search Okpyeon",
   rare: "rare",
   native: "native",
   loan: "loan",
@@ -2002,6 +2003,7 @@ export async function omniboxCopy() {
   const language = await readStoredLanguage();
   return {
     description: await messageText(language, "omnibox_suggestion", OMNIBOX_FALLBACK.description),
+    plain: await messageText(language, "omnibox_plain", OMNIBOX_FALLBACK.plain),
     rare: await messageText(language, "marker_rare", OMNIBOX_FALLBACK.rare),
     native: await messageText(language, "marker_native", OMNIBOX_FALLBACK.native),
     loan: await messageText(language, "marker_loan", OMNIBOX_FALLBACK.loan),
@@ -2009,19 +2011,37 @@ export async function omniboxCopy() {
   };
 }
 
+/** A suggestion's text without Chrome's markup, for Firefox, which shows it as it is. */
+export function plainSuggestion(description) {
+  const signs = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+  return description.replace(/<\/?(?:match|dim)>/g, "")
+    .replace(/&(amp|lt|gt|quot|apos);/g, (_, name) => signs[name]);
+}
+
+// Firefox reads the first line before it reports the keystroke, so a line
+// with the typed text in it would show the one before. It gets one without.
+function setFirstSuggestion(copy) {
+  chrome.omnibox.setDefaultSuggestion({
+    description: firefoxSidebar() === null ? copy.description : copy.plain,
+  });
+}
+
 // Search popup ADDENDUM (omnibox keyword "hj"). Guarded like the listener
 // above so this module still imports cleanly in Node.
 if (typeof chrome !== "undefined" && chrome.omnibox && chrome.omnibox.onInputChanged) {
   // English at wiring time, so a suggestion line exists before the first
   // keystroke; each keystroke then re-sets it in the stored language.
-  chrome.omnibox.setDefaultSuggestion({ description: OMNIBOX_FALLBACK.description });
+  setFirstSuggestion(OMNIBOX_FALLBACK);
+  if (firefoxSidebar() !== null) omniboxCopy().then(setFirstSuggestion);
 
-  chrome.omnibox.onInputChanged.addListener((text, suggest) => {
+  chrome.omnibox.onInputChanged.addListener((text, show) => {
+    const suggest = firefoxSidebar() === null ? show : (rows) => show(
+      rows.map((row) => ({ ...row, description: plainSuggestion(row.description) })));
     (async () => {
       try {
         omniboxNative = await readNativeToggle();
         const copy = await omniboxCopy();
-        chrome.omnibox.setDefaultSuggestion({ description: copy.description });
+        setFirstSuggestion(copy);
         const labels = { rare: copy.rare, native: copy.native, loan: copy.loan, hybrid: copy.hybrid };
         const data = await getData();
         if (!omniboxNative) {
