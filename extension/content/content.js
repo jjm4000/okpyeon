@@ -1731,7 +1731,7 @@
   // one, else the English gloss the row always showed. Rows never carry the
   // fallback marker.
   function rowGloss(row, english) {
-    if (koRenderOn()) {
+    if (koRenderOn() || !english) {
       var entry = koEntryOf(row);
       if (entry) return entry.d[0];
     }
@@ -6326,10 +6326,13 @@
       answeredSelection = null;
     }, true);
 
-    // The first sign of the reader in this frame. An Alt+click is decided on
-    // the spot, so the settings are read ahead of it.
-    var firstSign = listen(window, "mouseover", function () {
-      firstSign();
+    // An Alt+click is decided on the spot, so the settings are read ahead of
+    // it, each time the pointer comes in from outside: they are changed in the
+    // sidebar or on another page.
+    var settingsAsked = false;
+    listen(window, "mouseover", function (e) {
+      if (settingsAsked && e.relatedTarget) return;
+      settingsAsked = true;
       readStoredSettings();
     }, true);
 

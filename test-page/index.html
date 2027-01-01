@@ -6795,6 +6795,11 @@
       wordAdd.sub === "국민" && wordAdd.gloss === "the people; citizens of a nation" &&
       siteStore.recent()[0].q === "國民",
       JSON.stringify(wordAdd));
+    api.showAt(anchor, [Object.assign({}, fake.__lookup("국민").matches[0],
+      { glosses: [], ko: { d: ["나라를 이루는 사람들."], s: 77 } })], "국민");
+    await wait(30);
+    check("recent: a word without English records the Korean definition on its card",
+      lastRecentAdd().gloss === "나라를 이루는 사람들.", JSON.stringify(lastRecentAdd()));
     api.showAt(anchor, fake.__lookup("學").matches, "學");
     await wait(30);
     var charAdd = lastRecentAdd();
