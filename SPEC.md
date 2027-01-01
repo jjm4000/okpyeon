@@ -5174,6 +5174,9 @@ hanja.json and run_leads.json. The test fails when it no longer fits: run weigh.
 Order of the cards. A noun and the verbs it is a form of stand in the lookup's order,
 also above a rare hanja word: 가지 (kind) before 가다, 죽다 before 죽지 (shoulder blade).
 
+이서 follows a one-syllable number and takes the particles that 로서 takes: 둘이서만 is 둘.
+The short copula 고 counts more after 라, where 라고 is meant: 나라고 is 나, not 나라 + 고.
+
 ## Firefox (ADDENDUM 2026-12-31, second adversarial round)
 
 1. Firefox shows an address bar suggestion as it is, tags and all, and reads the
@@ -5203,7 +5206,7 @@ The suite is `test/firefox.test.mjs`. All three were tried in Firefox 140 and 15
 지원하다 is 支援하다, to support, and 志願하다, to apply. It was one row with the
 hanja 支援 and both meanings. A row of native.json is now one word: its meanings,
 its hanja and its Korean definition belong together. 93 rows became 206 (17,724
-rows in all, 17,347 headwords as before, 17,374 since the second round), and two had been split already.
+rows in all, 17,347 headwords as before, 17,375 since the second round), and two had been split already.
 Which hanja an entry has. Wiktionary's tagged form comes first (願하다), also when
 it leaves out the ending (滯 for 체하다), then the compound in the etymology,
 지원(支援) + -하다. Entries of one part of speech with different hanja are

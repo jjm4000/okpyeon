@@ -2197,8 +2197,8 @@ export function copulaCost(word, tail, nativeWords) {
   if (!SHORT_COPULA_ENDS.test(tail) &&
       (!SHORT_COPULA_LINKS.test(tail) || word.endsWith("하") || conjugatingEntries(nativeWords, word + "다").length > 0 ||
         (tail === "든" && conjugatingEntries(nativeWords, word + "들다").length > 0))) return null;
-  // 모자라 is 모자라다's, and 길이라 길 + 이라.
-  return tail === "라" ? RARE_ENDING : UNCOMMON_PARTICLE;
+  // 모자라 is 모자라다's, and 길이라 길 + 이라. 나라고 is 나 + 라고 before 나라 + 고.
+  return tail === "라" || AFTER_VOWEL_ONLY.has(word.slice(-1) + tail) ? RARE_ENDING : UNCOMMON_PARTICLE;
 }
 
 /** The candidates the dictionary holds as verbs or adjectives, contractions expanded. */
@@ -2272,7 +2272,7 @@ const AFTER_CODA_ONLY = new Set(["은", "이", "을", "과", "이랑", "이나",
 const OPEN_PARTICLES = new Set([
   "에게서", "한테서", "들에게", "들한테", "에게", "한테", "에서", "까지", "부터", "으로", "로", "처럼",
   "보다", "마다", "조차", "마저", "이랑", "랑", "께서", "대로", "만큼", "뿐", "에", "와", "과", "만", "들",
-  "로서", "으로서",
+  "로서", "으로서", "이서",
 ]);
 
 /**
@@ -2286,7 +2286,7 @@ const AFTER_PARTICLE = new Map([
   ...["에", "에서", "에게", "한테", "에게서", "한테서", "께서"].map((p) =>
     [p, /^(는|은|도|만|의|요|나|라도|부터|까지|조차|마저|보다|처럼|밖에|뿐|야)/]),
   ["만", /^(은|도|의|요|을|으로|에$|이$|이라도|이야)/],
-  ...["로서", "으로서"].map((p) => [p, /^(는|도|의|만|요)/]),
+  ...["로서", "으로서", "이서"].map((p) => [p, /^(는|도|의|만|요)/]),
 ]);
 
 /** Particles taken off a one-syllable word only (나보고, 둘이서), never a longer one. */

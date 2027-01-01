@@ -7600,7 +7600,11 @@ await testAsync("the likelier reading of a run leads, and a plausible second one
   shows("심리학적인", "心理學");
   // Everyday words with an entry of their own.
   for (const [run, lead] of [["꺾였다", "꺾이다"], ["미지근한", "미지근하다"], ["살아났다", "살아나다"], ["집값이", "집값"],
-    ["완제품을", "完製品"], ["시사하는", "示唆"]]) shows(run, lead);
+    ["완제품을", "完製品"], ["시사하는", "示唆"], ["팀장님", "팀장"]]) shows(run, lead);
+  // 이서 takes another particle, as 로서 does.
+  for (const [run, lead] of [["둘이서만", "둘"], ["둘이서도", "둘"], ["나잖아", "나"]]) shows(run, lead);
+  // 라고 before 고, but 고 after any other vowel.
+  for (const [run, lead] of [["나라고", "나"], ["소라고", "소"], ["나라는", "나라"], ["카메라고", "카메라"], ["고양이고", "고양이"]]) shows(run, lead);
   // The endings of print and of old speech.
   for (const [run, lead] of [["도입하고자", "導入"], ["개최하고자", "開催"], ["역전하였으나", "逆轉"], ["제안이므로", "提案"], ["과일임을", "과일"],
     ["크도다", "크다"], ["아름답도다", "아름답다"], ["보시다시피", "보다"], ["고양이지", "고양이"], ["고양이고", "고양이"], ["고양이든", "고양이"],
