@@ -1,6 +1,6 @@
 {
  "about": [
-  "Which word leads where a run of hangul can be two words, for the runs the subtitle counts cannot settle: a one-syllable noun with a particle that is also a verb's form (담은: 담 or 담다) or a hanja word (개의: 개 or 介意), the same noun with the copula beside a verb in 이다 (속이고), a hanja word that is a verb's form (불면: 不眠 or 불다), and two verbs of one form (들었어: 들다 or 듣다). Every such run met 10 times or more was read, two verbs from 20 times on, with a news page and a novel in mind as well as speech.",
+  "Which word leads where a run of hangul can be two words, for the runs the subtitle counts cannot settle: a one-syllable noun with a particle that is also a verb's form (담은: 담 or 담다) or a hanja word (개의: 개 or 介意), the same noun with the copula beside a verb in 이다 (속이고), a hanja word that is a verb's form (불면: 不眠 or 불다), two verbs of one form (들었어: 들다 or 듣다), and a word in 的 beside another noun (목적: 目的 or 牧笛). Every such run met 10 times or more was read, two verbs from 20 times on, with a news page and a novel in mind as well as speech.",
   "pipeline/weigh.mjs reads this file and writes the runs where the weights say another word into extension/weights.js. It lists the runs that are in neither table, and stops with an error at an entry of `leads` that changes nothing and at a word that cannot lead.",
   "leads: the reader says other than the weights, or wants both words shown where they hide one. The run, and the word that leads it.",
   "read: the weights were right. The word that leads, and its runs. They stay so when the weights move."
@@ -181,6 +181,13 @@
     "전의": "전",
     "상이": "상",
     "명도": "명"
+   }
+  },
+  {
+   "why": "Words in 的. 目的 is a noun itself and takes every particle, as the others do not (18 hangul are a word in 的 and another word). 전기적 is 電氣 with 적, and 傳奇的 is rare. The one other noun that is far more common than an -적 word made of no noun in the tables is 전사 (戰士), and there 全社的 is meant.",
+   "runs": {
+    "목적*": "目的",
+    "전기적*": "전기"
    }
   }
  ],

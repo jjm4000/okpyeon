@@ -217,9 +217,9 @@ test("irregular restorations are refused for the stems that are regular", () => 
 
 test("contracted endings are read only on request", () => {
   assert.ok(!deconjugate("있긴").includes("있다"));
-  assert.ok(deconjugate("있긴", { contracted: true }).includes("있다"));
-  assert.ok(deconjugate("좋군", { contracted: true }).includes("좋다"));
-  assert.ok(!deconjugate("누군", { contracted: true }).includes("누다"), "군 follows a closed syllable");
+  assert.ok(deconjugate("있긴", { rare: true }).includes("있다"));
+  assert.ok(deconjugate("좋군", { rare: true }).includes("좋다"));
+  assert.ok(!deconjugate("누군", { rare: true }).includes("누다"), "군 follows a closed syllable");
 });
 
 test("지 with a particle, and what someone said: 하지도, 하자는, 가라니까", () => {
@@ -227,7 +227,7 @@ test("지 with a particle, and what someone said: 하지도, 하자는, 가라�
     ["가자니까", "가다"], ["하라는", "하다"], ["먹으라니까", "먹다"], ["하냐면서", "하다"], ["오렴", "오다"],
     ["앉으렴", "앉다"], ["뵈요", "뵈다"]]) includes(form, lemma);
   excludes("하란", "하다");
-  assert.ok(deconjugate("하란", { contracted: true }).includes("하다"), "란 is 라는, on request");
+  assert.ok(deconjugate("하란", { rare: true }).includes("하다"), "란 is 라는, on request");
 });
 
 test("vowel harmony and closed stems keep lookalikes out", () => {

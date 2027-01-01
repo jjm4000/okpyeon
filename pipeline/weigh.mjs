@@ -14,7 +14,8 @@
 //
 // weights.js holds only the words that can be mistaken for another and whose
 // weight is far from what the bucket says. Run it again when the word tables
-// change (after build.py). A node test fails when an entry has no effect.
+// change (after build.py). weights.js has the hash of the tables it was written
+// for (weighed.mjs), and a node test fails when the tables are others.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -22,10 +23,10 @@ import { fileURLToPath } from "node:url";
 import { conjugatedReadings, endsAdjectiveOnly, endsVerbOnly, infinitiveLemmas } from "../extension/deconjugate.js";
 import {
   ADVERB_PARTICLES, BEFORE_VERBS, HELPER_VERBS, LINKED_HELPERS, SECOND_PASS_PARTICLES, bucketLemmaWeight, bucketNounWeight,
-  buildReadingIndex, copulaCost, decideRun, determinerOf, isAttested, isCopula, particlesFollow,
+  buildReadingIndex, copulaCost, decideRun, determinerOf, isAttested, isCopula, particlesFollow, spellingsOf,
 } from "../extension/lookup.js";
-
 import { LEMMA_WEIGHTS, NOUN_WEIGHTS, RUN_LEADS } from "../extension/weights.js";
+import { hashOfTables } from "./weighed.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CACHE = process.env.OKPYEON_CACHE || path.join(ROOT, "pipeline", "cache");
@@ -89,7 +90,7 @@ function formsOf(run, one) {
       (posOf(r.lemma).includes("verb") || !endsVerbOnly(r.ending, r.lemma)) &&
       (posOf(r.lemma).includes("adj") || r.lemma.endsWith("시다") || !endsAdjectiveOnly(r.ending)));
     const forms = known(opts);
-    verbForms.set(key, forms.length > 0 ? forms : known({ ...opts, contracted: true }));
+    verbForms.set(key, forms.length > 0 ? forms : known({ ...opts, rare: true }));
   }
   return verbForms.get(key);
 }
@@ -418,6 +419,23 @@ for (const [run, lead] of byCount) {
   if (answerOf(run).lead !== lead) RUN_LEADS.delete(run);
 }
 
+// 성적 is 成績 and 性的, and before 인 and 으로 lookup.js has the word in 的
+// first. Of 실적 (實績, 實的) nothing else is met than what any noun has there
+// for each 을 and 이, so nothing is left for the word in 的. From one such form
+// expected on, a count that is no higher says so.
+const metWith = (word, tails) => tails.reduce((sum, tail) => sum + (counts.get(word + tail) || 0), 0);
+const OF_JEOK = ["인", "으로", "이고", "이며", "이지"];
+const OF_A_NOUN = ["을", "이", "은", "에", "의", "과", "도"];
+const plain = Object.keys(words.byHangul).filter((word) => word.length > 1 && codaOf(word) > 0 && codaOf(word) !== 8 &&
+  !word.endsWith("적") && !Object.hasOwn(native, word));
+const rate = plain.reduce((sum, word) => sum + metWith(word, OF_JEOK), 0) / plain.reduce((sum, word) => sum + metWith(word, OF_A_NOUN), 0);
+for (const word of Object.keys(words.byHangul)) {
+  if (word.length < 2 || !word.endsWith("적") || !words.byHangul[word].some((spelling) => spelling.endsWith("的"))) continue;
+  const noun = spellingsOf(word, "을", bundle)[0].spelling;
+  const expected = metWith(word, OF_A_NOUN) * rate;
+  if (!noun.endsWith("的") && expected >= 1 && metWith(word, OF_JEOK) <= expected) RUN_LEADS.set(word + "*", noun);
+}
+
 // What was read and left as it was stays so when the weights move.
 for (const [run, lead] of agreed) {
   RUN_LEADS.delete(run);
@@ -428,6 +446,21 @@ const idle = [...agreed].filter(([run, lead]) => answerOf(run).lead !== lead)
   .map(([run, lead]) => `${run} (${lead}): ${answerOf(run).lead}`);
 for (const [entry, lead] of byReader) {
   const start = entry.slice(0, -1);
+  // 전기적* names the noun that leads, or the spelling.
+  if (entry.endsWith("적*")) {
+    const first = () => {
+      const [word] = spellingsOf(start, "을", bundle);
+      return word === undefined ? "" : word.surface === start ? word.spelling : word.surface;
+    };
+    RUN_LEADS.delete(entry);
+    const before = first();
+    RUN_LEADS.set(entry, lead);
+    if (before === lead || first() !== lead) {
+      idle.push(`${entry} (${lead}): ${before} before, ${first()} after`);
+      RUN_LEADS.delete(entry);
+    }
+    continue;
+  }
   // An entry with * is tried on the form of the other verb met most.
   const run = !entry.endsWith("*") ? entry : [...counts.keys()].filter((r) => r.startsWith(start) && !byReader.has(r))
     .sort((a, b) => counts.get(b) - counts.get(a)).slice(0, 20)
@@ -486,6 +519,9 @@ ${print(nounWeights)}});
 export const LEMMA_WEIGHTS = table({
 ${print(lemmaWeights)}});
 
+/** The tables these numbers were written for (pipeline/weighed.mjs). */
+export const WEIGHED = "${hashOfTables()}";
+
 /** Runs that are a noun with a particle and a verb's form, and the word that leads where the weights say another. */
 export const RUN_LEADS = new Map(Object.entries({
 ${printRuns()}}));
@@ -495,6 +531,7 @@ ${printRuns()}}));
   const read = [...RUN_LEADS.keys()].filter((run) => byReader.has(run) || agreed.has(run)).length;
   console.log(`${RUN_LEADS.size - read} runs led by their count, ${read} by run_leads.json`);
   if (unread.length > 0) {
+    process.exitCode = 1;
     console.log(`${unread.length} runs to read for run_leads.json (what the card leads with, what the count favors):`);
     for (const [run, count, answer, lead, part] of unread.sort((a, b) => b[1] - a[1])) {
       console.log(`  ${run} ${count}: ${answer.lead}${answer.noun && answer.verb ? ", " + (answer.lead === answer.verb ? answer.noun : answer.verb) : ""}; ${lead} ${part.toFixed(2)}`);

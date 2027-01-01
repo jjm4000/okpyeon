@@ -106,16 +106,48 @@ const QUOTING_ENDINGS = ["라", "으라", "자", "냐"].flatMap((said) =>
 // also an ordinary last syllable (가진 is 가지다's, not 가다 + 지는), so they
 // are read only on request, when the full inventory explained nothing.
 const CONTRACTED_ENDINGS = ["진", "긴", "단", "란", "으란", "곤", "질", "길", "군"];
+export const isContraction = (ending) => CONTRACTED_ENDINGS.includes(ending);
+
+// The endings of print, of old books and of solemn speech: 있으나, 하므로,
+// 크도다, 있사옵니다. They are what the standard dictionary lists (우리말샘, 어미)
+// and the inventory above lacks, but for those that are met as the end of some
+// other word nearly every time (-리, -람, -ㄴ고, -ㄹ시). They too are read only
+// when nothing else explains the run: 자라나 is 자라다's and not 자다 + 라나.
+const words = (list) => list.split(/\s+/).filter(Boolean);
+const COMMON_IN_PRINT = words("고자 듯 듯이 게끔 다시피 지마는 다간 다가는 으나 므로 으므로");
+const LATER_ENDINGS = [...COMMON_IN_PRINT, ...words(`
+고저 고야 고말고 거늘 거니 거니와 거들랑 거드면 걸랑 건만 건마는 게나 게시리 기로서니 기로니 기로선들 다마다 되 도다 지만서도 데요
+느냐고 느뇨 느니 느니라 느니만 느니만큼 느니만치 는고 는구먼 는구려 는구료 는감 는담 는도다 는바 는뎁쇼 는지고 는지라
+노라 노라고 노라니 노라니까 노라면 노니 나니 나이다 나이까 누만 누먼 구먼 구료
+더냐 더뇨 더니라 더니마는 더니만 더니이다 더이다 더이까 더라나 더라니 더라니까 더라며 더라면 더라면서 더라손 더라지 더람
+더구려 더구료 더구만 더구먼 던감 던걸 던고 던들 던바
+습죠 습지요 습네 습디까 소이다 소이까 사옵니다 사옵니까 사옵나이다 사옵나이까 사옵디다 사오니 사오나 사오니까 사오리까 사오리다 사오이다
+어다 아다 어다가 아다가 여다가 ㅂ디다 ㅂ디까 ㅂ쇼 읍쇼 ㅂ시사 읍시사 ㅂ죠 ㅂ지요 ㅂ네 ㅁ세 음세 으매 으리 으리니 으리오
+은즉 은즉슨 은지라 은뎁쇼 은들 은바 은지고 은고 은감 ㄴ즉 ㄴ즉슨 ㄴ지라 ㄴ뎁쇼 ㄴ바
+라도 라서 라야 라야만 라오 로다 로되 로군 로구나 로구만 로구먼 로구려 로세 로고 올시다
+`),
+// 하랴 and 먹으랴.
+...words(`랴 랴마는 리라 리로다 리까 리니라 리만큼 리만치 려거든 려나 려니 려니와 려든 려무나 려마 련만 련마는 렵니다 렵니까 렷다
+냐고 뇨 니라 니라고 니깐 니까는 니만큼 니만치 나마 라느니 라나 라지 란다 랍니다 랍니까 랍시고
+오니 오나 오니까 오이다 오리까 오리다 오리이다 오리이까 옵나이다 옵나이까 옵디다 옵디까 십사 십시다 사이다`).flatMap((e) => [e, "으" + e]),
+// 할지라도 and 먹을지라도.
+...words(`지라도 지언정 지니 지니라 지어다 지라 지며 지로다 진대 진대는 진댄 진저 망정 뿐더러 세라 쏘냐 쏜가 손가 소냐
+는지 런지 런가 꼬 작시면 라치면 깝쇼 려고 려면 려야 라고 라면 거나 꺼나`).flatMap((e) => ["ㄹ" + e, "을" + e]),
+// 있다더라, 한다더라 and 먹는다더라.
+...words("다나 다느니 다더라 다마는 다만 다손 다오 다지 답시고 답니까 댄다").flatMap((e) => [e, "ㄴ" + e, "는" + e])];
+/** What only 아니다 and the copula take: 아니라도, 이로다. 몰라도 is 모르다's. */
+const OF_THE_COPULA = new Set(words("라도 라서 라야 라야만 라오 로다 로되 로군 로구나 로구만 로구먼 로구려 로세 로고 올시다"));
 
 // Longest first so 습니다 is tried before 다. Array.prototype.sort is stable,
 // so endings of one length keep their listed order; that order only ever
 // decides ties between candidates of equal cost.
-const ENDINGS = [...new Set([...ENDINGS_RAW, ...QUOTING_ENDINGS])].sort((a, b) => b.length - a.length);
+const longestFirst = (endings) => [...new Set(endings)].sort((a, b) => b.length - a.length);
+const ENDINGS = longestFirst([...ENDINGS_RAW, ...QUOTING_ENDINGS]);
 
 // How much rarer an ending is than 는, 고 or 지, in powers of two, measured on
 // the subtitle list. What is left of a noun and its particles is often a rare
 // one: 지구만 as 지다 + 구만, 도시는 as 돌다 + 시 + 는, 사진 as 사다 + 지는.
-const RARE_ENDINGS = new Set([...CONTRACTED_ENDINGS, ...QUOTING_ENDINGS, "구만", "는구만", "려", "으려", "려는", "으려는",
+const RARE_ENDINGS = new Set([...CONTRACTED_ENDINGS, ...QUOTING_ENDINGS, ...LATER_ENDINGS.filter((e) => !COMMON_IN_PRINT.includes(e)), "구만", "는구만", "려", "으려", "려는", "으려는",
   "고서", "소", "소서", "으소서", "오", "우", "구려", "대", "ㄴ대", "ㅁ", "음", "여", "여서", "여도", "여야",
   "지도", "지는", "지를", "지조차", "렴", "으렴", "마", "으마", "더구나",
   "건대", "자꾸나", "옵니다", "옵니까", "옵소서"]);
@@ -158,7 +190,17 @@ const JAMO = "ㄴㄹㅁㅂ";
 const TENSE = ["었", "았", "였", "겠", "야겠", "어야겠", "아야겠", "여야겠"];
 const HON = ["으셨", "으셔", "으시", "으세", "셨", "셔", "시", "세"];
 const HON_ONLY = new Set(["으셨", "으시", "셨", "시"]);
-const FINAL = ENDINGS.filter((e) => !TENSE.includes(e) && !HON_ONLY.has(e));
+const FINAL = byLastSyllable(ENDINGS.filter((e) => !TENSE.includes(e) && !HON_ONLY.has(e)));
+const RARE_FINAL = byLastSyllable(longestFirst([...CONTRACTED_ENDINGS, ...LATER_ENDINGS]));
+
+/** The endings by their last syllable, each list in order, so a form is tried against the few it can have. ㄴ, ㄹ and ㅁ are in every list. */
+function byLastSyllable(endings) {
+  const lists = new Map();
+  for (const last of endings.map((e) => e[e.length - 1]).concat("")) {
+    if (!lists.has(last)) lists.set(last, endings.filter((e) => e[e.length - 1] === last || (e.length === 1 && "ㄴㄹㅁ".includes(e))));
+  }
+  return (form) => lists.get(form[form.length - 1]) || lists.get("");
+}
 
 // The vowels an -어 form's open last syllable can carry: 가 먹어 보여 도와 줘
 // 해 돼 세 (the stem's own vowel, or the one the ending fused into).
@@ -186,7 +228,7 @@ function stemAllows(stem, e) {
   // 이에요 belongs to the copula: 아니에요, never 노래예요 as 노랗다's.
   if (e === "에요" || e === "예요") return stem === "아니";
   // After a consonant these take 으: 입으니까, never 입니까.
-  if (/^(니까|면|며|러|려|시|셨|세|셔|십)/.test(e)) {
+  if (/^(니까|면|며|러|려|시|셨|세|셔|십|므로|랴|리[라로까니만]|련|렵|렷|오[니나이리]|옵[나디]|사이다)/.test(e)) {
     const coda = dec(stem[stem.length - 1])[2];
     if (coda !== "" && coda !== "ㄹ") return false;
   }
@@ -196,6 +238,7 @@ function stemAllows(stem, e) {
   // The promise 주마 (해주마), which hardly any other verb makes: 오마 is a name.
   if (e === "마") return stem.endsWith("주");
   if (e === "군") return dec(stem[stem.length - 1])[2] !== "";
+  if (OF_THE_COPULA.has(e)) return stem === "아니" || stem === "이";
   return true;
 }
 
@@ -409,7 +452,7 @@ function candidates(form, finals) {
   const starts = [[form, 0, ""]];
   if (form.endsWith("요") && form.length >= 3) starts.push([form.slice(0, -1), 1, "요"]);
   for (const [f0, p0, yo] of starts) {
-    for (const e of finals) {
+    for (const e of finals(f0)) {
       const s1 = stripOne(f0, e);
       if (s1 === null) continue;
       // 요 closes a sentence and a nominal does not: 그럼요 is 그럼 "sure".
@@ -483,15 +526,16 @@ export function conjugatedReadings(surface, opts) {
   // channel. One caller opts out (bound-noun ADDENDUM, 2026-10-25): the
   // modifier form in front of 거 (할거야) is often one syllable, and there it
   // is part of a longer run, never a selection on its own.
-  // `contracted: true` reads the one-syllable contractions instead of the
-  // full inventory (있긴, 좋군); the caller asks only when that found nothing.
+  // `rare: true` reads the contractions and the endings of print instead of
+  // the full inventory (있긴, 있으나); the caller asks only when that found
+  // nothing.
   const floor = opts && opts.minSyllables === 1 ? 1 : 2;
   if (typeof surface !== "string" || surface.length < floor) return [];
   for (const ch of surface) {
     if (!isSyllable(ch)) return [];
   }
   const asIs = surface + "다";
-  const found = [...candidates(surface, opts && opts.contracted === true ? CONTRACTED_ENDINGS : FINAL)];
+  const found = [...candidates(surface, opts && opts.rare === true ? RARE_FINAL : FINAL)];
   found.sort((a, b) => {
     if (a[0] === asIs) return 1;
     if (b[0] === asIs) return -1;
