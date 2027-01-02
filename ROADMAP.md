@@ -4,7 +4,11 @@ Working list of planned changes. Ordering within a release is not priority
 order. The next store upload ships whatever is merged and verified when the
 current review clears.
 
-## 1.6: packaged, not yet uploaded
+## 1.6: public on Firefox
+
+Built from the commit tagged v1.6.0. addons.mozilla.org approved it on 2027-01-02, with
+the source archive and the five known warnings. Jesse filled in the Chrome Web Store's
+form the same day; that review is separate. The texts are in store-listing.md.
 
 - **Japanese new forms that found nothing, and 腦.** Jesse found that
   selecting 払 showed nothing: no variant source linked it to 拂. The
