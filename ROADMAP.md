@@ -125,6 +125,11 @@ current review clears.
 - **Readings weighed by use.** A noun and a verb form of the same letters are compared
   by how often each is met, and a long run is split as a whole. See SPEC "Weighing the
   readings of a run".
+- **Everyday words that opened the wrong card.** 수도 있다 opened 首都 "capital", 화가 나서
+  畫家 "painter", 한가지 閑暇 "leisure", 해달라고 海獺 "sea otter" and 마이클 a jacket. The
+  popup now looks at the next word, knows numbers with their counters, and has a list of
+  foreign names. 방에 and 중에 show the hanja first and not "dragnet" and "monk". See SPEC
+  "Everyday words".
 - **Two rounds of hostile testing** (2026-12-31), eight testers each. A page can no
   longer open the popup, click its star through a cover, or fill Recent lookups. In
   Firefox the address bar suggestions have no markup in them, copying out of a row works,
@@ -730,7 +735,8 @@ correctness" bullet of 1.1, the same way 1.1.1 folded into 1.2.
     and search in English needs them. 10,000 of them joined on 2027-01-01 (손해배상,
     공소시효); until then the card shows their parts in English.
   - Verbs and other native words with no entry, found while testing the lookup:
-    딛다, 건들다, 서둘다, 어딨다, 이딴, 그딴. Ten others joined in 1.6.
+    딛다, 건들다, 서둘다, 어딨다, 이딴, 그딴, 속상하다, 믿기다, 뛰어내리다,
+    꿍꿍이. Ten others joined in 1.6.
   - Finding a character by its parts: 氵靑 offers 淸. Common characters have to
     come first, since 人 and 木 together match over a thousand.
   - English meanings that are missing or broken for about 60 characters: 革 has no

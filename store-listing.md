@@ -172,7 +172,7 @@ Adds one entry, which looks up the selected text in Okpyeon, to the right-click 
 
 Host permission justification:
 
-The content script needs to run on all pages, including the frames inside them (a blog post is often a frame of its page), so users can select or Alt+click hanja or Korean text on any website and see a definition popup. It reads only the text the user selects or Alt+clicks, and the site's address, to check it against the user's own list of sites where the popup is turned off. It adds the popup to the page and changes nothing else. It transmits nothing and makes no network requests.
+The content script needs to run on all pages, including the frames inside them (a blog post is often a frame of its page), so users can select or Alt+click hanja or Korean text on any website and see a definition popup. It reads only the text the user selects or Alt+clicks, the word after it, which helps to tell two meanings apart, and the site's address, to check it against the user's own list of sites where the popup is turned off. It adds the popup to the page and changes nothing else. It transmits nothing and makes no network requests.
 
 Remote code: No. Data usage: no categories collected; all three certifications checked.
 

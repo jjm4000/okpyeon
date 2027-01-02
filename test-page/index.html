@@ -4805,6 +4805,16 @@
       api.queryAll(".card.reading .reading-row").length === 1 &&
       api.viewKeys().join(",") === "reading:말" && api.viewLabels()[0] === "말",
       JSON.stringify(api.viewKeys()) + " " + api.panelText());
+    // Everyday words ADDENDUM: a native word the worker marks as seldom meant
+    // (방 "dragnet") comes under the list.
+    api.showAt(anchor, rwMal.matches, "말", undefined, rwMal.nativeMatches.map(function (m) {
+      return Object.assign({}, m, { hanjaFirst: true });
+    }));
+    await wait(60);
+    rwCards = api.queryAll(".view > .card");
+    check("a native word marked hanjaFirst renders under the reading list",
+      rwCards.length === 2 && rwCards[0].classList.contains("reading") && rwCards[1].classList.contains("native"),
+      rwCards.map(function (c) { return c.className; }).join("|"));
     var dcTable = fake.__swapNativeTable(null);
     var dcEatAbsent = await sendNative("먹었어");
     fake.__swapNativeTable(dcTable);
@@ -5980,18 +5990,40 @@
       return ok;
     }
     function cardWord() { return api.isVisible() ? api.query(".surface").textContent : ""; }
+    api.setSettings({ nativeWords: true });
     altClick("alt-open", "국민", 1);
     await wait(60);
     check("Alt+click: a hangul word opens its card, with nothing selected",
       cardWord() === "國民" && getSelection().isCollapsed, cardWord());
     check("Alt+click: the popup sits beside the word",
       api.hostRect().top >= 68 && api.hostRect().top < 100, JSON.stringify(api.hostRect()));
+    check("Alt+click: the word after it on the page goes with the lookup", fake.__lastNext === "여러분", String(fake.__lastNext));
     altClick("alt-open", "國民學校", 1);
     await wait(60);
+    check("Alt+click: at the end of the text no next word is sent", fake.__lastNext === undefined, String(fake.__lastNext));
     check("Alt+click: in a run of hanja the dictionary finds the word", cardWord() === "國民", cardWord());
     altClick("alt-open", "國民學校", 2);
     await wait(60);
     check("Alt+click: and the next word from its own first character", cardWord() === "學校", cardWord());
+    // The same for a selection, which on Windows takes the space after a
+    // double-clicked word along.
+    async function nextAfter(from, to) {
+      var node = document.getElementById("alt-open").firstChild;
+      window.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      getSelection().setBaseAndExtent(node, node.data.indexOf(from), node, node.data.indexOf(to) + to.length);
+      window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      await wait(60);
+      return fake.__lastNext;
+    }
+    check("next word: a selection sends the word after it", await nextAfter("국민", "국민") === "여러분", String(fake.__lastNext));
+    check("next word: also where the selection ends in the space", await nextAfter("국민", "국민 ") === "여러분", String(fake.__lastNext));
+    check("next word: hanja after it is none", await nextAfter("여러분", "여러분") === undefined, String(fake.__lastNext));
+    check("next word: nor is the rest of a word half selected", await nextAfter("여러", "여러") === undefined, String(fake.__lastNext));
+    api.setSettings({ nativeWords: false });
+    check("next word: with native words off it is not sent", await nextAfter("국민", "국민") === undefined, String(fake.__lastNext));
+    api.setSettings(null);
+    getSelection().removeAllRanges();
+    api.hide();
     altClick("alt-shut", "국민", 0);
     await wait(60);
     check("Alt+click: works where the page blocks selecting", cardWord() === "國民", cardWord());

@@ -803,7 +803,7 @@ export function attachPartLookups(result, bundle, attach) {
  * it and stay byte-identical.
  * @returns {Promise<{ok:true, matches:object[]}|{ok:false, error:string}>}
  */
-export async function handleLookup(text, interpret, native, sino, ko, at) {
+export async function handleLookup(text, interpret, native, sino, ko, at, next) {
   try {
     // A cold worker reads its tables side by side: the flagged ones start
     // loading here, with the main four, and are awaited below. A missing or
@@ -827,7 +827,7 @@ export async function handleLookup(text, interpret, native, sino, ko, at) {
       ko: await koLoad,
       getFoundInIndex: () => getFoundInIndex(data),
     };
-    const answer = answerLookup(text, { interpret, native: flagged, at }, bundle, tables);
+    const answer = answerLookup(text, { interpret, native: flagged, at, next }, bundle, tables);
     return ko !== true && wantsKoForWords(answer)
       ? attachKoToWords(answer, await koForWords())
       : answer;
@@ -844,7 +844,9 @@ export async function handleLookup(text, interpret, native, sino, ko, at) {
  * this code rather than a copy of it (test harness ADDENDUM 2026-10-24).
  *
  * @param {string} text
- * @param {{interpret?: boolean, native?: boolean, at?: number}} opts `at`, from
+ * @param {{interpret?: boolean, native?: boolean, at?: number, next?: string}} opts
+ *        `next` is the word after `text` on the page, which only helps to tell
+ *        its readings apart (수도 before 있다); `at`, from
  *        an Alt+click, is the clicked character of a run of hanja; the word
  *        found there is looked up and named in the answer's `word`
  * @param {object} bundle hanja, words, variants, decomp, and native when
@@ -857,6 +859,7 @@ export function answerLookup(text, opts, bundle, tables) {
   const result = lookup(word ?? text, bundle, {
     interpret: opts.interpret === true,
     native: flagged,
+    next: opts.next,
   });
   const attach = (response) => attachAll(response, bundle, tables.getFoundInIndex, tables);
   const joined = attach(result);
@@ -1708,7 +1711,7 @@ export async function handleBackupLoad(text) {
 export const MESSAGE_HANDLERS = {
   lookup: (m) =>
     handleLookup(m.text, m.interpret === true, m.native === true, m.sino === true,
-      m.ko === true, m.at),
+      m.ko === true, m.at, m.next),
   compounds: (m) => handleCompounds(m.char, m.ko === true),
   usedIn: (m) => handleUsedIn(m.word, m.ko === true),
   foundIn: (m) => handleFoundIn(m.char, m.ko === true),

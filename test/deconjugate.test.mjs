@@ -223,7 +223,7 @@ test("contracted endings are read only on request", () => {
 });
 
 test("지 with a particle, and what someone said: 하지도, 하자는, 가라니까", () => {
-  for (const [form, lemma] of [["하지도", "하다"], ["오지는", "오다"], ["보지를", "보다"], ["하자는", "하다"],
+  for (const [form, lemma] of [["하지도", "하다"], ["오지는", "오다"], ["보지를", "보다"], ["쉽지가", "쉽다"], ["있구요", "있다"], ["하자는", "하다"],
     ["가자니까", "가다"], ["하라는", "하다"], ["먹으라니까", "먹다"], ["하냐면서", "하다"], ["오렴", "오다"],
     ["앉으렴", "앉다"], ["뵈요", "뵈다"]]) includes(form, lemma);
   excludes("하란", "하다");

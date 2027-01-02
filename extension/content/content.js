@@ -114,6 +114,7 @@
   var HANGUL = "가-힣\\u1100-\\u11FF\\uA960-\\uA97F\\uD7B0-\\uD7FF";
   var HANGUL_RE = new RegExp("[" + HANGUL + "]");
   var RUN_RE = new RegExp("\\p{Script=Han}+|[" + HANGUL + "]+", "gu");
+  var NEXT_WORD_RE = new RegExp("^\\s+([" + HANGUL + "]+)");
   var MAX_SELECTION_CHARS = 30;
   var MAX_COMPOUNDS = 5;
   var COMPOUND_PAGE = 5; // compounds revealed per press of "Show 5 more"
@@ -2049,6 +2050,7 @@
       // A reading list leads: nothing to record, unless the syllable's native
       // card now leads above it (reading-and-word ADDENDUM: 말).
       if (!readingsOnly(list) || !nativeRenderOn()) return null;
+      if (asArray(view.native).length > 0 && view.native[0].hanjaFirst === true) return null;
     }
     return nativeRecentEntry(asArray(view.native)[0]);
   }
@@ -2139,6 +2141,8 @@
       // Order of the text ADDENDUM: the hanja word this one stands ahead of.
       var before = nonEmptyString(e.before);
       if (before) entry.before = before;
+      // Everyday words ADDENDUM: the hanja of the syllable come before it.
+      if (e.hanjaFirst === true) entry.hanjaFirst = true;
       out.push(entry);
     });
     return out;
@@ -5579,9 +5583,10 @@
       ? view.groups
       : [{ interpretation: null, matches: view.matches }];
     // Reading-and-word ADDENDUM (2026-11-03): a view that is reading lists and
-    // nothing else (말 selected) shows the syllable's native cards above them.
+    // nothing else (말 selected) shows the syllable's native cards above them,
+    // but those the worker says are seldom meant (방 "dragnet") stay below.
     if (groups.length === 1 && readingsOnly(groups[0].matches)) {
-      count += appendNativeCards();
+      count += appendNativeCards(function (group) { return group.entries[0].hanjaFirst !== true; });
     }
     groups.forEach(function (group) {
       if (groups.length > 1 && group.interpretation) {
@@ -6087,7 +6092,18 @@
     }
     var rect = selectionRect(range);
     if (!rect) return null;
-    return { text: text, rect: rect };
+    return { text: text, next: wordAfter(range.endContainer, range.endOffset), rect: rect };
+  }
+
+  // Everyday words ADDENDUM: the word of hangul that follows a place in the
+  // page's text with only a space between, or "". It tells 수도 있다 from 수도
+  // "capital". On Windows a double click selects the space too, so the place
+  // is moved back to the end of the word.
+  function wordAfter(node, offset) {
+    if (!node || node.nodeType !== 3) return "";
+    var end = node.data.slice(0, offset).trimEnd().length;
+    var found = NEXT_WORD_RE.exec(node.data.slice(end, end + MAX_SELECTION_CHARS));
+    return found ? pageText(found[1]) : "";
   }
 
   function sendToWorker(payload) {
@@ -6127,10 +6143,12 @@
   // compound and used-in fetches — leaves it off, which is the input-channel
   // rule: internal navigation is always a literal lookup.
   // `at` comes from an Alt+click on hanja: which character of `text` it hit.
-  function sendLookup(text, interpret, at) {
+  // `next` is the word after it on the page (wordAfter), absent when there is none.
+  function sendLookup(text, interpret, at, next) {
     var message = { type: "lookup", text: text };
     if (interpret === true) message.interpret = true;
     if (typeof at === "number") message.at = at;
+    if (next && nativeRequestOn()) message.next = next;
     // Toggle off, the field is ABSENT, not false: unflagged requests must be
     // byte-identical to today's, and only flagged ones may touch native.json.
     if (nativeRequestOn()) message.native = true;
@@ -6267,6 +6285,7 @@
       return {
         text: pageText(run[0]),
         at: HAN_RE.test(run[0]) ? Array.from(run[0].slice(0, into + 1)).length - 1 : null,
+        next: wordAfter(node, start + run.index + run[0].length),
         rect: boxOf(node, start + run.index, start + run.index + run[0].length),
         node: el
       };
@@ -6302,7 +6321,7 @@
   }
 
   function requestCards(found, seq) {
-    Promise.all([sendLookup(found.text, false, found.at), measureInView()]).then(function (answers) {
+    Promise.all([sendLookup(found.text, false, found.at, found.next), measureInView()]).then(function (answers) {
       var response = answers[0];
       if (seq !== requestSeq) return; // superseded by a newer selection
       if (!response || response.ok !== true) {
@@ -6327,8 +6346,9 @@
       showAt(fresh && fresh.text === text ? fresh.rect : found.rect,
         response.matches, searchContext(response, text),
         response.interpretations, response.nativeMatches);
-      // Seed the cache so drilling back into the original text is free.
-      if (lookupCache) lookupCache[text] = response;
+      // Seed the cache so drilling back into the original text is free. What
+      // the next word had a say in is no answer for the text alone.
+      if (lookupCache && !found.next) lookupCache[text] = response;
     });
   }
 

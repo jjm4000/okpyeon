@@ -7697,6 +7697,82 @@ test("saved native words: a row without hanja is a word of its own, or has the s
   assert.equal(spellings([word("a", { origin: "hybrid", parts }), { ...word("b"), pos: "verb" }]).length, 1);
 });
 
+await testAsync("everyday words: the next word, counters, swallowed particles and foreign names (real data)", async () => {
+  const bundle = await readBundle();
+  /** What `run` opens before `next`, in the popup's order: canonical hanja, native words and [lists]. */
+  const cards = (run, next) => {
+    const r = lookup(run, bundle, { native: true, next });
+    assert.equal(r.ok, true, run);
+    const natives = r.nativeMatches || [];
+    const words = r.matches.filter((m) => m.kind === "word");
+    const lists = r.matches.filter((m) => m.kind === "reading").map((m) => `[${m.eum}]`);
+    const named = (wanted) => natives.filter(wanted).map((m) => m.word);
+    return [...new Set(words.length === 0
+      ? [...named((m) => !m.hanjaFirst), ...lists, ...named((m) => m.hanjaFirst)]
+      : [...lists, ...named((m) => m.form === words[0].surface || m.before === words[0].surface),
+        ...words.map((m) => m.canonical), ...named(() => true)])];
+  };
+  const first = (run, next) => cards(run, next)[0];
+
+  // The next word decides where grammar does.
+  assert.equal(first("수도"), "首都");
+  assert.equal(first("수도", "이전"), "首都");
+  assert.deepEqual(cards("수도", "있다"), ["수", "[수]"]);
+  assert.deepEqual(cards("수도", "없어요"), ["수", "[수]"]);
+  assert.equal(first("정도", "있다"), "程度");
+  assert.equal(first("화가"), "畫家");
+  assert.deepEqual(cards("화가", "나서"), ["[화]"]);
+  assert.equal(first("화가", "나혜석"), "畫家");
+  assert.deepEqual(cards("사고", "싶다"), ["사다"]);
+  assert.ok(cards("사고", "나서").includes("事故") && first("사고", "나서") === "事故");
+  assert.ok(!cards("가지", "마").includes("可知") && first("가지", "마") === "가다");
+  assert.deepEqual(cards("잡지", "못했다"), ["잡다"]);
+  assert.equal(first("잡지", "못"), "雜誌");
+  assert.equal(first("위로", "한마디"), "慰勞");
+  assert.equal(first("위로", "한"), "위");
+  assert.equal(first("자기", "전에"), "자다");
+  assert.equal(first("자기", "때문에"), "自己");
+  assert.equal(first("세기", "전에"), "世紀");
+  // Inside a longer selection each run has the one after it, across a space only.
+  const firstNative = (text) => (lookup(text, bundle, { native: true }).nativeMatches || [])[0]?.word;
+  assert.equal(firstNative("수도 있다"), "수");
+  assert.ok(lookup("수도, 있다", bundle, { native: true }).matches.some((m) => m.canonical === "首都"));
+  // What is no word of hangul says nothing, and without the native table nothing changes.
+  for (const next of [undefined, null, "", 3, "있 다", "is", "國"]) assert.equal(first("화가", next), "畫家");
+  assert.deepEqual(lookup("수도", bundle, { next: "있다" }), lookup("수도", bundle));
+
+  // A number and a counter typed together.
+  for (const [run, counter] of [["한가지", "가지"], ["한가지만", "가지"], ["두명의", "[명]"], ["몇번이나", "[번]"], ["네놈", "놈"],
+    ["한달에", "달"], ["두분", "분"], ["두번째", "번째"]]) assert.equal(first(run), counter, run);
+  assert.deepEqual(cards("두개"), ["[개]", "頭蓋"]);
+  for (const [run, word] of [["두통", "頭痛"], ["세대", "世代"], ["수십개의", "數十"], ["백만장자", "百萬長者"]]) assert.equal(first(run), word, run);
+  assert.equal(first("만해요"), "만하다");
+
+  // A longer hanja word that is mostly the shorter one and a particle.
+  for (const [run, lead, whole] of [["지구의", "地球", "地球儀"], ["과거로", "過去", "過去路"], ["역사가", "歷史", "歷史家"],
+    ["위로", "위", "慰勞"], ["중인", "중", "中人"]]) {
+    assert.equal(first(run), lead, run);
+    assert.ok(cards(run).includes(whole), `${run} shows ${whole}: ${cards(run)}`);
+  }
+  for (const [run, whole] of [["정치가", "政治家"], ["기사도", "騎士道"], ["외과의", "外科醫"]]) assert.equal(first(run), whole, run);
+
+  // Endings.
+  for (const [run, lemma] of [["해달라고", "하다"], ["도와달라고", "돕다"], ["하구요", "하다"], ["죽기전에", "죽다"], ["올거란", "오다"],
+    ["쉽지가", "쉽다"], ["그럴리가", "그러다"], ["산채로", "살다"]]) assert.equal(first(run), lemma, run);
+  for (const [run, noun] of [["말일세", "말"], ["말이군", "말"], ["것인지도", "것"]]) assert.equal(first(run), noun, run);
+  assert.equal(first("이군"), "二軍");
+  assert.equal(first("자본거래"), "資本");
+
+  // Foreign names open nothing, and the verbs and words that begin like them do.
+  for (const name of ["마이클", "헤일리", "헤일리는", "베일리", "그레이", "케이트", "스타크", "루시가", "조지도"]) assert.deepEqual(cards(name), [], name);
+  for (const [run, word] of [["미치겠네", "미치다"], ["빌리는", "빌리다"], ["비키니", "비키니"], ["안나요", "나다"], ["좋은아침", "아침"],
+    ["몸조심", "操心"]]) assert.equal(first(run), word, run);
+
+  // One syllable: the hanja it nearly always is, before the native word.
+  for (const [run, list] of [["방에", "[방]"], ["중에", "[중]"], ["신이", "[신]"], ["약", "[약]"], ["예를", "[예]"]]) assert.equal(first(run), list, run);
+  for (const [run, word] of [["예", "예"], ["열", "열"], ["말이", "말"], ["눈을", "눈"]]) assert.equal(first(run), word, run);
+});
+
 await testAsync("every headword answers with itself (real data)", async () => {
   const bundle = await readBundle();
   const answers = (run) => {

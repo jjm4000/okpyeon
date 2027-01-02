@@ -5305,6 +5305,48 @@ by a syllable that ends many given names (박지훈 is not 薄志).
 
 SHORT FORMS. 땐 is 때 + 는 before 때다.
 
+## Everyday words (ADDENDUM 2027-01-01, user-directed)
+
+Jesse asked for the everyday words that open the wrong card to be fixed before 1.6. The
+first cards of most of the 9,000 commonest runs of the subtitle list were read, and about
+40 were clearly wrong, 수도 (首都 for "might") the most used.
+
+THE NEXT WORD. 수도 있다 is 수 + 도, and 수도 이전 is 首都. A lookup of the popup carries
+`next`, the word of hangul that follows the selection on the page with only a space
+between, and the field is absent where there is none. Inside a selection of several words
+each run has the one after it. The next word never leaves the extension. It decides only
+where grammar leaves little doubt: 수도, 적도 and the like before 있다 and 없다, 화가 before
+나다, a verb in -지 before 않다, 못하다 and 말다 (가지 마), in -고 before 싶다, 있다
+and 계시다 (보고 싶다), and in -기 before 전에, 위해 and the like (자기 전에).
+
+NUMBERS WITH A COUNTER. 한 두 세 네 몇 and the like stand before a counter and are typed
+against it: 한가지 is 가지 and not 閑暇, 두명의 is 명 and not 名義. The counter answers, with its
+native word or its list of hanja. A run whose number and counter are a word of their own
+(세대, 두통) stays that word, but for the few met mostly as a number (두개). In 수십개 the
+number is a word (數十), and it answers.
+
+A PARTICLE INSIDE A WORD. 지구의 is 地球 + 의 before 地球儀. run_leads.json may name a hanja
+word as the lead of a run that is a longer hanja word, and both are shown, the shorter first.
+The 135 such words of three or more syllables that the subtitle list has, or whose shorter
+word it has, were read.
+
+ONE SYLLABLE. 방에 opened the native 방 "dragnet" above the hanja 房. Where a lookup gives a
+list of hanja and the native word of the same syllable, the list comes first for 중 방 신 약 간
+암 시 성 금 독 조 창 대, and with a particle for 자 예 열 한, which alone are "yes", "ten" and the
+like. The entry of the native word carries `hanjaFirst`. Such a lookup is not kept in the
+recent words, as with every list of hanja that leads.
+
+ENDINGS. 달라고 after an -어 form is 달다 as a helper (해달라고 is 하다), 구요 is 고요, and
+-지가, -인지도, 이군, 일세 and -기전에 are read as endings.
+
+FOREIGN NAMES. A name that is in no table showed a word cut out of it (마이클: 마이 "jacket"). The
+subtitle list tells a name by what follows it: a run that many different particles follow and
+that the tables explain only in part, or as a verb's form, is a noun they lack. weigh.mjs
+lists those, run_leads.json has them read, and such a run opens nothing, unless it is a word
+or a verb's form as well (비키니, 미치겠네). A name nobody listed opens nothing where the one
+syllable left over is one of loanwords (스타크), or where its first syllable is no word and
+no reading of a hanja (헤일리).
+
 ## Verification expectations
 
 - A: after build, spot-check in the output: 國 has eumhun 나라/국 and compounds;

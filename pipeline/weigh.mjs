@@ -23,9 +23,9 @@ import { fileURLToPath } from "node:url";
 import { conjugatedReadings, endsAdjectiveOnly, endsVerbOnly, infinitiveLemmas } from "../extension/deconjugate.js";
 import {
   ADVERB_PARTICLES, BEFORE_VERBS, HELPER_VERBS, LINKED_HELPERS, SECOND_PASS_PARTICLES, bucketLemmaWeight, bucketNounWeight,
-  buildReadingIndex, copulaCost, decideRun, determinerOf, isAttested, isCopula, particlesFollow, spellingsOf,
+  buildReadingIndex, copulaCost, decideRun, determinerOf, isAttested, isCopula, lookup, particlesFollow, spellingsOf,
 } from "../extension/lookup.js";
-import { LEMMA_WEIGHTS, NOUN_WEIGHTS, RUN_LEADS } from "../extension/weights.js";
+import { LEMMA_WEIGHTS, NAMES, NOUN_WEIGHTS, RUN_LEADS } from "../extension/weights.js";
 import { hashOfTables } from "./weighed.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -318,6 +318,7 @@ const fill = (map, byWeight) => {
 fill(NOUN_WEIGHTS, nounWeights);
 fill(LEMMA_WEIGHTS, lemmaWeights);
 RUN_LEADS.clear();
+NAMES.clear();
 
 /** What lookup.js makes of a run: the noun, the verb and which of the two the card has first (a list of hanja is under a verb). */
 function answerOf(run) {
@@ -364,6 +365,36 @@ const agreed = new Map(Object.entries(review.read).flatMap(([lead, runs]) => run
 const byStart = (run) => [...run].some((_, i) => byReader.has(run.slice(0, i + 1) + "*"));
 const byCount = new Map();
 const unread = [];
+
+// ------------------------------------------------------------------ the names
+// A foreign name is in no table, and a word found inside it says nothing of it.
+// What follows a run tells a noun: a verb's form has no 를 or 에게 after it. So
+// every run that several particles follow, that no table has and that opens a
+// card is read, and the names among them open nothing.
+
+const FEW_PARTICLES = [["가", "는", "를"], ["의", "에게", "한테", "와", "랑", "씨", "야", "도"]];
+const AFTER_CODA = { 가: "이", 는: "은", 를: "을", 와: "과", 랑: "이랑", 야: "아" };
+const MET_AS_A_NOUN = 8;
+const isKnown = (run) => isHanja(run) || Object.hasOwn(native, run) || Object.hasOwn(words.people || {}, run);
+const opens = (run) => {
+  const { matches, nativeMatches = [] } = lookup(run, bundle, { native: true });
+  return matches.length + nativeMatches.length > 0;
+};
+const namesRead = new Set(review.names.split(" "));
+const noNames = new Set(review.no_names.split(" "));
+const unreadNames = [];
+for (const run of counts.keys()) {
+  if (run.length < 2 || run.length > 6 || namesRead.has(run) || noNames.has(run) || isKnown(run) || /[들님]$/.test(run)) continue;
+  const followed = FEW_PARTICLES.map((group) => group.map((p) => run + (codaOf(run) ? AFTER_CODA[p] || p : p))
+    .filter((form) => counts.has(form) && !isKnown(form) && formsOf(form).length === 0));
+  if (followed.some((group) => group.length < 2)) continue;
+  const forms = followed.flat();
+  const met = forms.reduce((sum, form) => sum + counts.get(form), 0);
+  if (met >= MET_AS_A_NOUN && [run, ...forms].some((form) => counts.has(form) && opens(form))) unreadNames.push([run, met]);
+}
+/** A name that would open nothing anyway needs no entry. */
+const idleNames = [...namesRead].filter((name) => ![name, ...FEW_PARTICLES.flat().map((p) => name + (codaOf(name) ? AFTER_CODA[p] || p : p))].some(opens));
+for (const name of namesRead) NAMES.add(name);
 for (const [run, count] of counts) {
   if (count < MET || run.length < 2 || run.length > LONGEST_RUN || isCopula(run, native)) continue;
   if (Object.hasOwn(native, run)) {
@@ -380,7 +411,7 @@ for (const [run, count] of counts) {
   const verbs = new Set(list.map((r) => r.verb).filter((v) => v !== undefined && v !== COPULA));
   const hasNoun = list.some((r) => r.noun !== undefined);
   const oneSyllable = run.length === 2 && isNoun(run[0]) && particlesFollow(run[0], run[1]);
-  if (count >= MET_TO_READ && !byReader.has(run) && !agreed.has(run)) {
+  if (count >= MET_TO_READ && !byReader.has(run) && !agreed.has(run) && !NAMES.has(run)) {
     // 개의 is 개 + 의 and 介意: every such run of a common hanja word is read.
     if (oneSyllable && isAttested(run, bundle) && verbs.size === 0) {
       const { bestNoun, noun } = sidesOf(run);
@@ -411,7 +442,7 @@ for (const [run, count] of counts) {
   // met alone (管轄 is no 관하다). Those are read.
   if (oneSyllable || withCopula || isHanja(run)) {
     const toRead = oneSyllable || wrong || (withCopula && part < SPLIT);
-    if (count >= MET_TO_READ && !byReader.has(run) && !agreed.has(run) && toRead) unread.push([run, count, answer, lead, part]);
+    if (count >= MET_TO_READ && !byReader.has(run) && !agreed.has(run) && !NAMES.has(run) && toRead) unread.push([run, count, answer, lead, part]);
   } else if (wrong) {
     byCount.set(run, lead);
   }
@@ -493,6 +524,15 @@ const printRuns = () => {
   return lines.join("\n") + "\n";
 };
 
+const printNames = () => {
+  const lines = [""];
+  for (const name of [...NAMES].sort()) {
+    if (lines[lines.length - 1].length + name.length > 100) lines.push("");
+    lines[lines.length - 1] += (lines[lines.length - 1] === "" ? "" : " ") + name;
+  }
+  return lines.map((line, i) => `  "${line}${i + 1 < lines.length ? ' " +' : '"'}\n`).join("");
+};
+
 const print = (byWeight) => Object.entries(byWeight).filter(([, list]) => list.length > 0)
   .sort(([a], [b]) => b - a).map(([weight, list]) => `  ${weight}: "${list.join(" ")}",\n`).join("");
 
@@ -523,6 +563,10 @@ ${print(nounWeights)}});
 export const LEMMA_WEIGHTS = table({
 ${print(lemmaWeights)}});
 
+/** Foreign names no table has: they open nothing, and no word is looked for in them. */
+export const NAMES = new Set((
+${printNames()}).split(" "));
+
 /** The tables these numbers were written for (pipeline/weighed.mjs). */
 export const WEIGHED = "${hashOfTables()}";
 
@@ -540,6 +584,15 @@ ${printRuns()}}));
     for (const [run, count, answer, lead, part] of unread.sort((a, b) => b[1] - a[1])) {
       console.log(`  ${run} ${count}: ${answer.lead}${answer.noun && answer.verb ? ", " + (answer.lead === answer.verb ? answer.noun : answer.verb) : ""}; ${lead} ${part.toFixed(2)}`);
     }
+  }
+  if (unreadNames.length > 0) {
+    process.exitCode = 1;
+    console.log(`${unreadNames.length} runs to read for names or no_names of run_leads.json:\n  ` +
+      unreadNames.sort((a, b) => b[1] - a[1]).map(([run, met]) => `${run} ${met}`).join(", "));
+  }
+  if (idleNames.length > 0) {
+    console.log("names of run_leads.json that open nothing anyway, to be taken out:\n  " + idleNames.join(" "));
+    process.exitCode = 1;
   }
   if (idle.length > 0) {
     console.log("entries of run_leads.json that do nothing, to be taken out:\n  " + idle.join("\n  "));
